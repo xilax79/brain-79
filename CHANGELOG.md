@@ -6,6 +6,22 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-01
+
+### Added
+- **Scale stress test and performance envelope harness (Phase 18, SPEC-018)**:
+  - **Deterministic 7-tier synthetic generator (`benchmarks/scale/tiers.py`, `models.py`, `generator.py`)**: builds isolated Git + `.brain-79/` repositories across `XS`, `S`, `M` (120 articles / 10k files), `L` (500 / 50k), `XL` (2k / 100k), plus orthogonal probes `P_files` (50 / 50k) and `P_articles` (500 / 1k), with Zipfian vocabulary, depth >= 3 diamond umbrella DAGs, historical/foreign-branch handoffs, fail-closed `brain79 lint --strict` verification with scale allowlist, and directory-glob capping for high-fanout tiers.
+  - **Black-box latency, RSS, MCP soak, silent-timeout, and footprint measurement (`hotpath.py`, `soak.py`, `footprint.py`)**: measures all 16 hot-path CLI operations (`ci-check` 1/10/100 diffs, `session-commit` standard and Guard C `verified_articles`, `search` with/without `rg`, `orient`, `context`, `lint`, `navigate`, `read-batch`, `stats`), OS-normalized peak RSS, persistent MCP stdio 50-call read/write soak with real server PID RSS checkpoints, silent engine-timeout degradation detection (`H-8`), and decoupled log-log scaling exponents.
+  - **5-class retrieval evaluator and vendored 61-article anchor corpus (`retrieval.py`, `benchmarks/scale/anchor/`)**: evaluates `recall@3/4/5/10`, `MRR@10`, `zero_result_rate`, `false_positive_rate`, and Signal 3 ADR recall across `explicit-paths`, `embedded-paths`, `exact-vocabulary`, `vocabulary-mismatch`, and `distractor-heavy` on both synthetic tiers and a pinned real-wiki snapshot with 30 natural-language queries run in isolated temp copies.
+  - **Concurrent PR merge-queue simulator (`concurrency.py`)**: replays concurrent branches across `--squash`, `--rebase`, and `--no-ff` under uniform (`s=0.0`) and Zipf hotspot (`s=1.1`) skew with both `brain79-index` and `brain79-drift-lock` merge drivers, v2.0 sentinel and `targets` silent-drift detection, deterministic post-merge repairs, and sustainable throughput telemetry.
+  - **Budget evaluator, wall map, CLI, and multi-OS CI smoke (`evaluator.py`, `scripts/run_scale_benchmark.py`, `.github/workflows/scale-smoke.yml`)**: evaluates `S`/`M`/`L` budgets, `H-1`–`H-8` verdicts, format-blocking Phase 20 PyPI gate with fail-closed ADR waiver validation, incremental per-tier `results.json` checkpointing, and non-blocking multi-OS Tier `S` CI smoke (`workflow_dispatch` for `M`/`L`).
+- **Empirical baseline findings (`topics/phase-18-scale-benchmark-results.md`)**:
+  - Confirmed `H-1` (`INDEX.md` breaches 25% `orient` share at `S`/`M` and hits 523 lines / 73.1% share at `L`), `H-3` (`ci-check` 55.2s invariant to diff size at `L`), `H-4` (`O(articles x files)` cross-product in `applies_to` glob matching), `H-5` (`distractor-heavy` Recall@4 drops to `0.50` at 500 articles), `H-7` (12 Markdown vs 23 source conflicts under Zipf skew), and `H-8` (`orient` silently degrades fresh handoffs to `code_digest: unknown` at 50k files via the 3s freshness timeout).
+  - Refuted `H-6` (`drift.lock` + `INDEX.md` merge drivers achieved 0/200 conflicts, `0.0%` `re_verified_share`, and 432–861 PRs/h throughput on `M`), removing `drift.lock` sharding from Phase 19 scope.
+
+### Migration notes
+- None required; zero changes to `brain79` runtime engine, CLI/MCP protocol, or `.brain-79/` on-disk formats.
+
 ## [0.18.0] - 2026-11-27
 
 ### Added

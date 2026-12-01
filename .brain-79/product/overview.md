@@ -1,7 +1,7 @@
 ---
 type: product
 summary: deterministic AI memory and mechanical documentation protocol designed to prevent organic wiki degradation in software repositories.
-last_updated: 2026-11-27
+last_updated: 2026-12-01
 applies_to:
   - .brain-79/SCHEMA.md
   - .brain-79/features/*.md

@@ -2,9 +2,9 @@
 spec_id: SPEC-018
 title: Scale stress test and performance envelope
 target_version: 0.19.0
-status: in_progress
+status: implemented
 owner: xilax79
-last_updated: 2026-11-27
+last_updated: 2026-12-01
 related_wiki:
   - architecture/roadmap-industrial-scale.md
   - architecture/current-state.md
@@ -234,7 +234,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-1 — Deterministic generation, calibration, and ground truth
 - **Verifies**: `R-1.1`, `R-1.2`, `R-1.3`, `R-1.5`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_generator.py::TestTierDefinitions::test_all_seven_tiers_present_with_exact_counts`, `tests/test_scale_generator.py::TestDeterminismAndCalibration::test_xs_determinism_across_workspaces_and_dates`, `tests/test_scale_generator.py::TestCleanBaselineAndFailClosed::test_large_fanout_uses_directory_glob_and_stays_under_article_limit`
 - **Given**: tier `XS`, seed `42`, and `--fixed-date 2026-01-15`.
 - **When**: the generator runs twice in separate temp directories (and with a simulated different wall-clock date for `INDEX.md` normalization).
 - **Then**: both Git-tracked SHA-256 manifests are identical; commit, article, handoff, and depth >= 3 diamond umbrella counts match configuration; article-size and `applies_to` distributions match calibration bounds; and the ground-truth manifest maps every source file, article vocabulary, umbrella parent, and linked ADR.
@@ -242,7 +242,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-2 — Generator defect fails closed
 - **Verifies**: `R-1.4`, `R-1.6`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_generator.py::TestCleanBaselineAndFailClosed::test_generator_defect_fails_closed_and_retains_workspace`, `tests/test_scale_generator.py::TestCleanBaselineAndFailClosed::test_cli_mode_generate_allowlist_and_defect_exit_1`
 - **Given**: a generator configuration patched to emit an article missing `summary:`.
 - **When**: `--mode generate --tiers XS` runs.
 - **Then**: the harness exits `1`, retains the workspace on disk, and writes no metrics; an allowlisted `index_size_limit` error on a large tier does not abort generation.
@@ -250,7 +250,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-3 — Latency, RSS normalization, dispersion, and MCP soak
 - **Verifies**: `R-2.1`, `R-2.2`, `R-2.3`, `R-2.4`, `R-2.8`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_metrics.py::TestHotpathAndRss::test_ru_maxrss_normalization_and_missing_resource`, `tests/test_scale_metrics.py::TestHotpathAndRss::test_xs_hotpath_suite_all_ops_rss_and_timeout`, `tests/test_scale_metrics.py::TestMcpSoak::test_mcp_stdio_soak_on_xs`
 - **Given**: a generated `XS` workspace, plus unit fixtures covering Linux KiB vs macOS byte `ru_maxrss` conversion and missing `resource` module.
 - **When**: `--mode measure --repeat 5` runs (including `search`, `session-commit` with `verified_articles`, `navigate --regenerate --rebuild`, and MCP soak).
 - **Then**: `results.json` contains min/p50/p95/max/`IQR/median` and normalized peak RSS bytes (or `null` when `resource` is absent) for every `R-2.1` operation, separate MCP startup time and 50-call RSS checkpoints, and flags any operation with `IQR / median > 0.30` as `unstable`.
@@ -258,7 +258,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-4 — Ripgrep variants on `brain79 search`
 - **Verifies**: `R-2.5`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_metrics.py::TestHotpathAndRss::test_xs_hotpath_suite_all_ops_rss_and_timeout`
 - **Given**: an `XS` workspace with `rg` available on `PATH`.
 - **When**: `--mode measure` runs.
 - **Then**: `results.json` records `search` results for both `rg`-visible and `rg`-hidden variants with distinct labels.
@@ -266,7 +266,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-5 — Timeout handling, silent engine degradations, and orthogonal scaling fits
 - **Verifies**: `R-2.6`, `R-2.7`, `R-2.9`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_metrics.py::TestHotpathAndRss::test_dispersion_unstable_flag_and_log_log_fit`, `tests/test_scale_metrics.py::TestSilentTimeoutsAndFootprint::test_silent_timeout_degradation_detector`
 - **Given**: `--timeout-s 0.001` for one operation, mock outputs containing `lint` `timeout_reached`, `orient` `unverified` handoff degradation, and `session-commit` `git_status_verification_failed`, plus synthetic latency series over orthogonal `(articles, files)` probe points.
 - **When**: measurement and evaluation run.
 - **Then**: the wall-clock timeout records `timeout` while continuing; all three silent-degradation cases record `engine_timeout_degradation` breaches; and decoupled article-count and file-count scaling exponents match the synthetic series within +/-0.05.
@@ -274,7 +274,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-6 — Context footprint, zero-inlining cliff, and index wall
 - **Verifies**: `R-3.1`, `R-3.2`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_metrics.py::TestSilentTimeoutsAndFootprint::test_context_footprint_and_zero_inlining_cliff`
 - **Given**: generated `XS` and `S` workspaces, plus a synthetic `orient` output containing `Mandatory Reading Manifest` with zero inlined articles.
 - **When**: footprint collection runs.
 - **Then**: `results.json` includes `orient_chars`, `INDEX.md` share, inlined article count, truncation boolean, zero-inlining cliff flag, and measured/extrapolated article counts for the 150-line and 500-line thresholds.
@@ -282,7 +282,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-7 — Retrieval quality classes, `orient` parsing, and vendored anchor set
 - **Verifies**: `R-4.1`, `R-4.2`, `R-4.3`, `R-4.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_retrieval.py::TestRetrievalMetricsAndParsers::test_parse_context_and_orient_exclusions`, `tests/test_scale_retrieval.py::TestSyntheticRetrievalEvaluation::test_xs_retrieval_evaluator_all_classes_and_determinism`, `tests/test_scale_retrieval.py::TestVendoredAnchorCorpus::test_anchor_corpus_structure_lint_and_evaluation`
 - **Given**: an `XS` workspace with ground truth and the vendored anchor corpus under `benchmarks/scale/anchor/` (with no `.git` history access).
 - **When**: retrieval evaluation runs `context --top-n 10` and `orient --max-articles 10`.
 - **Then**: `recall@3`, `recall@4`, `recall@10`, and `MRR@10` are reported across all five classes (`explicit-paths`, `embedded-paths`, `exact-vocabulary`, `vocabulary-mismatch`, `distractor-heavy`) plus Signal 3 ADR recall; `orient` ranking excludes `INDEX.md`, `SCHEMA.md`, and `Unread active articles`; `vocabulary-mismatch` carries no budget; and the vendored anchor set holds at least 30 labeled queries.
@@ -290,7 +290,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-8 — Concurrent PR simulation across merge modes
 - **Verifies**: `R-5.1`, `R-5.2`, `R-5.3`, `R-5.4`, `R-5.5`, `R-5.6`, `R-5.7`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_concurrency.py::TestDriftLockAnomalyDetection::test_detects_real_v2_sentinel_and_targets_silent_drift`, `tests/test_scale_concurrency.py::TestConcurrentPrSimulator::test_xs_all_three_modes_isolated_and_deterministic`, `tests/test_scale_concurrency.py::TestConcurrentPrSimulator::test_forced_conflicts_deletion_verify_and_repairs`, `tests/test_scale_concurrency.py::TestConcurrentPrSimulator::test_uniform_squash_no_cascading_re_verification`
 - **Given**: an `XS` base with `K=6`, `s=1.1`, covering `--squash`, `--rebase`, and `--no-ff`, including a forced source conflict, a forced Markdown article conflict, an article deletion, a `verified_articles` branch, and a simulated post-merge sentinel repair.
 - **When**: `--mode concurrency` runs.
 - **Then**: `results.json` records conflict counts by all four file classes, sentinels, base-reversions, unpruned deletions, post-merge repairs without poisoning subsequent branches, final-`main` silent-drift check, mean-based sustainable throughput, and p95 single-PR latency.
@@ -298,7 +298,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-9 — Budgets, hypotheses, wall map, and PyPI gate (blocked and waived)
 - **Verifies**: `R-6.1`, `R-6.2`, `R-6.3`, `R-6.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_evaluator_and_cli.py::TestEvaluatorAndWaivers::test_budgets_hypotheses_wall_map_and_pypi_gate`
 - **Given**: a fixture `results.json` with one format-requiring `BREACH` at tier `L` and all `S`/`M` budgets passing, plus a valid `--waivers-file` pointing to an accepted ADR and an invalid waiver pointing to a draft/missing ADR.
 - **When**: `--mode evaluate` runs without waivers, with the invalid waiver, and with the valid waiver.
 - **Then**: verdicts and `H-1`–`H-8` states are emitted; the wall map flags the breach as format-requiring; PyPI gate is `BLOCKED` without waivers, exits `1` on invalid waiver, and transitions to `OPEN` with the valid accepted-ADR waiver.
@@ -306,7 +306,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-10 — Report schema and environment metadata
 - **Verifies**: `R-6.5`, `R-6.6`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_evaluator_and_cli.py::TestCliAndErrorContract::test_xs_cli_end_to_end_under_30s`
 - **Given**: tier `XS`, seed `42`, `--fixed-date 2026-01-15`.
 - **When**: `--mode all` runs twice in separate directories.
 - **Then**: both `results.json` and `report.md` carry complete environment metadata and schema version, and every deterministic metric (counts, recall, conflicts, footprint, degradations) is identical across runs.
@@ -314,7 +314,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-11 — Offline tests and multi-OS CI smoke tier
 - **Verifies**: `R-7.1`, `R-7.2`
 - **Method**: `ci`
-- **Test ref**: `TBD`
+- **Test ref**: `.github/workflows/scale-smoke.yml`, `tests/test_scale_evaluator_and_cli.py::TestCiSmokeWorkflow::test_scale_smoke_workflow_yaml_structure`
 - **Given**: the repository CI workflow.
 - **When**: CI runs on Linux, macOS, and Windows.
 - **Then**: `XS` unit tests finish in under 30 seconds, and the tier `S` smoke run (`--repeat 5`) publishes `report.md` and `results.json` as CI artifacts without blocking the build on budget breaches.
@@ -322,7 +322,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-12 — Error contract and fault handling
 - **Verifies**: `R-1.6`, `R-2.7`, `R-6.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_evaluator_and_cli.py::TestCliAndErrorContract::test_error_contract_exit_codes`, `tests/test_scale_evaluator_and_cli.py::TestCliAndErrorContract::test_incremental_results_preserved_when_later_tier_fails`
 - **Given**: invalid CLI arguments, a corrupt `results.json`, `--fail-on-breach` with an `UNSTABLE` or `timeout` gating metric, a simulated `OSError` on output write, and a simulated `SIGINT`.
 - **When**: the harness runs in each condition.
 - **Then**: exit codes are `2`, `1`, `1`, `3`, and `130` respectively, and partial results are preserved on `OSError` and `SIGINT`.
@@ -330,7 +330,7 @@ Without `--fail-on-breach`, breaches are findings and the harness exits `0` afte
 ### AC-13 — Release-candidate baseline run and repeatability
 - **Verifies**: `R-6.1`, `R-6.4`, `R-6.5`, `R-6.6`
 - **Method**: `demo`
-- **Test ref**: `TBD`
+- **Test ref**: `.brain-79/topics/phase-18-scale-benchmark-results.md`
 - **Given**: the reference host declared in `Q-2` and the release-candidate commit.
 - **When**: `--mode all --tiers S,M,L,XL,P_files,P_articles` runs (with automatic per-tier workspace cleanup) and tier `M` is repeated once with the same seed.
 - **Then**: distilled summary tables (`<= 20 KB`) are published in `.brain-79/topics/phase-18-scale-benchmark-results.md` while full `results.json` is stored under `benchmarks/scale/results/` (or CI artifact), p50 latencies on the repeated `M` run stay within +/-25%, and the roadmap scope of Phases 19, 22, and 23 is confirmed or trimmed from the wall map.
@@ -359,13 +359,13 @@ uv run python scripts/run_scale_benchmark.py --mode all --tiers S --repeat 5 --o
 
 | Date | Author | Change summary | Impacted IDs |
 |---|---|---|---|
-| — | — | No amendments recorded yet. | — |
+| 2026-12-01 | xilax79 | Capped inline exact-path `applies_to` at `<= 15` governed files (falling back to directory globs for `P_files`/`XL` so generated articles stay under `article_too_large`), added incremental per-tier `results.json` checkpointing, and aligned `concurrency.py` sentinel/silent-drift checks with `drift.lock` v2.0 `targets` schema. | `R-1.3`, `R-1.6`, `R-5.5`, `R-5.6`, `AC-12` |
 
 ## Wiki distillation checklist (post-implementation)
 
-- [ ] Execute every row in `## Wiki impact map` (ADR-018 compliant, `<= 20 KB`, non-overlapping `applies_to`).
-- [ ] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
-- [ ] Record any new architectural decision in `.brain-79/decisions/adr-XXX.md`.
-- [ ] Add release notes in `CHANGELOG.md` and `.brain-79/changelog/v0-19-0.md`.
-- [ ] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link.
-- [ ] Set frontmatter `status: implemented` and move this file to `specs/archive/`.
+- [x] Execute every row in `## Wiki impact map` (ADR-018 compliant, `<= 20 KB`, non-overlapping `applies_to`).
+- [x] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
+- [x] Record any new architectural decision in `.brain-79/decisions/adr-XXX.md` (N/A — zero engine/format changes in Phase 18).
+- [x] Add release notes in `CHANGELOG.md` and `.brain-79/changelog/v0-19-0.md`.
+- [x] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link.
+- [x] Set frontmatter `status: implemented` and move this file to `specs/archive/`.

@@ -1,6 +1,6 @@
 ---
 type: architecture
-summary: project roadmap covering completed foundation (phases 0-17 and v0.18.0) and prioritized evolution (phases 18-23)
+summary: project roadmap covering completed foundation (phases 0-18 and v0.19.0) and prioritized evolution (phases 19-23)
 stability: stable
 applies_to:
   - .brain-79/features/*.md
@@ -31,7 +31,9 @@ related:
   - features/polyglot-ast-guards-and-stats.md
   - topics/v0-13-0-navigation-registry-and-lint-defects.md
   - topics/phase-16-anti-rot-benchmark-results.md
-last_updated: 2026-11-27
+  - topics/phase-18-scale-benchmark-results.md
+  - architecture/benchmark-harnesses.md
+last_updated: 2026-12-01
 ---
 
 # Architecture — Industrial-scale roadmap and adoption evolution
@@ -48,7 +50,7 @@ Per **ADR-019**, upcoming phase specifications are authored under `specs/` outsi
 
 ---
 
-## Completed foundation (phases 0–17)
+## Completed foundation (phases 0–18)
 
 Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/changelog/`, and archived specs under `specs/archive/`.
 
@@ -63,24 +65,23 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 | Phase 15 | `v0.16.0` | Optional `brain79[polyglot]` Tree-sitter AST Guard C (10 parsers) and read-only `brain79 stats` (ADR-022; [polyglot-ast-guards-and-stats.md](../features/polyglot-ast-guards-and-stats.md)). |
 | Phase 16 | `v0.17.0` | Longitudinal anti-rot release gate (`PASS` 7/7: `0.0%` rot, `100.0%` coverage, `24/24` blind recall) plus `SPEC-202611` ergonomics ([phase-16-anti-rot-benchmark-results.md](../topics/phase-16-anti-rot-benchmark-results.md), [v0-17-0.md](../changelog/v0-17-0.md)). |
 | Phase 17 | `v0.18.0` | Git-tracked `.brain-79/drift.lock` v2.0, hash-free Markdown frontmatter, `brain79 merge-drift-lock` (27 CLI commands, 9 MCP tools), zero-diff `verified_articles`, and Guard C two-pass baseline resolver (ADR-023; [v0-18-0.md](../changelog/v0-18-0.md)). |
+| Phase 18 | `v0.19.0` | Scale stress test harness (`benchmarks/scale/`, multi-OS Tier `S` CI smoke) and empirical `H-1`–`H-8` baseline diagnosis confirming `INDEX.md` format wall, `O(articles x files)` glob wall, `H-5` retrieval drop, and `H-8` silent timeout while refuting `H-6` lockfile contention ([phase-18-scale-benchmark-results.md](../topics/phase-18-scale-benchmark-results.md), [benchmark-harnesses.md](benchmark-harnesses.md), [v0-19-0.md](../changelog/v0-19-0.md)). |
 
 ---
 
-## Strategic evolution roadmap (`v0.19.0` onward)
+## Strategic evolution roadmap (`v0.20.0` onward)
 
 ```
 +-----------------------------------------------------------------------------------+
-| Phase 18 (P0): Scale stress test and performance envelope (v0.19.0)               | [ ] Planned (spec: SPEC-018, draft)
+| Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [ ] Planned (narrowed by Phase 18)
 +-----------------------------------------------------------------------------------+
-| Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [ ] Planned (scope confirmed by Phase 18)
+| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.21.0)       | [ ] Blocked (Phase 19 format freeze)
 +-----------------------------------------------------------------------------------+
-| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.21.0)       | [ ] Blocked (Phase 18 gate + Phase 19)
+| Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.22.0)            | [ ] Planned (high-priority UX gap)
 +-----------------------------------------------------------------------------------+
-| Phase 21 (P1): Product umbrella governance (`type: product` anchoring) (v0.22.0)  | [ ] Planned (high-priority UX gap from UAT)
+| Phase 22 (P2): Hot-path performance engine (v0.23.0)                              | [ ] Confirmed (Phase 18: H-3/H-4/H-5/H-8)
 +-----------------------------------------------------------------------------------+
-| Phase 22 (P2): Hot-path performance engine (v0.23.0)                              | [ ] Conditional (Phase 18 budget breaches)
-+-----------------------------------------------------------------------------------+
-| Phase 23 (P2): High-throughput team operations (v0.24.0)                          | [ ] Conditional (Phase 18 + adoption demand)
+| Phase 23 (P2): High-throughput team operations (v0.24.0)                          | [ ] Conditional (H-7 + adoption demand)
 +-----------------------------------------------------------------------------------+
 | Deferred backlog (demand-driven only): report/graph                               | [ ] Deferred
 +-----------------------------------------------------------------------------------+
@@ -92,12 +93,11 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 
 | Priority | Milestone | Target version | Primary objective |
 |---|---|---|---|
-| **P0** | Phase 18 | `v0.19.0` | Measure the current architecture at volume and under concurrent PRs; confirm or refute walls `H-1`–`H-8`; ratify performance budgets. |
-| **P0** | Phase 19 | `v0.20.0` | Land every on-disk format change that scale requires, then freeze the format contract before public distribution. |
-| **P1** | Phase 20 | `v0.21.0` | Publish `brain79` to PyPI once the Phase 18 gate is `OPEN` and Phase 19 is shipped. |
-| **P1** | Phase 21 | `v0.22.0` | Anchor `type: product` articles as umbrella nodes over feature manuals without breaking existing strict wikis. |
-| **P2** | Phase 22 | `v0.23.0` | Remove per-call full scans and hardcoded timeout cliffs from hot paths using git-ignored caches; activated by Phase 18 breaches. |
-| **P2** | Phase 23 | `v0.24.0` | Support merge-queue throughput of 1,000+ PRs per week and parallel agents on the frozen Phase 19 contract; activated by Phase 18 or demand. |
+| **P0** | Phase 19 | `v0.20.0` | Land the hierarchical routing index and forward-compatible schema contract, then freeze the on-disk format before public distribution. |
+| **P1** | Phase 20 | `v0.21.0` | Publish `brain79` to PyPI once Phase 19 clears the format-requiring walls and opens the Phase 18 gate. |
+| **P1** | Phase 21 | `v0.22.0` | Anchor `type: product` articles as umbrella nodes and surface missing foundational anchors (`BUG-011`) without breaking existing strict wikis. |
+| **P2** | Phase 22 | `v0.23.0` | Eliminate the `O(articles x files)` `applies_to` bottleneck, diff-scope `ci-check`, fix silent `handoff_freshness.py` timeouts, and add git-ignored FTS5 + OID caches. |
+| **P2** | Phase 23 | `v0.24.0` | Support merge-queue throughput of 1,000+ PRs per week and parallel agents on the frozen Phase 19 contract (`H-7` hub patterns and adoption demand). |
 
 ### Ordering rule: format before distribution
 
@@ -112,29 +112,15 @@ Pre-GA semantic versioning (ADR-017) permits breaking changes in `0.y.z`, but th
 
 ---
 
-## Phase 18 (`v0.19.0`) — Scale stress test and performance envelope (P0)
-
-Spec: `specs/phase-18-scale-stress-test-and-performance-envelope.md` (`SPEC-018`).
-
-Goal: replace the assumption "curated Markdown scales enough for software repositories" with measured evidence across volume, retrieval, timeouts, and concurrent merge queues.
-
-- **Deterministic generator**: seeded tiers `S`/`M`/`L`/`XL` (50 to 2,000 articles, 1k to 100k source files) plus orthogonal probe tiers (`P_files`, `P_articles`), realistic `handoffs/`, depth >= 3 diamond umbrella DAGs, and ground truth.
-- **Black-box measurement**: latency, normalized peak RSS, MCP 50-call soak RSS growth, silent-timeout checks (`H-8`), decoupled scaling exponents, context footprint, and 5-class retrieval recall with a vendored anchor corpus.
-- **Concurrent PR simulation**: merge-queue replay (`--squash`, `--rebase`, `--no-ff`) up to 200 branches with Zipf hotspots, article deletions, and `verified_articles` refactors on both `M` and `L`.
-- **Budgets and wall map**: per-tier budgets, `H-1`–`H-8` verdicts, remediation phase per wall, and the Phase 20 PyPI gate status.
-- **Non-goals**: no engine change, no new runtime dependency, no LLM calls.
-
----
-
 ## Phase 19 (`v0.20.0`) — Scale-ready on-disk contract and format freeze (P0)
 
-Goal: every committed artifact of `.brain-79/` scales by layout and is frozen before public distribution. Items marked *certain* follow from code inspection; items marked *conditional* activate only if Phase 18 confirms the matching hypothesis.
+Goal: every committed artifact of `.brain-79/` scales by layout and is frozen before public distribution. Scope narrowed by Phase 18 baseline results ([phase-18-scale-benchmark-results.md](../topics/phase-18-scale-benchmark-results.md)):
 
-- **Hierarchical routing index (certain, `H-1`, `H-2`)**: replace the flat `INDEX.md` with a bounded root index of section summaries plus per-section indexes; update backlink validation, BFS orphan roots, location consistency, and `.brain-79/.gitattributes` merge-driver patterns accordingly; `orient` inlines only the root and task-relevant sections; the line limit applies per index file.
-- **Lockfile and global-state de-hotspotting (conditional, `H-6`)**: if Phase 18 confirms `drift.lock` contention or `delete/modify` merge failures, shard `drift.lock` per section (preserving Git commit history required by Guard C's `resolve_article_baseline_commit()` and ADR-023) and fix merge-driver invocation flags. Any move to uncommitted derived state would require a superseding ADR before PyPI rather than silently reversing ADR-023.
-- **Forward-compatible schema and frontmatter contract (certain)**: unify versioning on existing `schema_version` (`SCHEMA.md` and handoffs, bumping cleanly instead of adding a conflicting key), define a forward-compatible unknown-key policy (e.g., `x_*` extension namespace or version-aware soft-warn instead of `frontmatter_unknown_key` hard-rejecting future additive fields), and finalize the multi-agent/worktree `handoffs/` directory layout plus any opt-in `SCHEMA.md` merge-queue mode flags needed by Phase 23.
-- **Format stability ADR and migration (certain)**: publish an ADR defining the compatibility policy (dual-read for at least two minor releases, migration exclusively through lossless idempotent `brain79 migrate --apply`) and a format-compatibility test suite covering every frozen committed artifact.
-- **Exit criterion**: Phase 18 harness re-run passes tier `S`/`M` budgets and shows no unwaived format-requiring wall at tiers `S`–`L`.
+- **Hierarchical routing index (confirmed, `H-1`, `H-2`)**: replace the flat `INDEX.md` (which already consumes 28.9% of `orient` at `S`, 31.8% at `M`, and 73.1% / 523 lines at `L`) with a bounded root index of section summaries plus per-section indexes; update backlink validation, BFS orphan roots, location consistency, and `.brain-79/.gitattributes` merge-driver patterns accordingly; `orient` inlines only the root and task-relevant sections; the line limit applies per index file.
+- **Lockfile sharding dropped (`H-6` refuted)**: Phase 18 demonstrated `0` unresolved `INDEX.md`/`drift.lock` conflicts, `0.0%` `re_verified_share`, `0` silent drift, and `432`–`861 PRs/h` across 200 concurrent PR merges on `M`. `.brain-79/drift.lock` v2.0 stays a single Git-tracked file per ADR-023.
+- **Forward-compatible schema and frontmatter contract (confirmed)**: unify versioning on existing `schema_version` (`SCHEMA.md` and handoffs, bumping cleanly instead of adding a conflicting key), define a forward-compatible unknown-key policy (e.g., `x_*` extension namespace or version-aware soft-warn instead of `frontmatter_unknown_key` hard-rejecting future additive fields), and finalize the multi-agent/worktree `handoffs/` directory layout plus any opt-in `SCHEMA.md` merge-queue mode flags needed by Phase 23.
+- **Format stability ADR and migration (confirmed)**: publish an ADR defining the compatibility policy (dual-read for at least two minor releases, migration exclusively through lossless idempotent `brain79 migrate --apply`) and a format-compatibility test suite covering every frozen committed artifact.
+- **Exit criterion**: Phase 18 harness re-run clears all format-requiring walls (`S:index_share`, `L:orient_tokens`, `L:lint_clean`) at tiers `S`–`L`.
 
 ---
 
@@ -159,15 +145,16 @@ Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md
 
 ---
 
-## Phase 22 (`v0.23.0`) — Hot-path performance engine (P2, conditional)
+## Phase 22 (`v0.23.0`) — Hot-path performance engine (P2, confirmed)
 
-Goal: remove per-call full scans and silent timeout cliffs so cost follows the diff and the query, not the repository. Every cache added here is git-ignored derived state; zero committed formats change.
+Goal: eliminate the multiplicative `O(articles x files)` `applies_to` scan, per-call full-repo scans, and silent timeout cliffs confirmed by Phase 18 so cost follows the diff and query, not the repository. Every cache added here is git-ignored derived state; zero committed formats change.
 
-- **Diff-scoped `ci-check` and single-pass lint (`H-3`)**: evaluate drift once per `ci-check` run and scope it to articles whose `applies_to` intersects the PR diff plus their transitive ripple set; consolidate `lint_organizational()`'s 13 file-read passes into a single parsed snapshot.
-- **Git-OID content-hash cache (`H-4`)**: maintain a git-ignored `(git_blob_oid -> content_sha256)` cache keyed by `git ls-files -s` so tracked unchanged blobs skip re-reading and re-hashing while `drift.lock` keeps its exact `sha256:<16-hex>` normalized-content schema; accelerate Guard C's baseline commit lookup.
-- **Hardcoded timeout remediation and bounded MCP caches (`H-8`)**: scale or make configurable the internal timeouts in `lint.py`, `drift.py`, `orient.py`, and `handoff_freshness.py` (failing visibly rather than silently truncating), and bound in-process MCP caches.
-- **SQLite FTS5 lexical index (`H-5`)**: deterministic BM25 index as git-ignored derived state, preserving the zero-vector-DB thesis.
-- **Exit criterion**: tier `L` latency, soak-RSS, timeout-integrity, and recall budgets pass on the reference host.
+- **Directory-prefix `applies_to` index (`H-4`, new Phase 18 discovery)**: bucket `WorkspaceIndex` paths by directory prefix so glob matching evaluates only candidate subtrees rather than all `articles x files` pairs (eliminating the `55 s`–`104 s` cross-product cliff across `orient`, `ci-check`, `lint`, `session-commit`, and `stats` at `L`).
+- **Diff-scoped `ci-check` and single-pass lint (`H-3`, confirmed at `55.2 s` on `L`)**: evaluate drift once per `ci-check` run and scope it to articles whose `applies_to` intersects the PR diff plus their transitive ripple set; consolidate `lint_organizational()`'s 13 file-read passes into a single parsed snapshot.
+- **Git-OID content-hash cache (`H-4`)**: maintain a git-ignored `(git_blob_oid -> content_sha256)` cache keyed by `git ls-files -s` so tracked unchanged blobs skip re-reading and re-hashing while `drift.lock` keeps its exact `sha256:<16-hex>` normalized-content schema; accelerate Guard C's baseline commit lookup and reduce its `262 MiB` peak RSS at `L`.
+- **Silent timeout remediation and bounded MCP caches (`H-8`, confirmed at 50k files)**: replace full-tree hashing inside `handoff_freshness.py` (which silently times out at `3.0 s` on `P_files` and `L`, degrading fresh handoffs to `code_digest: unknown` with exit `0`) with incremental Git-OID hashing, fail visibly on timeouts across `lint.py`/`drift.py`/`orient.py`/`handoff_freshness.py`, and bound in-process MCP caches.
+- **SQLite FTS5 lexical index (`H-5`, confirmed: `distractor-heavy` Recall@4 dropped to `0.50` at 500 articles)**: deterministic BM25 index as git-ignored derived state, preserving the zero-vector-DB thesis.
+- **Exit criterion**: tier `M` (`orient <= 2.0 s`) and tier `L` latency, soak-RSS, timeout-integrity, and recall budgets pass on the reference host.
 
 ---
 

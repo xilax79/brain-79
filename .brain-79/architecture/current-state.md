@@ -2,7 +2,7 @@
 type: architecture
 summary: high-level overview of system architecture, active milestones, runtime invariants, and roadmap
 stability: stable
-last_updated: 2026-11-27
+last_updated: 2026-12-01
 applies_to:
   - README.md
   - USER_GUIDE.md
@@ -20,7 +20,7 @@ related:
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.18.0.
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.19.0.
 
 ## Active subsystem topology
 
@@ -38,6 +38,7 @@ This document maintains a high-level summary of the repository's current archite
 | **Cross-Platform Lock & Scoped Context** | `src/brain79/core/locks.py`, `src/brain79/config.py` | [Feature — Cross-platform portability and centralized lock isolation](../features/cross-platform-and-lock-isolation.md), [ADR-014](../decisions/adr-014-centralized-locks-and-cross-platform-io.md) |
 | **Handoff Continuity & Freshness** | `src/brain79/core/handoff.py`, `src/brain79/core/handoff_freshness.py` | [Feature — Short-term handoff continuity](../features/handoff-continuity.md), [ADR-016](../decisions/adr-016-handoff-freshness-and-authority-decay.md) |
 | **Project Protocol Upgrade & Harness Registry** | `src/brain79/core/init_project.py`, `src/brain79/core/doctor.py`, `src/brain79/core/harnesses/`, `src/brain79/core/migration.py` | [Feature — Project upgrade, legacy wiki conditioning, multi-harness setup and doctor diagnostics](../features/project-upgrade-and-multi-harness-doctor.md) |
+| **Scale Benchmark Harness** | `benchmarks/scale/*.py`, `scripts/run_scale_benchmark.py` | [Architecture — Scale benchmark harness](benchmark-harnesses.md), [Scale stress test baseline results](../topics/phase-18-scale-benchmark-results.md) |
 
 > For the historical sequence of developmental milestones and releases, refer to [Architecture — Industrial-scale roadmap and adoption evolution](roadmap-industrial-scale.md) and [Changelog — Historical internal development milestones](../changelog/legacy-internal-releases.md).
 
@@ -56,8 +57,8 @@ This document maintains a high-level summary of the repository's current archite
 
 ## Immediate focus and maintenance
 
-- **Shipped (`v0.18.0`)**: Phase 17 (`SPEC-017`, `ADR-023`) external `.brain-79/drift.lock`, hash-free Markdown frontmatter, `brain79 merge-drift-lock` 3-way merge driver, zero-diff `verified_articles`, Guard C two-pass baseline resolver, zero-masking migration, and CI matrix reliability.
-- **Upcoming (`v0.19.0`–`v0.24.0`)**: Phase 18 scale stress test (`v0.19.0`, `SPEC-018`) and Phase 19 scale-ready on-disk contract and format freeze (`v0.20.0`) gate Phase 20 PyPI distribution (`v0.21.0`); Phase 21 product umbrella governance (`v0.22.0`) follows, and Phases 22–23 (hot-path performance engine, high-throughput team operations) activate only on Phase 18 findings or adoption demand.
+- **Shipped (`v0.19.0`)**: Phase 18 (`SPEC-018`) deterministic 7-tier scale stress test harness, vendored 61-article real-wiki anchor corpus, multi-OS Tier `S` CI smoke workflow, and empirical `H-1`–`H-8` baseline diagnosis confirming `INDEX.md` format walls (`H-1`), `O(articles x files)` glob wall (`H-4`), `ci-check` full-repo scan (`H-3`), 500-article retrieval drop (`H-5`), and 50k-file silent freshness timeout (`H-8`) while refuting `drift.lock` contention (`H-6`).
+- **Upcoming (`v0.20.0`–`v0.24.0`)**: Phase 19 scale-ready on-disk contract and format freeze (`v0.20.0`, narrowed to hierarchical index + forward-compatible schema) gates Phase 20 PyPI distribution (`v0.21.0`); Phase 21 product umbrella governance + `BUG-011` (`v0.22.0`) and confirmed Phase 22 hot-path performance engine (`v0.23.0`) follow, with Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand.
 
 ---
 

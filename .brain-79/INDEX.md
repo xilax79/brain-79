@@ -14,8 +14,9 @@ last_updated: 2026-12-01
 - [Architecture — CLI and MCP symmetry](architecture/symmetry.md) — enforces MCP-subset / CLI-superset symmetry between the 9 focused FastMCP tools and 27 CLI subcommands
 - [Architecture — CLI dispatcher](architecture/dispatcher.md) — CLI argument parsing, closed-whitelist subcommand routing across 27 commands, and POSIX exit code mappings
 - [Architecture — Defect backlog and live evaluation remediations](architecture/defect-backlog.md) — master defect backlog and forensic analysis for live evaluation findings (Grand Palace Casino, Squad79)
-- [Architecture — Industrial-scale roadmap and adoption evolution](architecture/roadmap-industrial-scale.md) — project roadmap covering completed foundation (phases 0-17 and v0.18.0) and prioritized evolution (phases 18-23)
+- [Architecture — Industrial-scale roadmap and adoption evolution](architecture/roadmap-industrial-scale.md) — project roadmap covering completed foundation (phases 0-18 and v0.19.0) and prioritized evolution (phases 19-23)
 - [Architecture — MCP server](architecture/mcp-server.md) — FastMCP server architecture, logging suppression, focused 9-tool surface, and lifecycle management
+- [Architecture — Scale benchmark harness](architecture/benchmark-harnesses.md) — architecture and contracts for the deterministic scale stress test benchmark harness and multi-OS smoke runner
 - [Architecture — System current state](architecture/current-state.md) — high-level overview of system architecture, active milestones, runtime invariants, and roadmap
 
 ### Changelog
@@ -35,6 +36,7 @@ last_updated: 2026-12-01
 - [Changelog — v0.16.0](changelog/v0-16-0.md) — release notes for v0.16.0 (polyglot AST Guard C via brain79\[polyglot\], read-only brain79 stats, doctor diagnostics, and language-agnostic docs)
 - [Changelog — v0.17.0](changelog/v0-17-0.md) — release notes for v0.17.0 (phase 16 longitudinal anti-rot release gate PASS 7/7 and SPEC-202611 agent ergonomics, strict pre-flight parity, and batch-read normalization)
 - [Changelog — v0.18.0](changelog/v0-18-0.md) — release notes for v0.18.0 (Phase 17 external .brain-79/drift.lock, hash-free Markdown frontmatter, 3-way merge driver, and CI matrix reliability)
+- [Changelog — v0.19.0](changelog/v0-19-0.md) — release notes for v0.19.0 (Phase 18 scale stress test harness, empirical H-1 through H-8 baseline diagnosis, and roadmap calibration)
 - [Release v0.11.0 — Core refactoring and hardening](changelog/v0-11-0.md) — core architectural refactoring, concurrency hardening, centralized Git layer, security fixes, and modular decomposition
 
 ### Decisions
@@ -82,3 +84,4 @@ last_updated: 2026-12-01
 ### Topics
 - [Phase 16 — Longitudinal anti-rot benchmark harness and release gate](topics/phase-16-anti-rot-benchmark-results.md) — phase 16 longitudinal anti-rot benchmark harness, LedgerPulse testbed, calibrated baseline AC-6 results, and SPEC-202611 remediation tracker
 - [Resolved v0.13.0 defects — Navigation registry completeness, lint index desynchronization, and MCP version skew](topics/v0-13-0-navigation-registry-and-lint-defects.md) — resolved v0.13.0 defects in navigation registry completeness, lint index desynchronization, and stale MCP version skew detection (fixed in v0.13.1)
+- [Scale stress test baseline results (`v0.18.0`)](topics/phase-18-scale-benchmark-results.md) — distilled scale stress test baseline results on v0.18.0 across tiers S, M, L, P\_files, P\_articles, concurrency, and anchor corpus resolving H-1 through H-8
