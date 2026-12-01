@@ -1,0 +1,320 @@
+"""Offline unit tests for SPEC-018 Capabilities 6 & 7 (Evaluator, CLI, and CI Smoke)."""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from benchmarks.scale.evaluator import (
+    SCHEMA_VERSION,
+    WaiverError,
+    evaluate_results,
+    load_and_validate_waivers,
+    render_markdown_report,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = REPO_ROOT / "scripts" / "run_scale_benchmark.py"
+WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "scale-smoke.yml"
+
+
+def _sample_results_fixture(*, l_index_breach: bool = True, unstable_s: bool = False) -> dict[str, object]:
+    """Build a minimal schema-valid results payload for evaluator unit tests."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "environment": {
+            "os_name": "Linux",
+            "os_release": "6.8.0",
+            "machine": "x86_64",
+            "cpu_count": 4,
+            "python_version": "3.11.13",
+            "git_version": "git version 2.43.0",
+            "rg_version": "ripgrep 14.1.0",
+            "brain79_version": "0.18.0",
+            "repo_commit": "abc1234",
+            "seed": 42,
+            "fixed_date": "2026-01-15",
+        },
+        "tiers": {
+            "S": {
+                "articles": 50,
+                "source_files": 1000,
+                "hotpath": {
+                    "orient_task": {"p95_s": 0.8, "p50_s": 0.5, "unstable": unstable_s, "peak_rss_bytes": 64_000_000, "status": "ok", "degradations": []},
+                    "context": {"p95_s": 0.5, "p50_s": 0.3, "unstable": False, "peak_rss_bytes": 60_000_000, "status": "ok", "degradations": []},
+                    "search_common_rg": {"p95_s": 0.2, "p50_s": 0.1, "unstable": False, "peak_rss_bytes": 40_000_000, "status": "ok", "degradations": []},
+                    "lint_strict": {"p95_s": 2.0, "p50_s": 1.5, "unstable": False, "peak_rss_bytes": 70_000_000, "status": "ok", "degradations": []},
+                },
+                "footprint": {
+                    "orient_tokens": 4000,
+                    "index_lines": 74,
+                    "index_share": 0.12,
+                    "inlined_articles": 4,
+                    "zero_inlining_cliff": False,
+                },
+                "retrieval": {
+                    "explicit-paths": {"recall_at_4": 1.0},
+                    "embedded-paths": {"recall_at_4": 0.95},
+                    "exact-vocabulary": {"recall_at_4": 0.90},
+                    "distractor-heavy": {"recall_at_4": 0.80},
+                },
+                "lint_clean": True,
+            },
+            "M": {
+                "articles": 120,
+                "source_files": 10000,
+                "hotpath": {
+                    "orient_task": {"p95_s": 1.2, "p50_s": 0.9, "unstable": False, "peak_rss_bytes": 100_000_000, "status": "ok", "degradations": []},
+                    "context": {"p95_s": 0.9, "p50_s": 0.6, "unstable": False, "peak_rss_bytes": 90_000_000, "status": "ok", "degradations": []},
+                    "search_common_rg": {"p95_s": 0.4, "p50_s": 0.2, "unstable": False, "peak_rss_bytes": 50_000_000, "status": "ok", "degradations": []},
+                    "lint_strict": {"p95_s": 6.0, "p50_s": 4.0, "unstable": False, "peak_rss_bytes": 110_000_000, "status": "ok", "degradations": []},
+                },
+                "soak": {"rss_growth_bytes": 8_000_000},
+                "footprint": {
+                    "orient_tokens": 9000,
+                    "index_lines": 144,
+                    "index_share": 0.20,
+                    "inlined_articles": 4,
+                    "zero_inlining_cliff": False,
+                },
+                "retrieval": {
+                    "explicit-paths": {"recall_at_4": 1.0},
+                    "embedded-paths": {"recall_at_4": 0.92},
+                    "exact-vocabulary": {"recall_at_4": 0.85},
+                    "distractor-heavy": {"recall_at_4": 0.75},
+                },
+                "concurrency": {
+                    "sustainable_throughput_pr_per_h": 45.0,
+                    "unresolved_index_or_lock_conflicts": 0,
+                    "silent_drift_articles": 0,
+                    "re_verified_share": 0.02,
+                },
+                "lint_clean": True,
+            },
+            "L": {
+                "articles": 500,
+                "source_files": 50000,
+                "hotpath": {
+                    "orient_task": {"p95_s": 3.0, "p50_s": 2.0, "unstable": False, "peak_rss_bytes": 200_000_000, "status": "ok", "degradations": []},
+                    "lint_strict": {"p95_s": 30.0, "p50_s": 25.0, "unstable": False, "peak_rss_bytes": 250_000_000, "status": "ok", "degradations": []},
+                },
+                "footprint": {
+                    "orient_tokens": 12000,
+                    "index_lines": 524 if l_index_breach else 140,
+                    "index_share": 0.35 if l_index_breach else 0.18,
+                    "inlined_articles": 0 if l_index_breach else 4,
+                    "zero_inlining_cliff": l_index_breach,
+                },
+                "lint_clean": not l_index_breach,
+            },
+        },
+    }
+
+
+class TestEvaluatorAndWaivers:
+    """AC-9 / AC-10: Budgets, hypotheses H-1..H-8, wall map, and PyPI gate."""
+
+    def test_budgets_hypotheses_wall_map_and_pypi_gate(self, tmp_path: Path) -> None:
+        raw = _sample_results_fixture(l_index_breach=True)
+        eval_blocked = evaluate_results(raw, project_root=REPO_ROOT)
+
+        assert eval_blocked["pypi_gate"] == "BLOCKED"
+        assert set(eval_blocked["hypotheses"].keys()) == {f"H-{i}" for i in range(1, 9)}
+        assert eval_blocked["hypotheses"]["H-1"]["verdict"] == "CONFIRMED"
+        assert eval_blocked["hypotheses"]["H-2"]["verdict"] == "CONFIRMED"
+        assert any(w["requires_format_change"] for w in eval_blocked["wall_map"])
+
+        # Invalid waiver pointing to non-existent ADR must fail closed
+        bad_waiver = tmp_path / "bad_waivers.json"
+        bad_waiver.write_text(
+            json.dumps({"H-1": {"adr_path": "decisions/adr-999-missing.md", "status": "accepted"}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(WaiverError):
+            load_and_validate_waivers(bad_waiver, project_root=REPO_ROOT)
+
+        # Valid waiver pointing to an existing accepted ADR in .brain-79/decisions/
+        valid_waiver = tmp_path / "valid_waivers.json"
+        valid_waiver.write_text(
+            json.dumps({
+                "H-1": {"adr_path": "decisions/adr-023-external-drift-lockfile.md", "status": "accepted"},
+                "H-2": {"adr_path": "decisions/adr-023-external-drift-lockfile.md", "status": "accepted"},
+                "L:index_share": {"adr_path": "decisions/adr-023-external-drift-lockfile.md", "status": "accepted"},
+                "L:zero_inlining_cliff": {"adr_path": "decisions/adr-023-external-drift-lockfile.md", "status": "accepted"},
+                "L:lint_clean": {"adr_path": "decisions/adr-023-external-drift-lockfile.md", "status": "accepted"},
+            }),
+            encoding="utf-8",
+        )
+        waivers = load_and_validate_waivers(valid_waiver, project_root=REPO_ROOT)
+        eval_open = evaluate_results(raw, waivers=waivers, project_root=REPO_ROOT)
+        assert eval_open["pypi_gate"] == "OPEN"
+
+        md = render_markdown_report(raw, eval_open)
+        assert "# Scale stress test report" in md
+        assert "## Wall map" in md
+        assert "## Hypotheses (H-1 to H-8)" in md
+
+
+class TestCliAndErrorContract:
+    """AC-11 / AC-12: End-to-end XS CLI execution and fault exit codes."""
+
+    def test_xs_cli_end_to_end_under_30s(self, tmp_path: Path) -> None:
+        out_dir = tmp_path / "xs_e2e"
+        out_dir.mkdir()
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--mode",
+                "all",
+                "--tiers",
+                "XS",
+                "--seed",
+                "42",
+                "--fixed-date",
+                "2026-01-15",
+                "--repeat",
+                "1",
+                "--skip-concurrency",
+                "--skip-soak",
+                "--skip-anchor",
+                "--out",
+                str(out_dir),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert proc.returncode == 0, f"CLI failed: {proc.stdout}\n{proc.stderr}"
+        results_file = out_dir / "results.json"
+        report_file = out_dir / "report.md"
+        assert results_file.is_file()
+        assert report_file.is_file()
+        data = json.loads(results_file.read_text(encoding="utf-8"))
+        assert data["schema_version"] == SCHEMA_VERSION
+        assert "XS" in data["tiers"]
+
+    def test_error_contract_exit_codes(self, tmp_path: Path) -> None:
+        # 1. Invalid CLI argument -> exit 2
+        proc_bad_arg = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--mode", "invalid_mode", "--out", str(tmp_path)],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_bad_arg.returncode == 2
+
+        # 2. Corrupt results.json in --mode evaluate -> exit 1
+        corrupt_dir = tmp_path / "corrupt"
+        corrupt_dir.mkdir()
+        (corrupt_dir / "results.json").write_text("{not valid json", encoding="utf-8")
+        proc_corrupt = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--mode", "evaluate", "--out", str(corrupt_dir)],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_corrupt.returncode == 1
+
+        # 3. --fail-on-breach with UNSTABLE gating metric -> exit 1
+        breach_dir = tmp_path / "breach"
+        breach_dir.mkdir()
+        (breach_dir / "results.json").write_text(
+            json.dumps(_sample_results_fixture(l_index_breach=False, unstable_s=True)),
+            encoding="utf-8",
+        )
+        proc_fail = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--mode",
+                "evaluate",
+                "--out",
+                str(breach_dir),
+                "--fail-on-breach",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_fail.returncode == 1
+
+        # 4. Simulated OSError on output write -> exit 3 (read-only output dir)
+        ro_dir = tmp_path / "readonly"
+        ro_dir.mkdir()
+        (ro_dir / "results.json").write_text(
+            json.dumps(_sample_results_fixture(l_index_breach=False)),
+            encoding="utf-8",
+        )
+        if os.name != "nt":
+            os.chmod(ro_dir, 0o555)
+            try:
+                proc_oserr = subprocess.run(
+                    [
+                        sys.executable,
+                        str(SCRIPT_PATH),
+                        "--mode",
+                        "evaluate",
+                        "--out",
+                        str(ro_dir),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                assert proc_oserr.returncode == 3
+            finally:
+                os.chmod(ro_dir, 0o755)
+
+        # 5. Simulated SIGINT -> exit 130
+        proc_int = subprocess.Popen(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--mode",
+                "all",
+                "--tiers",
+                "XS",
+                "--repeat",
+                "5",
+                "--out",
+                str(tmp_path / "sigint_out"),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            proc_int.send_signal(signal.SIGINT)
+            rc = proc_int.wait(timeout=10)
+            assert rc in {130, -signal.SIGINT}
+        finally:
+            if proc_int.poll() is None:
+                proc_int.kill()
+
+
+class TestCiSmokeWorkflow:
+    """AC-11 / R-7.2: Multi-OS non-blocking Tier S smoke workflow."""
+
+    def test_scale_smoke_workflow_yaml_structure(self) -> None:
+        assert WORKFLOW_PATH.is_file()
+        wf = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+        # YAML parses `on:` as True or "on"
+        triggers = wf.get("on") or wf.get(True)
+        assert "workflow_dispatch" in triggers
+        assert "push" in triggers or "pull_request" in triggers
+
+        jobs = wf["jobs"]
+        smoke_job = jobs["scale-smoke"]
+        assert smoke_job.get("continue-on-error") is True
+        os_matrix = smoke_job["strategy"]["matrix"]["os"]
+        assert "ubuntu-latest" in os_matrix
+        assert "macos-latest" in os_matrix
+        assert "windows-latest" in os_matrix
+
+        raw_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+        assert "report.md" in raw_text
+        assert "results.json" in raw_text
+        assert "--repeat 5" in raw_text

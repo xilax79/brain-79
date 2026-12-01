@@ -1,0 +1,61 @@
+name: Scale Stress Test Smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tiers:
+        description: "Comma-separated tiers to run (e.g. S, M, L)"
+        required: false
+        default: "M,L"
+      repeat:
+        description: "Measured repetitions per operation"
+        required: false
+        default: "15"
+
+jobs:
+  scale-smoke:
+    name: Scale Smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Run scale benchmark smoke (Tier S) or manual dispatch tiers
+        env:
+          TIERS: ${{ github.event.inputs.tiers || 'S' }}
+          REPEAT: ${{ github.event.inputs.repeat || '5' }}
+        run: |
+          mkdir -p scale_out
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            uv run python scripts/run_scale_benchmark.py --mode all --tiers "$TIERS" --repeat "$REPEAT" --out scale_out
+          else
+            uv run python scripts/run_scale_benchmark.py --mode all --tiers S --repeat 5 --out scale_out
+          fi
+        shell: bash
+
+      - name: Upload scale benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scale-smoke-${{ matrix.os }}
+          path: |
+            scale_out/report.md
+            scale_out/results.json
