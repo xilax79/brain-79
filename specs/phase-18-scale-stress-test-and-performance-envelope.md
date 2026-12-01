@@ -2,7 +2,7 @@
 spec_id: SPEC-018
 title: Scale stress test and performance envelope
 target_version: 0.19.0
-status: draft
+status: in_progress
 owner: xilax79
 last_updated: 2026-11-27
 related_wiki:
@@ -99,11 +99,11 @@ Each hypothesis maps to the phase that remediates it if confirmed.
 
 All open questions MUST be resolved (`[x]`) before the `owner` transitions this specification from `draft` to `approved`.
 
-- [ ] **Q-1**: ratify the numeric budgets in `R-6.1` (proposed defaults are listed there) (decision owner: `xilax79`).
-- [ ] **Q-2**: declare the reference host for gating budgets; proposed: GitHub-hosted `ubuntu-latest` 4-vCPU runner, with Apple Silicon and Windows results reported as informational (decision owner: `xilax79`).
-- [ ] **Q-3**: confirm the PyPI gating rule in `R-6.4`: breaches that require an on-disk format change block Phase 20; breaches fixable without format change may ship as documented known limits (decision owner: `xilax79`).
-- [ ] **Q-4**: confirm the primary merge-queue mode for gating concurrency budgets in `R-6.1`; proposed: rolling-base `--squash` (matching GitHub merge-queue defaults and exercising Guard C's `git_first_parent_log`), with `--no-ff` burst and `--rebase` reported alongside it (decision owner: `xilax79`).
-- [ ] **Q-5**: confirm CI cadence for tiers `M` and `L`; proposed: tier `S` smoke in every CI run, tiers `M`/`L` on demand and before each release candidate (decision owner: `xilax79`).
+- [x] **Q-1**: ratify the numeric budgets in `R-6.1` — **Resolved (2026-12-01, `xilax79`)**: ratified proposed defaults as baseline budgets.
+- [x] **Q-2**: declare the reference host for gating budgets — **Resolved (2026-12-01, `xilax79`)**: GitHub-hosted `ubuntu-latest` 4-vCPU runner is the official reference host; Apple Silicon and Windows results are informational.
+- [x] **Q-3**: confirm the PyPI gating rule in `R-6.4` — **Resolved (2026-12-01, `xilax79`)**: confirmed; only breaches requiring an on-disk format change (tiers `S`–`L`) block Phase 20, while pure performance limits may ship documented in `README.md`.
+- [x] **Q-4**: confirm the primary merge-queue mode for gating concurrency budgets in `R-6.1` — **Resolved (2026-12-01, `xilax79`)**: rolling-base `--squash` is primary; `--no-ff` burst and `--rebase` are reported alongside it.
+- [x] **Q-5**: confirm CI cadence for tiers `M` and `L` — **Resolved (2026-12-01, `xilax79`)**: tier `S` runs as non-blocking smoke on every CI run; tiers `M` and `L` run on demand and before each release candidate.
 
 ## Requirements (EARS)
 
