@@ -1,19 +1,21 @@
 ---
 type: architecture
-summary: master defect backlog and forensic analysis for live evaluation findings on Grand Palace Casino (test-wiki)
-stability: archived
+summary: master defect backlog and forensic analysis for live evaluation findings (Grand Palace Casino, Squad79)
+stability: stable
 applies_to:
   - src/brain79/core/init_project.py
   - src/brain79/core/validation.py
   - src/brain79/core/lint_organizational.py
   - src/brain79/core/handoff_freshness.py
   - src/brain79/core/frontmatter.py
+  - src/brain79/core/orient.py
+  - src/brain79/core/session_commit.py
 related:
   - architecture/roadmap-industrial-scale.md
   - architecture/current-state.md
   - features/cross-platform-and-lock-isolation.md
   - features/transitive-drift-and-ripple-guards.md
-last_updated: 2026-11-12
+last_updated: 2026-12-01
 ---
 
 # Architecture — Defect backlog and live evaluation remediations
@@ -108,7 +110,23 @@ The Phase 6.7 core engine performed as designed during live execution: Merkle dr
 
 ---
 
-## 2. Historical remediations (archived Phase 5.5 / 6)
+## 2. Open live evaluation defects
+
+### BUG-011 (Open, P1): Headless software wiki without foundational product or architecture anchors
+- **Status**: open — scheduled for **Phase 21 (`v0.22.0`) — Product umbrella governance** (`architecture/roadmap-industrial-scale.md`).
+- **Severity**: medium-high (P1 corpus-level governance blind spot; reported from live evaluation on `squad79`).
+- **Locations**: `src/brain79/core/lint_organizational.py`, `src/brain79/core/orient.py`, `src/brain79/core/session_commit.py`.
+- **Symptom**: a software wiki (`profile: software`) initialized empty and populated incrementally with `features/*.md` and `decisions/*.md`—but zero `product/*.md` and zero `architecture/*.md` articles—passed `brain79 lint --strict` with `Status: OK`, 0 errors, and 0 warnings.
+- **Forensic root cause & adversarial boundaries**:
+  `brain79 lint` validates per-article structural integrity and `architectural_decision_deficit` (BUG-005), but lacks an equivalent corpus-level completeness check for foundational `product/` (and `architecture/`) anchors. Making `missing_foundational_article` a default `warning` post-PyPI would break existing `--strict` CI pipelines (`lint --strict` and `ci-check --enforcement strict` exit `1` on `warning`). Therefore, default lint severity MUST be `info` (matching BUG-005 and Phase 21 compatibility rules), with optional strict opt-in via `SCHEMA.md`, paired with high-visibility signals in `orient` and `session_commit`.
+- **Planned remediation (Phase 21)**:
+  1. **Profile-scoped corpus lint rule (`missing_foundational_article`)**: for `profile: software`, when the wiki is non-empty (`len(features + decisions + architecture + changelog) > 0`, zero false positives on freshly initialized empty wikis) and `product/` has 0 active articles, emit `info` by default (opt-in `warning` via `SCHEMA.md`). Emit an analogous `info` check when `len(features) >= 1` and `architecture/` is empty.
+  2. **Upward advisory in `session_commit`**: when writing the first `features/` or `decisions/` article while `product/` is empty, include a clear non-blocking advisory notice prompting creation of `product/overview.md` (mirroring downward `applies_to` ripple checks).
+  3. **Cold-start visibility banner in `orient`**: render an explicit advisory banner (`Missing foundational article: product/`) during cold start on non-empty software wikis lacking `product/*.md`, matching existing stale-handoff and template-skew banners.
+
+---
+
+## 3. Historical remediations (archived)
 
 The following historical issues were fully resolved and verified in prior milestones:
 - **BUG-001 (Resolved)**: root backlink normalization and broken link in `SCHEMA_GENERAL.md`.

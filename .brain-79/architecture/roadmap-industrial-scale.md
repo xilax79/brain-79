@@ -150,11 +150,12 @@ Goal: eliminate raw Git URL installation friction once the on-disk format is fro
 
 ## Phase 21 (`v0.22.0`) — Product umbrella governance (P1)
 
-Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md`, `product/overview.md`) stay current when new features are added, even with smaller models.
+Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md`, `product/overview.md`) exist in non-empty software wikis and stay current when new features are added, even with smaller models.
 
 - **Bootstrap umbrella seeding**: seed `type: product` articles with `applies_to: [".brain-79/features/*.md"]` by default in `bootstrap` and `auto_map` so feature additions or feature manual edits propagate transitive drift and Guard B (`verified_article_umbrella_bypass_forbidden`), while internal code refactors stay silent via `drift.lock`.
+- **Foundational anchor completeness (`BUG-011`)**: add profile-scoped `missing_foundational_article` corpus check in `brain79 lint` (non-empty `profile: software` wiki with 0 `product/*.md`, plus `features/` with 0 `architecture/*.md`; never fires on freshly initialized empty wikis), surface an upward advisory in `session_commit` when writing features/decisions without a product anchor, and render a cold-start banner in `orient`.
 - **Linter & migration guidance**: surface unanchored `type: product` articles in `brain79 lint` and offer safe umbrella anchoring in `brain79 migrate --apply`.
-- **Compatibility**: additive only; because `brain79 lint --strict` and `ci-check --enforcement strict` exit `1` on `warning`, any newly introduced lint rule on existing wikis MUST use `info` severity by default.
+- **Compatibility**: additive only; because `brain79 lint --strict` and `ci-check --enforcement strict` exit `1` on `warning`, any newly introduced lint rule on existing wikis MUST use `info` severity by default (with optional strict opt-in via `SCHEMA.md`).
 
 ---
 
