@@ -284,6 +284,87 @@ class TestCliAndErrorContract:
         assert data["tiers"]["XS"]["retrieval"] == data2["tiers"]["XS"]["retrieval"]
         assert data["tiers"]["XS"]["lint_clean"] == data2["tiers"]["XS"]["lint_clean"]
 
+    def test_incremental_results_preserved_when_later_tier_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, xs_workload: object
+    ) -> None:
+        from benchmarks.scale.generator import GeneratorDefectError
+        from benchmarks.scale.models import GeneratedWorkload
+        from scripts import run_scale_benchmark as rsb
+
+        assert isinstance(xs_workload, GeneratedWorkload)
+        call_count = 0
+
+        def _fake_generate(*, tier: str, **kwargs: object) -> GeneratedWorkload:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return xs_workload
+            raise GeneratorDefectError(f"Simulated defect on {tier}")
+
+        monkeypatch.setattr(rsb, "generate_workload", _fake_generate)
+        monkeypatch.setattr(rsb, "measure_hotpath_suite", lambda **kw: {})
+        monkeypatch.setattr(
+            rsb,
+            "collect_context_footprint",
+            lambda **kw: type("FP", (), {"__dict__": {"orient_tokens": 100}})(),
+        )
+        # Use dataclass-compatible object for asdict()
+        from benchmarks.scale.footprint import ContextFootprint
+
+        monkeypatch.setattr(
+            rsb,
+            "collect_context_footprint",
+            lambda **kw: ContextFootprint(
+                orient_chars=400,
+                orient_tokens=100,
+                index_lines=20,
+                index_bytes=500,
+                index_tokens=125,
+                index_share=0.2,
+                inlined_articles=2,
+                manifest_articles=0,
+                truncated=False,
+                zero_inlining_cliff=False,
+                projected_articles_at_150_lines=126,
+                projected_articles_at_500_lines=476,
+            ),
+        )
+        monkeypatch.setattr(
+            rsb,
+            "generate_synthetic_queries",
+            lambda *a, **kw: [],
+        )
+        from benchmarks.scale.retrieval import RetrievalEvaluationResult
+
+        monkeypatch.setattr(
+            rsb,
+            "evaluate_retrieval",
+            lambda **kw: RetrievalEvaluationResult(
+                total_queries=0, context_by_class={}, orient_by_class={}
+            ),
+        )
+
+        out_dir = tmp_path / "inc_out"
+        out_dir.mkdir()
+        rc = rsb.main([
+            "--mode",
+            "all",
+            "--tiers",
+            "XS,S",
+            "--repeat",
+            "1",
+            "--skip-concurrency",
+            "--skip-soak",
+            "--skip-anchor",
+            "--keep-workspaces",
+            "--out",
+            str(out_dir),
+        ])
+        assert rc == 1
+        saved = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+        assert "XS" in saved["tiers"]
+        assert "S" not in saved["tiers"]
+
     def test_error_contract_exit_codes(self, tmp_path: Path) -> None:
         # 1. Invalid CLI argument -> exit 2
         proc_bad_arg = subprocess.run(

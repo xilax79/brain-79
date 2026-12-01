@@ -264,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
                     tier_entry["concurrency"] = conc_map
 
                 results["tiers"][tier_name] = tier_entry
+                if args.mode in {"measure", "concurrency", "all"}:
+                    _write_partial(out_dir, results, evaluation)
                 if args.mode != "generate" and not args.keep_workspaces:
                     workload.cleanup()
 
@@ -291,9 +293,19 @@ def main(argv: list[str] | None = None) -> int:
 
         return 0
     except GeneratorDefectError as exc:
+        if results.get("tiers"):
+            try:
+                _write_partial(out_dir, results, evaluation)
+            except OSError:
+                pass
         sys.stderr.write(f"Generator defect (workspace retained): {exc}\n")
         return 1
     except WaiverError as exc:
+        if results.get("tiers"):
+            try:
+                _write_partial(out_dir, results, evaluation)
+            except OSError:
+                pass
         sys.stderr.write(f"Waiver validation error: {exc}\n")
         return 1
     except OSError as exc:

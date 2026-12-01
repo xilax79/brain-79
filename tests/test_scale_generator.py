@@ -255,3 +255,26 @@ class TestCleanBaselineAndFailClosed:
         assert rc_bad == 1
         assert (out_bad / "workspace_XS" / "repo").is_dir()
         assert not (out_bad / "workspace_XS" / "ground_truth.json").exists()
+
+    def test_large_fanout_uses_directory_glob_and_stays_under_article_limit(self) -> None:
+        from benchmarks.scale.generator import _render_article_markdown, _select_applies_to_patterns
+
+        mod_paths = [f"src/pkg_0000/mod_{i:04d}.py" for i in range(500)]
+        for idx in (0, 1, 2, 5):
+            patterns = _select_applies_to_patterns("pkg_0000", mod_paths, idx)
+            assert len(patterns) == 1
+            assert "*" in patterns[0]
+            md = _render_article_markdown(
+                rel_path="features/feat-0000.md",
+                doc_type="feature",
+                title="Feature — Large fan-out",
+                summary="Feature governing 500 modules via directory glob",
+                fixed_date="2026-01-15",
+                applies_to=patterns,
+                related=(),
+                topic_terms=("ledger", "settlement", "domain0000"),
+                shared_terms=("telemetry", "idempotent"),
+                links_in_body=(),
+            )
+            assert len(md.splitlines()) < 400
+            assert len(md.encode("utf-8")) < 20_480

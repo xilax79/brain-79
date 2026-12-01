@@ -311,6 +311,24 @@ def compute_tracked_sha256_manifest(repo_dir: Path) -> dict[str, str]:
     return dict(sorted(manifest.items()))
 
 
+def _select_applies_to_patterns(
+    pkg_name: str,
+    mod_paths: list[str],
+    idx: int,
+) -> tuple[str, ...]:
+    """Select exact-path or glob `applies_to` patterns, capping inline paths at 15."""
+    n_files = len(mod_paths)
+    if n_files == 1:
+        return (mod_paths[0],)
+    if n_files > 15:
+        return (f"src/{pkg_name}/*.py",) if idx % 2 == 0 else (f"src/{pkg_name}/**/*.py",)
+    if idx % 3 == 0:
+        return (f"src/{pkg_name}/*.py",)
+    if idx % 3 == 1:
+        return (f"src/{pkg_name}/**/*.py",)
+    return tuple(mod_paths)
+
+
 def _verify_on_disk_applies_to(
     *,
     repo_dir: Path,
@@ -447,15 +465,8 @@ def generate_workload(
             mod_paths.append(rel_src)
             file_counter += 1
 
-        # Mix exact paths, directory globs, and recursive globs across articles
-        if n_files == 1:
-            article_applies_to[art_rel] = (mod_paths[0],)
-        elif idx % 3 == 0:
-            article_applies_to[art_rel] = (f"src/{pkg_name}/*.py",)
-        elif idx % 3 == 1:
-            article_applies_to[art_rel] = (f"src/{pkg_name}/**/*.py",)
-        else:
-            article_applies_to[art_rel] = tuple(mod_paths)
+        # Mix exact paths (when <= 15 files), directory globs, and recursive globs
+        article_applies_to[art_rel] = _select_applies_to_patterns(pkg_name, mod_paths, idx)
 
     # 4. Build all wiki articles including depth >= 3 diamond umbrella DAG & ADRs
     adr_paths = tuple(f"decisions/{_slug_for('adr', i)}.md" for i in range(counts["decisions"]))
