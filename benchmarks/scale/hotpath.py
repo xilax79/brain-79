@@ -252,7 +252,7 @@ def _build_operation_commands(workload: GeneratedWorkload) -> dict[str, tuple[li
             False,
             None,
         ),
-        "context": ([*base, "context", "--task", "Review ledger telemetry", "--paths", first_src], False, None),
+        "context": ([*base, "context", "Review ledger telemetry", "--paths", first_src], False, None),
         "search_common_rg": ([*base, "search", "telemetry"], False, "rg_visible"),
         "search_common_no_rg": ([*base, "search", "telemetry"], True, "rg_hidden"),
         "search_rare_rg": ([*base, "search", "domain0000"], False, "rg_visible"),

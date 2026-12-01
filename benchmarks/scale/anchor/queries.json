@@ -1,0 +1,36 @@
+[
+  {"query_id": "anc-01", "query_class": "explicit-paths", "task": "Update authentication handler", "paths": ["src/auth/service.py"], "expected_articles": ["features/auth.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-02", "query_class": "explicit-paths", "task": "Modify invoice settlement", "paths": ["src/billing/service.py"], "expected_articles": ["features/billing.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-03", "query_class": "explicit-paths", "task": "Adjust cache TTL", "paths": ["src/cache/service.py"], "expected_articles": ["features/cache.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-04", "query_class": "explicit-paths", "task": "Update worker retry logic", "paths": ["src/queue/service.py"], "expected_articles": ["features/queue.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-05", "query_class": "explicit-paths", "task": "Review bucket retention", "paths": ["src/storage/service.py"], "expected_articles": ["features/storage.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-06", "query_class": "explicit-paths", "task": "Configure gateway routing", "paths": ["src/gateway/service.py"], "expected_articles": ["features/gateway.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+
+  {"query_id": "anc-07", "query_class": "embedded-paths", "task": "Investigate token expiry bug in src/auth/service.py", "paths": [], "expected_articles": ["features/auth.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-08", "query_class": "embedded-paths", "task": "Check stripe webhook handling inside src/billing/service.py", "paths": [], "expected_articles": ["features/billing.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-09", "query_class": "embedded-paths", "task": "Debug eviction race in src/cache/service.py", "paths": [], "expected_articles": ["features/cache.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-10", "query_class": "embedded-paths", "task": "Inspect deadletter handling in src/queue/service.py", "paths": [], "expected_articles": ["features/queue.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-11", "query_class": "embedded-paths", "task": "Audit KMS encryption keys in src/storage/service.py", "paths": [], "expected_articles": ["features/storage.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-12", "query_class": "embedded-paths", "task": "Review throttle limits in src/gateway/service.py", "paths": [], "expected_articles": ["features/gateway.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+
+  {"query_id": "anc-13", "query_class": "exact-vocabulary", "task": "jwt oauth session revocation", "paths": [], "expected_articles": ["features/auth.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-14", "query_class": "exact-vocabulary", "task": "invoice ledger stripe settlement", "paths": [], "expected_articles": ["features/billing.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-15", "query_class": "exact-vocabulary", "task": "redis eviction ttl invalidation", "paths": [], "expected_articles": ["features/cache.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-16", "query_class": "exact-vocabulary", "task": "worker deadletter backoff retry", "paths": [], "expected_articles": ["features/queue.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-17", "query_class": "exact-vocabulary", "task": "bucket kms encryption retention", "paths": [], "expected_articles": ["features/storage.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-18", "query_class": "exact-vocabulary", "task": "ratelimit throttle routing proxy", "paths": [], "expected_articles": ["features/gateway.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+
+  {"query_id": "anc-19", "query_class": "vocabulary-mismatch", "task": "user login credential verification", "paths": [], "expected_articles": ["features/auth.md"], "expected_adrs": []},
+  {"query_id": "anc-20", "query_class": "vocabulary-mismatch", "task": "customer receipt payout disbursement", "paths": [], "expected_articles": ["features/billing.md"], "expected_adrs": []},
+  {"query_id": "anc-21", "query_class": "vocabulary-mismatch", "task": "ephemeral memory store expiration", "paths": [], "expected_articles": ["features/cache.md"], "expected_adrs": []},
+  {"query_id": "anc-22", "query_class": "vocabulary-mismatch", "task": "background task scheduler", "paths": [], "expected_articles": ["features/queue.md"], "expected_adrs": []},
+  {"query_id": "anc-23", "query_class": "vocabulary-mismatch", "task": "blob archival vaulting", "paths": [], "expected_articles": ["features/storage.md"], "expected_adrs": []},
+  {"query_id": "anc-24", "query_class": "vocabulary-mismatch", "task": "ingress traffic shaping", "paths": [], "expected_articles": ["features/gateway.md"], "expected_adrs": []},
+
+  {"query_id": "anc-25", "query_class": "distractor-heavy", "task": "service boundaries and jwt revocation", "paths": [], "expected_articles": ["features/auth.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-26", "query_class": "distractor-heavy", "task": "service boundaries and stripe settlement", "paths": [], "expected_articles": ["features/billing.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-27", "query_class": "distractor-heavy", "task": "service boundaries and redis eviction", "paths": [], "expected_articles": ["features/cache.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-28", "query_class": "distractor-heavy", "task": "service boundaries and deadletter retry", "paths": [], "expected_articles": ["features/queue.md"], "expected_adrs": ["decisions/adr-002-reliability.md"]},
+  {"query_id": "anc-29", "query_class": "distractor-heavy", "task": "service boundaries and kms retention", "paths": [], "expected_articles": ["features/storage.md"], "expected_adrs": ["decisions/adr-001-security.md"]},
+  {"query_id": "anc-30", "query_class": "distractor-heavy", "task": "xylophone astrophysics nebula", "paths": [], "expected_articles": [], "expected_adrs": [], "is_negative": true}
+]
