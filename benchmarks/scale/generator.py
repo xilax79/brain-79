@@ -318,7 +318,7 @@ def _verify_on_disk_applies_to(
     articles: dict[str, ArticleMeta],
 ) -> None:
     """Verify on-disk `applies_to` globs match `file_to_article` 1-to-1 (R-1.6)."""
-    from brain79.core.frontmatter import parse_frontmatter  # type: ignore[import-untyped]
+    from brain79.core.frontmatter import parse_frontmatter
 
     wiki_root = repo_dir / ".brain-79"
     resolved_map: dict[str, str] = {}
@@ -375,9 +375,9 @@ def generate_workload(
     _run_git(["config", "user.email", "scale@brain79.local"], repo_dir)
 
     # 2. Initialize .brain-79/ via brain79 init_project
-    from brain79.core.init_project import init_project  # type: ignore[import-untyped]
-    from brain79.core.navigation import regenerate_index_navigation  # type: ignore[import-untyped]
-    from brain79.core.session_commit import commit_session  # type: ignore[import-untyped]
+    from brain79.core.init_project import init_project
+    from brain79.core.navigation import regenerate_index_navigation
+    from brain79.core.session_commit import commit_session
 
     init_project(
         repo_dir,

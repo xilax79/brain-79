@@ -127,6 +127,12 @@ def detect_drift_lock_anomalies(
 
     sentinels = 0
     for val in merged_arts.values():
+        if isinstance(val, dict) and (
+            val.get("conflict") is True
+            or val.get("digest") == "sha256:0000000000000000"
+        ):
+            sentinels += 1
+            continue
         serialized = json.dumps(val)
         if "CONFLICT" in serialized or "<<<<<<<" in serialized:
             sentinels += 1
@@ -148,6 +154,44 @@ def detect_drift_lock_anomalies(
         silent_base_reversions=reversions,
         unpruned_deleted_keys=unpruned,
     )
+
+
+def count_silent_drift_articles(
+    *,
+    repo_dir: Path,
+    lock_data: dict[str, object],
+    alerted_articles: set[str],
+) -> int:
+    """Count articles whose governed target hashes differ from drift.lock without an active alert (R-5.6)."""
+    from brain79.core.drift import compute_file_content_digest
+
+    silent_drift = 0
+    lock_articles = lock_data.get("articles", {})
+    if not isinstance(lock_articles, dict):
+        return 0
+
+    for art_key, entry in lock_articles.items():
+        if art_key in alerted_articles or not isinstance(entry, dict):
+            continue
+        targets_map = entry.get("targets")
+        if not isinstance(targets_map, dict):
+            targets_map = entry.get("files", {})
+        if not isinstance(targets_map, dict):
+            continue
+        for f_rel, expected_hash in targets_map.items():
+            f_path = repo_dir / str(f_rel)
+            if not f_path.is_file():
+                silent_drift += 1
+                break
+            exp_str = str(expected_hash)
+            if exp_str.startswith("sha256:") and len(exp_str) == 23:
+                actual_hash = compute_file_content_digest(f_path)
+            else:
+                actual_hash = hashlib.sha256(f_path.read_bytes()).hexdigest()
+            if actual_hash != exp_str:
+                silent_drift += 1
+                break
+    return silent_drift
 
 
 def _classify_conflict_path(rel_path: str) -> str:
@@ -566,23 +610,40 @@ def simulate_concurrent_prs(
                     re_verifications += 1
                     _brain79(["navigate", "--regenerate", "--rebuild"], sim_repo)
                     lint_repair = _brain79(["lint", "--strict", "--format", "json"], sim_repo)
-                    drifted_paths: list[str] = []
+                    repair_targets: set[str] = set()
                     try:
                         lint_data = json.loads(lint_repair.stdout or "{}")
                         for iss in lint_data.get("issues", []):
                             if iss.get("rule") == "documentation_drift_suspected" and iss.get("path"):
-                                drifted_paths.append(str(iss["path"]))
+                                repair_targets.add(str(iss["path"]))
                     except json.JSONDecodeError:
                         pass
-                    if drifted_paths:
+                    # Also include any article carrying a real v2.0 drift.lock conflict sentinel
+                    head_lock = _read_lock_at_ref(sim_repo, "HEAD")
+                    head_arts = head_lock.get("articles", {})
+                    if isinstance(head_arts, dict):
+                        for art_k, art_v in head_arts.items():
+                            if isinstance(art_v, dict) and (
+                                art_v.get("conflict") is True
+                                or art_v.get("digest") == "sha256:0000000000000000"
+                            ):
+                                repair_targets.add(str(art_k))
+
+                    repair_writes: list[dict[str, str]] = []
+                    for art_p in sorted(repair_targets):
+                        full_p = sim_repo / ".brain-79" / art_p
+                        if full_p.is_file():
+                            txt = full_p.read_text(encoding="utf-8")
+                            note = f"- Deterministic post-merge repair ({br})."
+                            if "[← Back to Index]" in txt:
+                                txt = txt.replace("[← Back to Index]", f"{note}\n\n[← Back to Index]", 1)
+                            else:
+                                txt = txt.rstrip() + f"\n\n{note}\n"
+                            repair_writes.append({"path": art_p, "content": txt})
+
+                    if repair_writes:
                         repair_payload = {
-                            "verified_articles": [
-                                {
-                                    "path": p,
-                                    "reason": "Deterministic post-merge repair verification.",
-                                }
-                                for p in sorted(set(drifted_paths))
-                            ],
+                            "writes": repair_writes,
                             "session_summary": f"Deterministic repair after {br}.",
                         }
                         _brain79(
@@ -616,25 +677,12 @@ def simulate_concurrent_prs(
             except json.JSONDecodeError:
                 pass
 
-        silent_drift = 0
         final_lock = _read_lock_at_ref(sim_repo, "HEAD")
-        lock_articles = final_lock.get("articles", {})
-        if isinstance(lock_articles, dict):
-            for art_key, entry in lock_articles.items():
-                if art_key in alerted_articles or not isinstance(entry, dict):
-                    continue
-                files_map = entry.get("files", {})
-                if not isinstance(files_map, dict):
-                    continue
-                for f_rel, expected_hash in files_map.items():
-                    f_path = sim_repo / str(f_rel)
-                    if not f_path.is_file():
-                        silent_drift += 1
-                        break
-                    actual_hash = hashlib.sha256(f_path.read_bytes()).hexdigest()
-                    if actual_hash != str(expected_hash):
-                        silent_drift += 1
-                        break
+        silent_drift = count_silent_drift_articles(
+            repo_dir=sim_repo,
+            lock_data=final_lock,
+            alerted_articles=alerted_articles,
+        )
 
     total_conflicts = sum(conflicts_by_file.values())
     mean_svc = sum(service_times) / max(1, len(service_times))

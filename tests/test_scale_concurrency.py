@@ -7,6 +7,7 @@ from pathlib import Path
 
 from benchmarks.scale.concurrency import (
     ConcurrencyResult,
+    count_silent_drift_articles,
     detect_drift_lock_anomalies,
     simulate_concurrent_prs,
 )
@@ -61,6 +62,51 @@ class TestDriftLockAnomalyDetection:
         assert anomalies.conflict_sentinels >= 1
         assert anomalies.silent_base_reversions >= 1
         assert anomalies.unpruned_deleted_keys >= 1
+
+    def test_detects_real_v2_sentinel_and_targets_silent_drift(self, tmp_path: Path) -> None:
+        from brain79.core.drift import compute_file_content_digest
+
+        v2_sentinel_merged: dict[str, object] = {
+            "version": "2.0",
+            "articles": {
+                "features/conflict.md": {
+                    "conflict": True,
+                    "count": 0,
+                    "digest": "sha256:0000000000000000",
+                    "targets": {},
+                }
+            },
+        }
+        anomalies = detect_drift_lock_anomalies(
+            base_lock={"version": "2.0", "articles": {}},
+            ours_lock={"version": "2.0", "articles": {}},
+            theirs_lock={"version": "2.0", "articles": {}},
+            merged_lock=v2_sentinel_merged,
+            deleted_articles=set(),
+        )
+        assert anomalies.conflict_sentinels == 1
+
+        # Silent drift over v2.0 targets (sha256:<16 hex>)
+        src_file = tmp_path / "src" / "mod.py"
+        src_file.parent.mkdir(parents=True)
+        src_file.write_text("VALUE = 1\n", encoding="utf-8")
+        digest_before = compute_file_content_digest(src_file)
+        src_file.write_text("VALUE = 2\n", encoding="utf-8")
+
+        lock_data: dict[str, object] = {
+            "version": "2.0",
+            "articles": {
+                "features/silent.md": {"targets": {"src/mod.py": digest_before}},
+                "features/alerted.md": {"targets": {"src/mod.py": digest_before}},
+            },
+        }
+        # alerted.md has an active drift alert; silent.md does not -> silent_drift == 1
+        silent_count = count_silent_drift_articles(
+            repo_dir=tmp_path,
+            lock_data=lock_data,
+            alerted_articles={"features/alerted.md"},
+        )
+        assert silent_count == 1
 
 
 class TestConcurrentPrSimulator:
