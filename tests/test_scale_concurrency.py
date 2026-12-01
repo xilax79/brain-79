@@ -128,3 +128,18 @@ class TestConcurrentPrSimulator:
         assert res.final_main_lint_ok is True
         assert res.silent_drift_articles == 0
         assert res.sustainable_throughput_pr_per_h > 0.0
+
+    def test_uniform_squash_no_cascading_re_verification(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
+        res = simulate_concurrent_prs(
+            workload=xs_workload,
+            k_prs=6,
+            zipf_skew=0.0,
+            mode="squash",
+            seed=42,
+        )
+        assert res.total_prs == 6
+        assert res.final_main_ci_ok is True
+        re_verified_share = res.re_verification_count / res.total_prs
+        assert re_verified_share < 0.5, f"Cascading ci-check failure: {res}"

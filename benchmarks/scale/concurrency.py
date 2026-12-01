@@ -219,20 +219,13 @@ def _apply_pr_intent(
         _git(["commit", "-m", f"feat(pr-{pr_idx}): remove {art_rel}"], repo_dir)
         return deleted, True
 
-    # Modify source file
-    if src_file.is_file():
-        orig_src = src_file.read_text(encoding="utf-8")
-        if forced_conflict_tag == "source":
-            # Edit first docstring line to force 3-way conflict with another branch
-            lines = orig_src.splitlines()
-            lines[0] = f'"""Conflicting edit from PR {pr_idx}."""'
-            src_file.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-        else:
-            src_file.write_bytes(
-                (orig_src + f"\nPR_{pr_idx}_MARKER = {pr_idx}\n").encode("utf-8")
-            )
-
+    # Modify or create source file depending on action
     if action == "new":
+        new_src = repo_dir / f"src/pr_{pr_idx:04d}/mod.py"
+        new_src.parent.mkdir(parents=True, exist_ok=True)
+        new_src.write_bytes(
+            f'"""Synthetic module added by PR {pr_idx}."""\n\nPR_ID = {pr_idx}\n'.encode("utf-8")
+        )
         new_art = f"features/pr-{pr_idx:04d}.md"
         new_md = (
             "---\n"
@@ -240,6 +233,8 @@ def _apply_pr_intent(
             f"summary: Synthetic feature added by PR {pr_idx}\n"
             "status: shipped\n"
             "version: 1.0.0\n"
+            "applies_to:\n"
+            f"  - src/pr_{pr_idx:04d}/mod.py\n"
             "last_updated: 2026-01-15\n"
             "---\n\n"
             f"# Feature — PR {pr_idx}\n\n"
@@ -251,6 +246,12 @@ def _apply_pr_intent(
             "session_summary": f"PR {pr_idx} new article.",
         }
     elif action == "verify":
+        if src_file.is_file():
+            orig_src = src_file.read_text(encoding="utf-8")
+            # Comment-only edit preserving all public AST signatures so Guard C passes
+            src_file.write_bytes(
+                (orig_src + f"\n# internal comment PR {pr_idx}\n").encode("utf-8")
+            )
         payload = {
             "verified_articles": [
                 {
@@ -261,6 +262,16 @@ def _apply_pr_intent(
             "session_summary": f"PR {pr_idx} verify.",
         }
     else:
+        if src_file.is_file():
+            orig_src = src_file.read_text(encoding="utf-8")
+            if forced_conflict_tag == "source":
+                lines = orig_src.splitlines()
+                lines[0] = f'"""Conflicting edit from PR {pr_idx}."""'
+                src_file.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+            else:
+                src_file.write_bytes(
+                    (orig_src + f"\nPR_{pr_idx}_MARKER = {pr_idx}\n").encode("utf-8")
+                )
         # Standard article edit
         if art_file.is_file():
             art_text = art_file.read_text(encoding="utf-8")
@@ -554,6 +565,31 @@ def simulate_concurrent_prs(
                 ):
                     re_verifications += 1
                     _brain79(["navigate", "--regenerate", "--rebuild"], sim_repo)
+                    lint_repair = _brain79(["lint", "--strict", "--format", "json"], sim_repo)
+                    drifted_paths: list[str] = []
+                    try:
+                        lint_data = json.loads(lint_repair.stdout or "{}")
+                        for iss in lint_data.get("issues", []):
+                            if iss.get("rule") == "documentation_drift_suspected" and iss.get("path"):
+                                drifted_paths.append(str(iss["path"]))
+                    except json.JSONDecodeError:
+                        pass
+                    if drifted_paths:
+                        repair_payload = {
+                            "verified_articles": [
+                                {
+                                    "path": p,
+                                    "reason": "Deterministic post-merge repair verification.",
+                                }
+                                for p in sorted(set(drifted_paths))
+                            ],
+                            "session_summary": f"Deterministic repair after {br}.",
+                        }
+                        _brain79(
+                            ["session-commit", "--stdin"],
+                            sim_repo,
+                            stdin_text=json.dumps(repair_payload),
+                        )
                     _git(["add", "-A"], sim_repo)
                     _git(
                         ["commit", "--allow-empty", "-m", f"chore: deterministic repair after {br}"],
