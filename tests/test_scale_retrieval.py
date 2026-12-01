@@ -172,6 +172,6 @@ class TestVendoredAnchorCorpus:
         ]
         assert blocking == []
 
-        res = evaluate_anchor_retrieval(queries=queries[:1], top_n=10)
+        res = evaluate_retrieval(repo_dir=tmp_anchor, queries=queries[:1], top_n=10)
         assert len(res.context_by_class) >= 1
         assert len(res.orient_by_class) >= 1

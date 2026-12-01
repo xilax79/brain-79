@@ -431,6 +431,10 @@ def _measure_mutating_op(
         else:
             needs_reset = True
             cmd = [*base, "session-commit", "--stdin"]
+            governed_srcs = [
+                s for s, a in sorted(workload.ground_truth.file_to_article.items()) if a == target_art
+            ]
+            target_src_rel = governed_srcs[0] if governed_srcs else sample_srcs[0]
             if op_name == "session_commit_standard":
                 art_text = (tmp_repo / ".brain-79" / target_art).read_text(encoding="utf-8")
                 updated = art_text.replace(
@@ -453,7 +457,15 @@ def _measure_mutating_op(
                     "session_summary": "Verified-articles session-commit benchmark run.",
                 })
 
+        def _prepare_verified_edit() -> None:
+            if op_name == "session_commit_verified":
+                src_p = tmp_repo / target_src_rel
+                src_p.write_bytes(
+                    (src_p.read_text(encoding="utf-8") + "\n# Guard C body edit\n").encode("utf-8")
+                )
+
         # 1 discarded warm-up
+        _prepare_verified_edit()
         try:
             _run_isolated_invocation(
                 cmd, cwd=tmp_repo, timeout_s=timeout_s, stdin_text=stdin_payload
@@ -470,15 +482,19 @@ def _measure_mutating_op(
         peak_rss: int | None = None
         degradations: list[DegradationBreach] = []
         timed_out = False
+        had_error = False
 
         for _ in range(repeat):
+            _prepare_verified_edit()
             try:
-                elapsed, _rc, out, err, rss = _run_isolated_invocation(
+                elapsed, rc, out, err, rss = _run_isolated_invocation(
                     cmd, cwd=tmp_repo, timeout_s=timeout_s, stdin_text=stdin_payload
                 )
             except subprocess.TimeoutExpired:
                 timed_out = True
                 break
+            if rc != 0 and op_name.startswith("session_commit"):
+                had_error = True
             samples.append(elapsed)
             if rss is not None:
                 peak_rss = rss if peak_rss is None else max(peak_rss, rss)
@@ -490,11 +506,12 @@ def _measure_mutating_op(
                 subprocess.run(["git", "reset", "--hard", base_sha], cwd=tmp_repo, env=env, check=True, capture_output=True)
                 subprocess.run(["git", "clean", "-fd"], cwd=tmp_repo, env=env, check=True, capture_output=True)
 
+        status_str = "timeout" if timed_out else ("error" if had_error else "ok")
         return compute_operation_stats(
             name=op_name,
             samples_s=samples,
             peak_rss_bytes=peak_rss,
-            status="timeout" if timed_out else "ok",
+            status=status_str,
             degradations=tuple(degradations),
         )
 

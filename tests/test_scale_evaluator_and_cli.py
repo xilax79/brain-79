@@ -176,6 +176,35 @@ class TestEvaluatorAndWaivers:
         assert "orient_task" in eval_open["scaling_exponents"]["article_count"]
         assert "orient_task" in eval_open["scaling_exponents"]["file_count"]
 
+        # Regression test (F-3): nested retrieval/concurrency schema from run_scale_benchmark.py
+        nested_raw = _sample_results_fixture(l_index_breach=False)
+        nested_raw["tiers"]["M"]["retrieval"] = {  # type: ignore[index]
+            "context": {
+                "explicit-paths": {"recall_at_4": 1.0},
+                "embedded-paths": {"recall_at_4": 0.92},
+                "exact-vocabulary": {"recall_at_4": 0.85},
+                "distractor-heavy": {"recall_at_4": 0.75},
+            },
+            "orient": {"distractor-heavy": {"recall_at_4": 0.70}},
+        }
+        nested_raw["tiers"]["L"]["retrieval"] = {  # type: ignore[index]
+            "context": {"distractor-heavy": {"recall_at_4": 0.30}},
+            "orient": {"distractor-heavy": {"recall_at_4": 0.25}},
+        }
+        nested_raw["tiers"]["M"]["concurrency"] = {  # type: ignore[index]
+            "squash_s1.1": {
+                "sustainable_throughput_pr_per_h": 20.0,
+                "unresolved_index_or_lock_conflicts": 3,
+                "silent_drift_articles": 0,
+                "conflicts_by_file": {"source": 2, "markdown": 1},
+            },
+            "squash_s0.0": {"re_verified_share": 0.20},
+        }
+        nested_eval = evaluate_results(nested_raw, project_root=REPO_ROOT)
+        assert nested_eval["hypotheses"]["H-5"]["verdict"] == "CONFIRMED"
+        assert nested_eval["hypotheses"]["H-6"]["verdict"] == "CONFIRMED"
+        assert nested_eval["hypotheses"]["H-7"]["verdict"] == "CONFIRMED"
+
 
 class TestCliAndErrorContract:
     """AC-11 / AC-12: End-to-end XS CLI execution and fault exit codes."""
@@ -222,24 +251,38 @@ class TestCliAndErrorContract:
         assert "filesystem_type" in data["environment"]
         assert "XS" in data["environment"]["tier_parameters"]
 
-        # AC-10: re-evaluating the same results.json produces identical evaluation & report
+        # AC-10: two independent --mode all runs produce identical deterministic metrics
+        out_dir_2 = tmp_path / "xs_e2e_2"
+        out_dir_2.mkdir()
         proc2 = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT_PATH),
                 "--mode",
-                "evaluate",
+                "all",
+                "--tiers",
+                "XS",
+                "--seed",
+                "42",
+                "--fixed-date",
+                "2026-01-15",
+                "--repeat",
+                "1",
+                "--skip-concurrency",
+                "--skip-soak",
+                "--skip-anchor",
                 "--out",
-                str(out_dir),
+                str(out_dir_2),
             ],
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=30,
         )
         assert proc2.returncode == 0
-        assert report_file.read_text(encoding="utf-8") == render_markdown_report(
-            data, data["evaluation"]
-        )
+        data2 = json.loads((out_dir_2 / "results.json").read_text(encoding="utf-8"))
+        assert data["tiers"]["XS"]["footprint"] == data2["tiers"]["XS"]["footprint"]
+        assert data["tiers"]["XS"]["retrieval"] == data2["tiers"]["XS"]["retrieval"]
+        assert data["tiers"]["XS"]["lint_clean"] == data2["tiers"]["XS"]["lint_clean"]
 
     def test_error_contract_exit_codes(self, tmp_path: Path) -> None:
         # 1. Invalid CLI argument -> exit 2

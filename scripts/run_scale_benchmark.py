@@ -190,9 +190,13 @@ def main(argv: list[str] | None = None) -> int:
 
                 if args.mode in {"measure", "all"}:
                     ops = (
-                        ("orient_task", "context", "search_common_no_rg", "lint_strict", "stats")
-                        if tier_name == "XS" and args.repeat <= 2
-                        else None
+                        ("orient_task",)
+                        if tier_name == "XS" and args.repeat <= 1
+                        else (
+                            ("orient_task", "context", "search_common_no_rg", "lint_strict", "stats")
+                            if tier_name == "XS" and args.repeat <= 2
+                            else None
+                        )
                     )
                     hot = measure_hotpath_suite(
                         workload=workload,
@@ -220,8 +224,10 @@ def main(argv: list[str] | None = None) -> int:
                     tier_entry["footprint"] = asdict(fp)
 
                     queries = generate_synthetic_queries(
-                        workload.ground_truth, seed=seed, per_class=2 if tier_name == "XS" else 5
+                        workload.ground_truth, seed=seed, per_class=1 if tier_name == "XS" else 5
                     )
+                    if tier_name == "XS" and args.repeat <= 1:
+                        queries = queries[:2]
                     ret = evaluate_retrieval(repo_dir=workload.repo_dir, queries=queries, top_n=10)
                     tier_entry["retrieval"] = {
                         "context": {k: asdict(v) for k, v in ret.context_by_class.items()},

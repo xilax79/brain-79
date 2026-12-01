@@ -191,27 +191,67 @@ class TestCleanBaselineAndFailClosed:
         host_root = Path(__file__).resolve().parent.parent
         assert not xs_workload.repo_dir.resolve().is_relative_to(host_root)
 
-    def test_cli_mode_generate_retains_workspace_and_allowlist_works(self, tmp_path: Path) -> None:
-        out_dir = tmp_path / "cli_gen"
-        out_dir.mkdir()
-        script = Path(__file__).resolve().parent.parent / "scripts" / "run_scale_benchmark.py"
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(script),
-                "--mode",
-                "generate",
-                "--tiers",
-                "XS",
-                "--seed",
-                "42",
-                "--out",
-                str(out_dir),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
+    def test_cli_mode_generate_allowlist_and_defect_exit_1(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # 1. Verify allowlisted index_size_limit does not abort generation (AC-2 / R-1.4)
+        from benchmarks.scale import generator as gen_mod
+        from benchmarks.scale.tiers import SCALE_TIERS, TierSpec
+
+        xs_allowlisted = TierSpec(
+            name="XS",
+            articles=10,
+            source_files=100,
+            git_commits=20,
+            adrs=2,
+            role="Test allowlist",
+            lint_allowlist=frozenset({"index_size_limit"}),
+            index_max_lines_override=None,
+            min_drift_lock_commits=2,
         )
-        assert proc.returncode == 0, proc.stderr
-        assert (out_dir / "workspace_XS" / "repo").is_dir()
-        assert (out_dir / "workspace_XS" / "ground_truth.json").is_file()
+        orig_lint = gen_mod._run_brain79
+
+        def _inject_allowlisted_lint(
+            args: list[str], cwd: Path, **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            proc = orig_lint(args, cwd, **kwargs)  # type: ignore[arg-type]
+            if args[:1] == ["lint"]:
+                payload = json.loads(proc.stdout)
+                payload.setdefault("issues", []).append({
+                    "rule": "index_size_limit",
+                    "path": "INDEX.md",
+                    "severity": "error",
+                    "message": "Simulated allowlisted index_size_limit",
+                })
+                return subprocess.CompletedProcess(
+                    proc.args, 1, stdout=json.dumps(payload), stderr=proc.stderr
+                )
+            return proc
+
+        monkeypatch.setitem(SCALE_TIERS, "XS", xs_allowlisted)
+        monkeypatch.setattr(gen_mod, "_run_brain79", _inject_allowlisted_lint)
+
+        out_ok = tmp_path / "cli_allow"
+        out_ok.mkdir()
+        from scripts.run_scale_benchmark import main as cli_main
+
+        rc_ok = cli_main(["--mode", "generate", "--tiers", "XS", "--seed", "42", "--out", str(out_ok)])
+        assert rc_ok == 0
+        assert (out_ok / "workspace_XS" / "repo").is_dir()
+        assert (out_ok / "workspace_XS" / "ground_truth.json").is_file()
+
+        # 2. Verify CLI --mode generate exits 1 on non-allowlisted defect and retains workspace
+        monkeypatch.undo()
+        orig_render = gen_mod._render_article_markdown
+
+        def _broken_render(*args: object, **kwargs: object) -> str:
+            text = orig_render(*args, **kwargs)  # type: ignore[arg-type]
+            return "\n".join(ln for ln in text.splitlines() if not ln.startswith("summary:")) + "\n"
+
+        monkeypatch.setattr(gen_mod, "_render_article_markdown", _broken_render)
+        out_bad = tmp_path / "cli_bad"
+        out_bad.mkdir()
+        rc_bad = cli_main(["--mode", "generate", "--tiers", "XS", "--seed", "42", "--out", str(out_bad)])
+        assert rc_bad == 1
+        assert (out_bad / "workspace_XS" / "repo").is_dir()
+        assert not (out_bad / "workspace_XS" / "ground_truth.json").exists()

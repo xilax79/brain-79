@@ -285,8 +285,12 @@ def _evaluate_hypotheses(
         h["H-4"] = {"verdict": "INCONCLUSIVE", "evidence": "P_files probe not measured"}
 
     # H-5: lexical recall degrades as distractors grow
-    m_dist = tiers.get("M", {}).get("retrieval", {}).get("distractor-heavy", {})
-    l_dist = tiers.get("L", {}).get("retrieval", {}).get("distractor-heavy", {})
+    m_raw_ret = tiers.get("M", {}).get("retrieval", {})
+    m_ret = m_raw_ret.get("context", m_raw_ret) if isinstance(m_raw_ret.get("context"), dict) else m_raw_ret
+    l_raw_ret = tiers.get("L", {}).get("retrieval", {})
+    l_ret = l_raw_ret.get("context", l_raw_ret) if isinstance(l_raw_ret.get("context"), dict) else l_raw_ret
+    m_dist = m_ret.get("distractor-heavy", {}) if isinstance(m_ret, dict) else {}
+    l_dist = l_ret.get("distractor-heavy", {}) if isinstance(l_ret, dict) else {}
     if l_dist and l_dist.get("recall_at_4", 1.0) < 0.60:
         h["H-5"] = {
             "verdict": "CONFIRMED",
@@ -301,26 +305,35 @@ def _evaluate_hypotheses(
         h["H-5"] = {"verdict": "INCONCLUSIVE", "evidence": "Retrieval not measured at M/L"}
 
     # H-6: global INDEX.md / drift.lock contention
-    m_conc = tiers.get("M", {}).get("concurrency", {})
-    if m_conc and (
-        m_conc.get("unresolved_index_or_lock_conflicts", 0) > 0
-        or m_conc.get("re_verified_share", 0.0) > 0.05
+    m_raw_conc = tiers.get("M", {}).get("concurrency", {})
+    m_conc_p = m_raw_conc.get("squash_s1.1", m_raw_conc) if isinstance(m_raw_conc.get("squash_s1.1"), dict) else m_raw_conc
+    m_conc_u = m_raw_conc.get("squash_s0.0", m_conc_p) if isinstance(m_raw_conc.get("squash_s0.0"), dict) else m_conc_p
+    if m_conc_p and (
+        m_conc_p.get("unresolved_index_or_lock_conflicts", 0) > 0
+        or m_conc_u.get("re_verified_share", 0.0) > 0.05
     ):
         h["H-6"] = {
             "verdict": "CONFIRMED",
-            "evidence": f"Tier M concurrency re_verified_share={m_conc.get('re_verified_share')}",
+            "evidence": (
+                f"Tier M concurrency unresolved={m_conc_p.get('unresolved_index_or_lock_conflicts', 0)}, "
+                f"re_verified_share={m_conc_u.get('re_verified_share')}"
+            ),
         }
-    elif m_conc:
+    elif m_conc_p:
         h["H-6"] = {"verdict": "REFUTED", "evidence": "Tier M concurrency within contention bounds"}
     else:
         h["H-6"] = {"verdict": "INCONCLUSIVE", "evidence": "Tier M concurrency not measured"}
 
     # H-7: granular wiki article conflict rate <= source-file conflict rate
-    conc_any = next(
-        (td.get("concurrency") for td in tiers.values() if isinstance(td.get("concurrency"), dict)),
-        None,
-    )
-    if conc_any and isinstance(conc_any.get("conflicts_by_file"), dict):
+    conc_any: dict[str, Any] | None = None
+    for td in tiers.values():
+        c_raw = td.get("concurrency")
+        if isinstance(c_raw, dict):
+            c_sub = c_raw.get("squash_s1.1", c_raw) if isinstance(c_raw.get("squash_s1.1"), dict) else c_raw
+            if isinstance(c_sub, dict) and isinstance(c_sub.get("conflicts_by_file"), dict):
+                conc_any = c_sub
+                break
+    if conc_any is not None:
         cbf = conc_any["conflicts_by_file"]
         md_c = int(cbf.get("markdown", 0))
         src_c = int(cbf.get("source", 0))

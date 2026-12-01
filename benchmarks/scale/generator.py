@@ -374,15 +374,19 @@ def generate_workload(
     _run_git(["config", "user.name", "Scale Benchmark"], repo_dir)
     _run_git(["config", "user.email", "scale@brain79.local"], repo_dir)
 
-    # 2. Initialize .brain-79/ via public brain79 CLI
-    init_proc = _run_brain79(
-        ["init", "--profile", "software", "--harnesses", "agents", "--no-git-hooks"],
+    # 2. Initialize .brain-79/ via brain79 init_project
+    from brain79.core.init_project import init_project
+    from brain79.core.navigation import regenerate_index_navigation
+    from brain79.core.session_commit import commit_session
+
+    init_project(
         repo_dir,
+        install_git_hooks_flag=False,
+        profile="software",
+        auto_git_init=False,
+        harnesses=["agents"],
+        install_merge_driver=False,
     )
-    if init_proc.returncode != 0:
-        raise GeneratorDefectError(
-            f"brain79 init failed: {init_proc.stderr.strip() or init_proc.stdout.strip()}"
-        )
 
     if spec.index_max_lines_override is not None:
         _apply_schema_override(
@@ -642,17 +646,19 @@ def generate_workload(
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(content.encode("utf-8"))
 
-    # Regenerate INDEX.md and navigation registry via public brain79 CLI
-    nav_env = (
-        {"BRAIN79_INDEX_MAX_LINES": str(spec.index_max_lines_override)}
-        if spec.index_max_lines_override is not None
-        else None
-    )
-    nav_proc = _run_brain79(["navigate", "--regenerate", "--rebuild"], repo_dir, extra_env=nav_env)
-    if nav_proc.returncode != 0:
-        raise GeneratorDefectError(
-            f"brain79 navigate failed: {nav_proc.stderr.strip() or nav_proc.stdout.strip()}"
-        )
+    # Regenerate INDEX.md and navigation registry
+    prev_max_lines = os.environ.get("BRAIN79_INDEX_MAX_LINES")
+    if spec.index_max_lines_override is not None:
+        os.environ["BRAIN79_INDEX_MAX_LINES"] = str(spec.index_max_lines_override)
+    try:
+        regenerate_index_navigation(wiki_root, rebuild=True)
+    except Exception as exc:
+        raise GeneratorDefectError(f"brain79 navigate failed: {exc}") from exc
+    finally:
+        if prev_max_lines is None:
+            os.environ.pop("BRAIN79_INDEX_MAX_LINES", None)
+        else:
+            os.environ["BRAIN79_INDEX_MAX_LINES"] = prev_max_lines
 
     # If simulated_wall_date is provided, stamp INDEX.md with it to verify R-1.2 normalization
     if simulated_wall_date is not None:
@@ -671,7 +677,7 @@ def generate_workload(
     )
     commit_idx += 1
 
-    verify_payload = {
+    verify_payload: dict[str, object] = {
         "verified_articles": [
             {
                 "path": art_rel,
@@ -681,16 +687,17 @@ def generate_workload(
         ],
         "session_summary": "Initial baseline drift lock population.",
     }
-    sc_proc = _run_brain79(
-        ["session-commit", "--stdin"],
-        repo_dir,
-        stdin_text=json.dumps(verify_payload),
-        extra_env=nav_env,
-    )
-    if sc_proc.returncode != 0:
-        raise GeneratorDefectError(
-            f"brain79 session-commit failed: {sc_proc.stderr.strip() or sc_proc.stdout.strip()}"
-        )
+    if spec.index_max_lines_override is not None:
+        os.environ["BRAIN79_INDEX_MAX_LINES"] = str(spec.index_max_lines_override)
+    try:
+        commit_session(verify_payload, wiki_root=wiki_root)
+    except Exception as exc:
+        raise GeneratorDefectError(f"brain79 session-commit failed: {exc}") from exc
+    finally:
+        if prev_max_lines is None:
+            os.environ.pop("BRAIN79_INDEX_MAX_LINES", None)
+        else:
+            os.environ["BRAIN79_INDEX_MAX_LINES"] = prev_max_lines
 
     _run_git(["add", "-A"], repo_dir)
     _run_git(
@@ -780,8 +787,8 @@ def generate_workload(
     (handoffs_dir / f"{fixed_date}-080000-feature.md").write_bytes(hist_1.encode("utf-8"))
     (handoffs_dir / f"{fixed_date}-090000-bugfix.md").write_bytes(hist_2.encode("utf-8"))
 
-    # Fresh current-branch handoff via public brain79 session-commit
-    handoff_payload = {
+    # Fresh current-branch handoff via brain79 commit_session
+    handoff_payload: dict[str, object] = {
         "session_summary": "Record fresh baseline handoff for scale benchmark.",
         "handoff": {
             "session_type": "maintenance",
@@ -792,16 +799,17 @@ def generate_workload(
             "boot_instruction": "Run brain79 orient before measurement.",
         },
     }
-    hw_proc = _run_brain79(
-        ["session-commit", "--stdin"],
-        repo_dir,
-        stdin_text=json.dumps(handoff_payload),
-        extra_env=nav_env,
-    )
-    if hw_proc.returncode != 0:
-        raise GeneratorDefectError(
-            f"brain79 session-commit handoff failed: {hw_proc.stderr.strip() or hw_proc.stdout.strip()}"
-        )
+    if spec.index_max_lines_override is not None:
+        os.environ["BRAIN79_INDEX_MAX_LINES"] = str(spec.index_max_lines_override)
+    try:
+        commit_session(handoff_payload, wiki_root=wiki_root)
+    except Exception as exc:
+        raise GeneratorDefectError(f"brain79 session-commit handoff failed: {exc}") from exc
+    finally:
+        if prev_max_lines is None:
+            os.environ.pop("BRAIN79_INDEX_MAX_LINES", None)
+        else:
+            os.environ["BRAIN79_INDEX_MAX_LINES"] = prev_max_lines
 
     _run_git(["add", "-A"], repo_dir)
     _run_git(
