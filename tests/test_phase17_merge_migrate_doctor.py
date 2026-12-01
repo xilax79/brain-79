@@ -465,6 +465,7 @@ def test_ac7_migrate_zero_masking_idempotent_and_lint_advisory(tmp_path: Path) -
     past_ts = 1704067200    # 2024-01-01
     os.utime(proj / "src" / "unhashed_stale.py", (future_ts, future_ts))
     os.utime(proj / "src" / "unhashed_clean.py", (past_ts, past_ts))
+    os.utime(proj / "src" / "malformed.py", (past_ts, past_ts))
 
     clean_dig, clean_cnt, clean_tgts = compute_applies_to_manifest(["src/clean.py"], proj, wiki)
     assert clean_dig is not None

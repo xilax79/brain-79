@@ -1,7 +1,7 @@
 ---
 type: architecture
 summary: master defect backlog and forensic analysis for live evaluation findings (Grand Palace Casino, Squad79)
-stability: stable
+stability: archived
 applies_to:
   - src/brain79/core/init_project.py
   - src/brain79/core/validation.py
