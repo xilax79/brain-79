@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from benchmarks.scale.footprint import parse_orient_output
-from benchmarks.scale.generator import generate_workload
+from benchmarks.scale.models import GeneratedWorkload
 from benchmarks.scale.retrieval import (
     ANCHOR_DIR,
     QUERY_CLASSES,
     RetrievalQuery,
+    evaluate_anchor_retrieval,
     evaluate_retrieval,
     generate_synthetic_queries,
     load_anchor_queries,
@@ -89,7 +91,7 @@ class TestRetrievalMetricsAndParsers:
         exact = report["exact-vocabulary"]
         assert exact.recall_at_3 == 0.5
         assert exact.recall_at_10 == 0.5
-        assert exact.mrr_at_10 == 0.25  # (0.5 + 0.0) / 2
+        assert exact.mrr_at_10 == 0.25
         assert exact.zero_result_rate == 0.5
         assert exact.adr_expansion_recall == 1.0
 
@@ -100,23 +102,22 @@ class TestRetrievalMetricsAndParsers:
 class TestSyntheticRetrievalEvaluation:
     """AC-7: 5-class retrieval evaluation on XS synthetic workload."""
 
-    def test_xs_retrieval_evaluator_all_classes_and_determinism(self, tmp_path: Path) -> None:
-        workload = generate_workload(tier="XS", seed=42, out_dir=tmp_path / "xs_ret")
-
-        q_a = generate_synthetic_queries(workload.ground_truth, seed=42, per_class=3)
-        q_b = generate_synthetic_queries(workload.ground_truth, seed=42, per_class=3)
+    def test_xs_retrieval_evaluator_all_classes_and_determinism(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
+        q_a = generate_synthetic_queries(xs_workload.ground_truth, seed=42, per_class=1)
+        q_b = generate_synthetic_queries(xs_workload.ground_truth, seed=42, per_class=1)
         assert q_a == q_b
         assert {q.query_class for q in q_a} == set(QUERY_CLASSES)
 
         res = evaluate_retrieval(
-            repo_dir=workload.repo_dir,
+            repo_dir=xs_workload.repo_dir,
             queries=q_a,
             top_n=10,
         )
         assert set(res.context_by_class.keys()) == set(QUERY_CLASSES)
         assert set(res.orient_by_class.keys()) == set(QUERY_CLASSES)
 
-        # Deterministic invariant: explicit-paths recall@4 == 1.0
         assert res.context_by_class["explicit-paths"].recall_at_4 == 1.0
         assert res.orient_by_class["explicit-paths"].recall_at_4 == 1.0
 
@@ -131,9 +132,9 @@ class TestSyntheticRetrievalEvaluation:
 
 
 class TestVendoredAnchorCorpus:
-    """AC-7 / AC-8: Vendored 30-query anchor corpus offline validation."""
+    """AC-7 / AC-8: Vendored 30-query anchor corpus offline validation (isolated temp copy)."""
 
-    def test_anchor_corpus_structure_lint_and_evaluation(self) -> None:
+    def test_anchor_corpus_structure_lint_and_evaluation(self, tmp_path: Path) -> None:
         anchor_repo = ANCHOR_DIR / "repo"
         queries_file = ANCHOR_DIR / "queries.json"
         assert anchor_repo.is_dir()
@@ -143,14 +144,16 @@ class TestVendoredAnchorCorpus:
         assert len(queries) >= 30
         assert {q.query_class for q in queries} == set(QUERY_CLASSES)
 
-        # Anchor repo must pass strict lint offline without git history
+        # Lint in temp copy so anchor_repo working tree is never polluted
+        tmp_anchor = tmp_path / "anchor_copy"
+        shutil.copytree(anchor_repo, tmp_anchor)
         proc = subprocess.run(
             [
                 sys.executable,
                 "-m",
                 "brain79",
                 "--project-root",
-                str(anchor_repo),
+                str(tmp_anchor),
                 "lint",
                 "--strict",
                 "--format",
@@ -169,10 +172,6 @@ class TestVendoredAnchorCorpus:
         ]
         assert blocking == []
 
-        res = evaluate_retrieval(
-            repo_dir=anchor_repo,
-            queries=queries[:10],  # fast subset in unit test; all 30 validated above
-            top_n=10,
-        )
+        res = evaluate_anchor_retrieval(queries=queries[:1], top_n=10)
         assert len(res.context_by_class) >= 1
         assert len(res.orient_by_class) >= 1

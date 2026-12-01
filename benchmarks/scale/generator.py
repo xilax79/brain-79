@@ -311,6 +311,39 @@ def compute_tracked_sha256_manifest(repo_dir: Path) -> dict[str, str]:
     return dict(sorted(manifest.items()))
 
 
+def _verify_on_disk_applies_to(
+    *,
+    repo_dir: Path,
+    file_to_article: dict[str, str],
+    articles: dict[str, ArticleMeta],
+) -> None:
+    """Verify on-disk `applies_to` globs match `file_to_article` 1-to-1 (R-1.6)."""
+    from brain79.core.frontmatter import parse_frontmatter
+
+    wiki_root = repo_dir / ".brain-79"
+    resolved_map: dict[str, str] = {}
+    for art_rel, meta in articles.items():
+        if not meta.applies_to:
+            continue
+        art_path = wiki_root / art_rel
+        fm, _ = parse_frontmatter(art_path.read_text(encoding="utf-8"))
+        raw_patterns = (fm or {}).get("applies_to") or []
+        for pat in raw_patterns:
+            matched = sorted(
+                p.relative_to(repo_dir).as_posix()
+                for p in repo_dir.glob(str(pat))
+                if p.is_file()
+            )
+            for src_rel in matched:
+                resolved_map[src_rel] = art_rel
+
+    if resolved_map != file_to_article:
+        raise GeneratorDefectError(
+            f"Ground-truth manifest disagrees with on-disk applies_to "
+            f"(resolved={len(resolved_map)} vs expected={len(file_to_article)})"
+        )
+
+
 def generate_workload(
     *,
     tier: str,
@@ -629,7 +662,6 @@ def generate_workload(
         index_path.write_bytes(idx_text.encode("utf-8"))
 
     # Populate drift.lock cleanly using brain79 session-commit verified_articles
-    # (commit 1: base source + wiki + drift.lock)
     commit_idx = 0
     _run_git(["add", "-A"], repo_dir)
     _run_git(
@@ -639,7 +671,6 @@ def generate_workload(
     )
     commit_idx += 1
 
-    # Populate drift.lock for all governing articles via public session-commit
     verify_payload = {
         "verified_articles": [
             {
@@ -805,7 +836,10 @@ def generate_workload(
             f"{json.dumps(blocking[:5], indent=2)}"
         )
 
-    # 8. Build and write ground-truth manifest (only after lint passes!)
+    # 7b. Cross-check ground-truth file_to_article against on-disk applies_to globs (R-1.6)
+    _verify_on_disk_applies_to(repo_dir=repo_dir, file_to_article=file_to_article, articles=articles_meta)
+
+    # 8. Build and write ground-truth manifest (only after lint and manifest checks pass!)
     ground_truth = GroundTruthManifest(
         tier=spec.name,
         seed=seed,

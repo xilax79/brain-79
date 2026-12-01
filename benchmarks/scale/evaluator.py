@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from benchmarks.scale.hotpath import fit_log_log_exponent
+
 SCHEMA_VERSION = "1.0.0"
 
 
@@ -189,6 +191,9 @@ def _extract_tier_metrics(tier_data: dict[str, Any]) -> tuple[dict[str, float], 
 
     ret = tier_data.get("retrieval", {})
     if isinstance(ret, dict):
+        # Support both flat {class: ...} and {"context": {...}, "orient": {...}}
+        raw_ctx = ret.get("context")
+        ret_ctx: dict[str, Any] = raw_ctx if isinstance(raw_ctx, dict) else ret
         cls_map = {
             "explicit-paths": "recall4_explicit_paths",
             "embedded-paths": "recall4_embedded_paths",
@@ -196,22 +201,27 @@ def _extract_tier_metrics(tier_data: dict[str, Any]) -> tuple[dict[str, float], 
             "distractor-heavy": "recall4_distractor",
         }
         for cls_name, m_key in cls_map.items():
-            cls_data = ret.get(cls_name)
+            cls_data = ret_ctx.get(cls_name)
             if isinstance(cls_data, dict) and "recall_at_4" in cls_data:
                 metrics[m_key] = float(cls_data["recall_at_4"])
 
     conc = tier_data.get("concurrency", {})
     if isinstance(conc, dict):
-        if "sustainable_throughput_pr_per_h" in conc:
-            metrics["throughput_pr_per_h"] = float(conc["sustainable_throughput_pr_per_h"])
-        if "unresolved_index_or_lock_conflicts" in conc:
+        # Support both single dict and {"squash_s1.1": ..., "squash_s0.0": ...}
+        raw_primary = conc.get("squash_s1.1")
+        conc_primary: dict[str, Any] = raw_primary if isinstance(raw_primary, dict) else conc
+        raw_uniform = conc.get("squash_s0.0")
+        conc_uniform: dict[str, Any] = raw_uniform if isinstance(raw_uniform, dict) else conc_primary
+        if "sustainable_throughput_pr_per_h" in conc_primary:
+            metrics["throughput_pr_per_h"] = float(conc_primary["sustainable_throughput_pr_per_h"])
+        if "unresolved_index_or_lock_conflicts" in conc_primary:
             metrics["unresolved_index_or_lock_conflicts"] = float(
-                conc["unresolved_index_or_lock_conflicts"]
+                conc_primary["unresolved_index_or_lock_conflicts"]
             )
-        if "silent_drift_articles" in conc:
-            metrics["silent_drift_articles"] = float(conc["silent_drift_articles"])
-        if "re_verified_share" in conc:
-            metrics["re_verified_share"] = float(conc["re_verified_share"])
+        if "silent_drift_articles" in conc_primary:
+            metrics["silent_drift_articles"] = float(conc_primary["silent_drift_articles"])
+        if "re_verified_share" in conc_uniform:
+            metrics["re_verified_share"] = float(conc_uniform["re_verified_share"])
 
     return metrics, unstable
 
@@ -336,6 +346,44 @@ def _evaluate_hypotheses(
     return h
 
 
+def _compute_scaling_exponents(tiers: dict[str, Any]) -> dict[str, dict[str, float]]:
+    """Compute decoupled article-count and file-count log-log exponents (R-2.6)."""
+    exponents: dict[str, dict[str, float]] = {"article_count": {}, "file_count": {}}
+    article_probe_tiers = ("S", "P_articles", "L", "XL")
+    file_probe_tiers = ("S", "P_files", "L", "XL")
+
+    for op_key in ("orient_task", "context", "lint_strict"):
+        art_xs: list[float] = []
+        art_ys: list[float] = []
+        for t in article_probe_tiers:
+            td = tiers.get(t)
+            if not isinstance(td, dict):
+                continue
+            p50 = td.get("hotpath", {}).get(op_key, {}).get("p50_s")
+            arts = td.get("articles")
+            if isinstance(p50, (int, float)) and p50 > 0 and isinstance(arts, (int, float)) and arts > 0:
+                art_xs.append(float(arts))
+                art_ys.append(float(p50))
+        if len(art_xs) >= 2 and len(set(art_xs)) >= 2:
+            exponents["article_count"][op_key] = round(fit_log_log_exponent(art_xs, art_ys), 4)
+
+        file_xs: list[float] = []
+        file_ys: list[float] = []
+        for t in file_probe_tiers:
+            td = tiers.get(t)
+            if not isinstance(td, dict):
+                continue
+            p50 = td.get("hotpath", {}).get(op_key, {}).get("p50_s")
+            files = td.get("source_files")
+            if isinstance(p50, (int, float)) and p50 > 0 and isinstance(files, (int, float)) and files > 0:
+                file_xs.append(float(files))
+                file_ys.append(float(p50))
+        if len(file_xs) >= 2 and len(set(file_xs)) >= 2:
+            exponents["file_count"][op_key] = round(fit_log_log_exponent(file_xs, file_ys), 4)
+
+    return exponents
+
+
 def evaluate_results(
     results: dict[str, Any],
     *,
@@ -356,14 +404,38 @@ def evaluate_results(
 
     for tier_name in ("S", "M", "L"):
         tier_data = tiers.get(tier_name)
+        is_gating_tier = tier_name in {"S", "M"}
         if not isinstance(tier_data, dict):
+            if is_gating_tier:
+                # Fail closed: missing gating tier marks all its required budgets as MISSING
+                verdicts[tier_name] = {
+                    m_key: {
+                        "status": "MISSING",
+                        "observed": None,
+                        "budget": budget_val,
+                        "remediation_phase": rem_phase,
+                        "requires_format_change": req_fmt,
+                        "waived_by": None,
+                    }
+                    for m_key, (budget_val, rem_phase, req_fmt) in _TIER_BUDGETS[tier_name].items()
+                }
             continue
+
         metrics, unstable_set = _extract_tier_metrics(tier_data)
         tier_budgets = _TIER_BUDGETS[tier_name]
         tier_verdicts: dict[str, dict[str, Any]] = {}
 
         for m_key, (budget_val, rem_phase, req_fmt) in tier_budgets.items():
             if m_key not in metrics:
+                if is_gating_tier:
+                    tier_verdicts[m_key] = {
+                        "status": "MISSING",
+                        "observed": None,
+                        "budget": budget_val,
+                        "remediation_phase": rem_phase,
+                        "requires_format_change": req_fmt,
+                        "waived_by": None,
+                    }
                 continue
             observed = metrics[m_key]
             if m_key in unstable_set:
@@ -374,7 +446,12 @@ def evaluate_results(
                 status = "PASS" if observed <= budget_val else "BREACH"
 
             wall_id = f"{tier_name}:{m_key}"
-            waived_info = waiver_map.get(wall_id)
+            # Waivers apply strictly to format-requiring BREACH walls (never UNSTABLE or non-format)
+            waived_info = (
+                waiver_map.get(wall_id)
+                if (req_fmt and status == "BREACH")
+                else None
+            )
             tier_verdicts[m_key] = {
                 "status": status,
                 "observed": observed,
@@ -401,19 +478,25 @@ def evaluate_results(
         verdicts[tier_name] = tier_verdicts
 
     hypotheses = _evaluate_hypotheses(tiers, wall_map)
+    scaling_exponents = _compute_scaling_exponents(tiers)
 
     # R-6.4 PyPI gate:
-    # OPEN only if every S and M budget is PASS (no UNSTABLE/BREACH)
+    # OPEN only if every S and M budget is PASS (no BREACH/UNSTABLE/MISSING)
     # AND every format-requiring wall at S-L is remediated or waived.
     s_m_blocking = False
     for gating_tier in ("S", "M"):
-        for v in verdicts.get(gating_tier, {}).values():
-            if v["status"] != "PASS" and not v.get("waived_by"):
+        tier_v = verdicts.get(gating_tier, {})
+        if not tier_v:
+            s_m_blocking = True
+            break
+        for v in tier_v.values():
+            if v["status"] != "PASS":
                 s_m_blocking = True
+                break
 
     format_blocking = False
     for tier_name in ("S", "M", "L"):
-        for wall_key, v in verdicts.get(tier_name, {}).items():
+        for v in verdicts.get(tier_name, {}).values():
             if v["status"] != "PASS" and v["requires_format_change"] and not v.get("waived_by"):
                 format_blocking = True
 
@@ -424,6 +507,7 @@ def evaluate_results(
         "verdicts": verdicts,
         "hypotheses": hypotheses,
         "wall_map": wall_map,
+        "scaling_exponents": scaling_exponents,
         "pypi_gate": pypi_gate,
     }
 

@@ -51,6 +51,9 @@ def _sample_results_fixture(*, l_index_breach: bool = True, unstable_s: bool = F
                     "context": {"p95_s": 0.5, "p50_s": 0.3, "unstable": False, "peak_rss_bytes": 60_000_000, "status": "ok", "degradations": []},
                     "search_common_rg": {"p95_s": 0.2, "p50_s": 0.1, "unstable": False, "peak_rss_bytes": 40_000_000, "status": "ok", "degradations": []},
                     "lint_strict": {"p95_s": 2.0, "p50_s": 1.5, "unstable": False, "peak_rss_bytes": 70_000_000, "status": "ok", "degradations": []},
+                    "ci_check_10": {"p95_s": 3.0, "p50_s": 2.0, "unstable": False, "peak_rss_bytes": 70_000_000, "status": "ok", "degradations": []},
+                    "session_commit_standard": {"p95_s": 1.0, "p50_s": 0.7, "unstable": False, "peak_rss_bytes": 50_000_000, "status": "ok", "degradations": []},
+                    "session_commit_verified": {"p95_s": 1.5, "p50_s": 1.0, "unstable": False, "peak_rss_bytes": 55_000_000, "status": "ok", "degradations": []},
                 },
                 "footprint": {
                     "orient_tokens": 4000,
@@ -75,6 +78,9 @@ def _sample_results_fixture(*, l_index_breach: bool = True, unstable_s: bool = F
                     "context": {"p95_s": 0.9, "p50_s": 0.6, "unstable": False, "peak_rss_bytes": 90_000_000, "status": "ok", "degradations": []},
                     "search_common_rg": {"p95_s": 0.4, "p50_s": 0.2, "unstable": False, "peak_rss_bytes": 50_000_000, "status": "ok", "degradations": []},
                     "lint_strict": {"p95_s": 6.0, "p50_s": 4.0, "unstable": False, "peak_rss_bytes": 110_000_000, "status": "ok", "degradations": []},
+                    "ci_check_10": {"p95_s": 8.0, "p50_s": 5.0, "unstable": False, "peak_rss_bytes": 110_000_000, "status": "ok", "degradations": []},
+                    "session_commit_standard": {"p95_s": 2.0, "p50_s": 1.5, "unstable": False, "peak_rss_bytes": 80_000_000, "status": "ok", "degradations": []},
+                    "session_commit_verified": {"p95_s": 3.0, "p50_s": 2.0, "unstable": False, "peak_rss_bytes": 85_000_000, "status": "ok", "degradations": []},
                 },
                 "soak": {"rss_growth_bytes": 8_000_000},
                 "footprint": {
@@ -161,6 +167,15 @@ class TestEvaluatorAndWaivers:
         assert "## Wall map" in md
         assert "## Hypotheses (H-1 to H-8)" in md
 
+        # Missing gating tier must fail closed (MISSING + BLOCKED)
+        empty_eval = evaluate_results({"schema_version": SCHEMA_VERSION, "tiers": {}})
+        assert empty_eval["pypi_gate"] == "BLOCKED"
+        assert empty_eval["verdicts"]["S"]["orient_p95_s"]["status"] == "MISSING"
+
+        # Scaling exponents computed when S and L are both present
+        assert "orient_task" in eval_open["scaling_exponents"]["article_count"]
+        assert "orient_task" in eval_open["scaling_exponents"]["file_count"]
+
 
 class TestCliAndErrorContract:
     """AC-11 / AC-12: End-to-end XS CLI execution and fault exit codes."""
@@ -200,6 +215,31 @@ class TestCliAndErrorContract:
         data = json.loads(results_file.read_text(encoding="utf-8"))
         assert data["schema_version"] == SCHEMA_VERSION
         assert "XS" in data["tiers"]
+        assert "context" in data["tiers"]["XS"]["retrieval"]
+        assert "orient" in data["tiers"]["XS"]["retrieval"]
+        assert "cpu_model" in data["environment"]
+        assert "ram_bytes" in data["environment"]
+        assert "filesystem_type" in data["environment"]
+        assert "XS" in data["environment"]["tier_parameters"]
+
+        # AC-10: re-evaluating the same results.json produces identical evaluation & report
+        proc2 = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--mode",
+                "evaluate",
+                "--out",
+                str(out_dir),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        assert proc2.returncode == 0
+        assert report_file.read_text(encoding="utf-8") == render_markdown_report(
+            data, data["evaluation"]
+        )
 
     def test_error_contract_exit_codes(self, tmp_path: Path) -> None:
         # 1. Invalid CLI argument -> exit 2

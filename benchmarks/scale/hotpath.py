@@ -10,6 +10,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +28,8 @@ except ImportError:
     resource = None
 
 cmd = json.loads(sys.argv[1])
-proc = subprocess.run(cmd, capture_output=True, text=True)
+stdin_text = sys.stdin.read() if len(sys.argv) > 2 and sys.argv[2] == "1" else None
+proc = subprocess.run(cmd, input=stdin_text, capture_output=True, text=True)
 rss = None
 if resource is not None:
     rss = int(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
@@ -47,7 +49,10 @@ class HostFingerprint:
     os_name: str
     os_release: str
     machine: str
+    cpu_model: str
     cpu_count: int
+    ram_bytes: int | None
+    filesystem_type: str
     python_version: str
     git_version: str
     rg_version: str | None
@@ -176,8 +181,66 @@ def _read_cmd_version(cmd: list[str]) -> str | None:
     return None
 
 
+def _detect_cpu_model() -> str:
+    sys_name = platform.system()
+    if sys_name == "Darwin":
+        out = _read_cmd_version(["sysctl", "-n", "machdep.cpu.brand_string"])
+        if out:
+            return out
+    elif sys_name == "Linux":
+        cpuinfo = Path("/proc/cpuinfo")
+        if cpuinfo.is_file():
+            for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    return platform.processor() or platform.machine() or "unknown"
+
+
+def _detect_ram_bytes() -> int | None:
+    sys_name = platform.system()
+    if sys_name == "Darwin":
+        out = _read_cmd_version(["sysctl", "-n", "hw.memsize"])
+        if out and out.isdigit():
+            return int(out)
+    elif sys_name == "Linux":
+        meminfo = Path("/proc/meminfo")
+        if meminfo.is_file():
+            for line in meminfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("MemTotal:"):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        return int(parts[1]) * 1024
+    return None
+
+
+def _detect_filesystem_type(path: Path) -> str:
+    sys_name = platform.system()
+    if sys_name == "Linux":
+        out = _read_cmd_version(["df", "-T", str(path)])
+        if out:
+            lines = out.splitlines()
+            if len(lines) >= 2:
+                cols = lines[1].split()
+                if len(cols) >= 2:
+                    return cols[1]
+    elif sys_name == "Darwin":
+        try:
+            proc = subprocess.run(
+                ["df", "-T", "apfs,hfs", str(path)],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0 and len(proc.stdout.splitlines()) >= 2:
+                return "apfs"
+        except Exception:
+            pass
+        return "apfs"
+    return "unknown"
+
+
 def collect_host_fingerprint() -> HostFingerprint:
-    """Capture host OS, CPU, Python, git, rg, and brain79 versions."""
+    """Capture host OS, CPU, RAM, filesystem, Python, git, rg, and brain79 versions."""
     git_ver = _read_cmd_version(["git", "--version"]) or "unknown"
     rg_ver = _read_cmd_version(["rg", "--version"]) if shutil.which("rg") else None
     b79_ver = _read_cmd_version([sys.executable, "-m", "brain79", "--version"]) or "unknown"
@@ -185,7 +248,10 @@ def collect_host_fingerprint() -> HostFingerprint:
         os_name=platform.system(),
         os_release=platform.release(),
         machine=platform.machine(),
+        cpu_model=_detect_cpu_model(),
         cpu_count=os.cpu_count() or 1,
+        ram_bytes=_detect_ram_bytes(),
+        filesystem_type=_detect_filesystem_type(Path.cwd()),
         python_version=platform.python_version(),
         git_version=git_ver,
         rg_version=rg_ver,
@@ -210,14 +276,17 @@ def _run_isolated_invocation(
     cwd: Path,
     timeout_s: float,
     hide_rg: bool = False,
+    stdin_text: str | None = None,
 ) -> tuple[float, int, str, str, int | None]:
     """Run one CLI command in an isolated RSS wrapper and return (elapsed_s, rc, stdout, stderr, rss_bytes)."""
     env = _env_without_rg() if hide_rg else os.environ.copy()
+    has_stdin = "1" if stdin_text is not None else "0"
     t0 = time.perf_counter()
     proc = subprocess.run(
-        [sys.executable, "-c", _RSS_WRAPPER_CODE, json.dumps(cmd)],
+        [sys.executable, "-c", _RSS_WRAPPER_CODE, json.dumps(cmd), has_stdin],
         cwd=cwd,
         env=env,
+        input=stdin_text,
         capture_output=True,
         text=True,
         timeout=timeout_s,
@@ -236,16 +305,50 @@ def _run_isolated_invocation(
     )
 
 
-def _build_operation_commands(workload: GeneratedWorkload) -> dict[str, tuple[list[str], bool, str | None]]:
-    """Map operation key -> (cli_args, hide_rg, variant_label)."""
-    repo = workload.repo_dir
+_ALL_READ_OPS: tuple[str, ...] = (
+    "orient_task",
+    "orient_task_paths",
+    "context",
+    "search_common_rg",
+    "search_common_no_rg",
+    "search_rare_rg",
+    "search_rare_no_rg",
+    "read_batch",
+    "lint_strict",
+    "navigate",
+    "stats",
+)
+_ALL_MUTATING_OPS: tuple[str, ...] = (
+    "ci_check_1",
+    "ci_check_10",
+    "ci_check_100",
+    "session_commit_standard",
+    "session_commit_verified",
+)
+
+
+def _isolated_git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _build_operation_commands(
+    workload: GeneratedWorkload,
+    *,
+    repo_override: Path | None = None,
+) -> dict[str, tuple[list[str], bool, str | None]]:
+    """Map read-only operation key -> (cli_args, hide_rg, variant_label)."""
+    repo = repo_override or workload.repo_dir
     base = [sys.executable, "-m", "brain79", "--project-root", str(repo)]
     sample_srcs = sorted(workload.ground_truth.file_to_article.keys())
     first_src = sample_srcs[0] if sample_srcs else "src/pkg_0000/mod_0000.py"
     articles = sorted(workload.ground_truth.articles.keys())
     batch_5 = articles[:5] if len(articles) >= 5 else articles
 
-    cmds: dict[str, tuple[list[str], bool, str | None]] = {
+    return {
         "orient_task": ([*base, "orient", "--task", "Review synthetic ledger architecture"], False, None),
         "orient_task_paths": (
             [*base, "orient", "--task", "Update module", "--paths", first_src],
@@ -262,7 +365,138 @@ def _build_operation_commands(workload: GeneratedWorkload) -> dict[str, tuple[li
         "navigate": ([*base, "navigate", "--regenerate", "--rebuild"], False, None),
         "stats": ([*base, "stats", "--format", "json"], False, None),
     }
-    return cmds
+
+
+def _measure_mutating_op(
+    *,
+    op_name: str,
+    workload: GeneratedWorkload,
+    repeat: int,
+    timeout_s: float,
+    detector: SilentDegradationDetector,
+) -> OperationStats:
+    """Measure ci_check_{1,10,100} or session_commit_{standard,verified} in an isolated repo copy."""
+    sample_srcs = sorted(workload.ground_truth.file_to_article.keys())
+    governing_arts = sorted(
+        k for k, v in workload.ground_truth.articles.items() if v.applies_to
+    )
+    target_art = governing_arts[0] if governing_arts else "features/feat-0000.md"
+
+    with tempfile.TemporaryDirectory(prefix=f"brain79_hp_{op_name}_") as td:
+        tmp_repo = Path(td) / "repo"
+        shutil.copytree(workload.repo_dir, tmp_repo)
+        env = _isolated_git_env()
+        base_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=tmp_repo, env=env, text=True
+        ).strip()
+        base = [sys.executable, "-m", "brain79", "--project-root", str(tmp_repo)]
+
+        stdin_payload: str | None = None
+        needs_reset = False
+
+        if op_name.startswith("ci_check_"):
+            diff_n = int(op_name.split("_")[-1])
+            chosen_srcs = sample_srcs[: min(diff_n, len(sample_srcs))]
+            for s_rel in chosen_srcs:
+                p = tmp_repo / s_rel
+                p.write_bytes((p.read_text(encoding="utf-8") + "\nCI_CHECK_MARKER = 1\n").encode("utf-8"))
+            # Also update the governing article for the first modified file so ci-check runs cleanly
+            art_p = tmp_repo / ".brain-79" / target_art
+            art_p.write_bytes(
+                (art_p.read_text(encoding="utf-8") + "\n").encode("utf-8")
+            )
+            subprocess.run(["git", "add", "-A"], cwd=tmp_repo, env=env, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "commit", "-m", f"chore: synthetic {diff_n}-file diff"],
+                cwd=tmp_repo,
+                env=env,
+                check=True,
+                capture_output=True,
+            )
+            head_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=tmp_repo, env=env, text=True
+            ).strip()
+            cmd = [
+                *base,
+                "ci-check",
+                "--format",
+                "json",
+                "--enforcement",
+                "strict",
+                "--base",
+                base_sha,
+                "--head",
+                head_sha,
+            ]
+        else:
+            needs_reset = True
+            cmd = [*base, "session-commit", "--stdin"]
+            if op_name == "session_commit_standard":
+                art_text = (tmp_repo / ".brain-79" / target_art).read_text(encoding="utf-8")
+                updated = art_text.replace(
+                    "[← Back to Index]",
+                    "- Standard benchmark update.\n\n[← Back to Index]",
+                    1,
+                )
+                stdin_payload = json.dumps({
+                    "writes": [{"path": target_art, "content": updated}],
+                    "session_summary": "Standard session-commit benchmark run.",
+                })
+            else:
+                stdin_payload = json.dumps({
+                    "verified_articles": [
+                        {
+                            "path": target_art,
+                            "reason": "Guard C AST verification benchmark run across history.",
+                        }
+                    ],
+                    "session_summary": "Verified-articles session-commit benchmark run.",
+                })
+
+        # 1 discarded warm-up
+        try:
+            _run_isolated_invocation(
+                cmd, cwd=tmp_repo, timeout_s=timeout_s, stdin_text=stdin_payload
+            )
+        except subprocess.TimeoutExpired:
+            return compute_operation_stats(
+                name=op_name, samples_s=[], peak_rss_bytes=None, status="timeout"
+            )
+        if needs_reset:
+            subprocess.run(["git", "reset", "--hard", base_sha], cwd=tmp_repo, env=env, check=True, capture_output=True)
+            subprocess.run(["git", "clean", "-fd"], cwd=tmp_repo, env=env, check=True, capture_output=True)
+
+        samples: list[float] = []
+        peak_rss: int | None = None
+        degradations: list[DegradationBreach] = []
+        timed_out = False
+
+        for _ in range(repeat):
+            try:
+                elapsed, _rc, out, err, rss = _run_isolated_invocation(
+                    cmd, cwd=tmp_repo, timeout_s=timeout_s, stdin_text=stdin_payload
+                )
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                break
+            samples.append(elapsed)
+            if rss is not None:
+                peak_rss = rss if peak_rss is None else max(peak_rss, rss)
+            if op_name.startswith("session_commit"):
+                b = detector.check_session_commit_output(out + "\n" + err)
+                if b is not None:
+                    degradations.append(b)
+            if needs_reset:
+                subprocess.run(["git", "reset", "--hard", base_sha], cwd=tmp_repo, env=env, check=True, capture_output=True)
+                subprocess.run(["git", "clean", "-fd"], cwd=tmp_repo, env=env, check=True, capture_output=True)
+
+        return compute_operation_stats(
+            name=op_name,
+            samples_s=samples,
+            peak_rss_bytes=peak_rss,
+            status="timeout" if timed_out else "ok",
+            degradations=tuple(degradations),
+        )
 
 
 def measure_hotpath_suite(
@@ -274,11 +508,21 @@ def measure_hotpath_suite(
 ) -> dict[str, OperationStats]:
     """Measure hot-path operations on a generated workload (1 warm-up + `repeat` runs)."""
     op_map = _build_operation_commands(workload)
-    selected = operations if operations is not None else tuple(op_map.keys())
+    all_valid = (*_ALL_READ_OPS, *_ALL_MUTATING_OPS)
+    selected = operations if operations is not None else all_valid
     detector = SilentDegradationDetector()
     results: dict[str, OperationStats] = {}
 
     for op_name in selected:
+        if op_name in _ALL_MUTATING_OPS:
+            results[op_name] = _measure_mutating_op(
+                op_name=op_name,
+                workload=workload,
+                repeat=repeat,
+                timeout_s=timeout_s,
+                detector=detector,
+            )
+            continue
         if op_name not in op_map:
             raise ValueError(f"Unknown hot-path operation: {op_name!r}")
         cmd, hide_rg, variant = op_map[op_name]

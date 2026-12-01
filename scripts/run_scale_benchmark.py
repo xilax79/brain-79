@@ -30,6 +30,7 @@ from benchmarks.scale.generator import GeneratorDefectError, generate_workload
 from benchmarks.scale.hotpath import collect_host_fingerprint, measure_hotpath_suite
 from benchmarks.scale.models import GeneratedWorkload
 from benchmarks.scale.retrieval import (
+    evaluate_anchor_retrieval,
     evaluate_retrieval,
     generate_synthetic_queries,
     load_anchor_queries,
@@ -89,7 +90,7 @@ def _validate_args(args: argparse.Namespace) -> tuple[list[str], int, Path]:
     return tiers, seed, out_dir
 
 
-def _build_environment(seed: int, fixed_date: str) -> dict[str, Any]:
+def _build_environment(seed: int, fixed_date: str, tiers: list[str]) -> dict[str, Any]:
     fp = collect_host_fingerprint()
     try:
         sha = subprocess.check_output(
@@ -102,6 +103,15 @@ def _build_environment(seed: int, fixed_date: str) -> dict[str, Any]:
         "repo_commit": sha,
         "seed": seed,
         "fixed_date": fixed_date,
+        "tier_parameters": {
+            t: {
+                "articles": SCALE_TIERS[t].articles,
+                "source_files": SCALE_TIERS[t].source_files,
+                "git_commits": SCALE_TIERS[t].git_commits,
+                "adrs": SCALE_TIERS[t].adrs,
+            }
+            for t in tiers
+        },
     }
 
 
@@ -129,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
 
     results: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "environment": _build_environment(seed, args.fixed_date),
+        "environment": _build_environment(seed, args.fixed_date, tiers),
         "tiers": {},
     }
     evaluation: dict[str, Any] | None = None
@@ -214,40 +224,50 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     ret = evaluate_retrieval(repo_dir=workload.repo_dir, queries=queries, top_n=10)
                     tier_entry["retrieval"] = {
-                        k: asdict(v) for k, v in ret.context_by_class.items()
+                        "context": {k: asdict(v) for k, v in ret.context_by_class.items()},
+                        "orient": {k: asdict(v) for k, v in ret.orient_by_class.items()},
                     }
 
                 if args.mode in {"concurrency", "all"} and not args.skip_concurrency:
                     k_val = 4 if tier_name == "XS" else 50
-                    conc = simulate_concurrent_prs(
-                        workload=workload,
-                        k_prs=k_val,
-                        zipf_skew=1.1,
-                        mode="squash",
-                        seed=seed,
-                    )
-                    tier_entry["concurrency"] = {
-                        **asdict(conc),
-                        "unresolved_index_or_lock_conflicts": (
-                            conc.conflicts_by_file["INDEX.md"] + conc.conflicts_by_file["drift.lock"]
-                        ),
-                        "re_verified_share": round(conc.re_verification_count / max(1, conc.total_prs), 4),
-                    }
+                    conc_runs: list[tuple[str, str, float]] = [
+                        ("squash_s1.1", "squash", 1.1),
+                        ("squash_s0.0", "squash", 0.0),
+                    ]
+                    if tier_name in {"M", "L"}:
+                        conc_runs.extend([
+                            ("rebase_s1.1", "rebase", 1.1),
+                            ("no_ff_s1.1", "no-ff", 1.1),
+                        ])
+                    conc_map: dict[str, Any] = {}
+                    for label, c_mode, c_skew in conc_runs:
+                        conc = simulate_concurrent_prs(
+                            workload=workload,
+                            k_prs=k_val,
+                            zipf_skew=c_skew,
+                            mode=c_mode,
+                            seed=seed,
+                        )
+                        conc_map[label] = {
+                            **asdict(conc),
+                            "unresolved_index_or_lock_conflicts": (
+                                conc.conflicts_by_file["INDEX.md"] + conc.conflicts_by_file["drift.lock"]
+                            ),
+                            "re_verified_share": round(conc.re_verification_count / max(1, conc.total_prs), 4),
+                        }
+                    tier_entry["concurrency"] = conc_map
 
                 results["tiers"][tier_name] = tier_entry
-                if not args.keep_workspaces:
+                if args.mode != "generate" and not args.keep_workspaces:
                     workload.cleanup()
 
             if args.mode in {"measure", "concurrency", "all"}:
                 if not args.skip_anchor and args.mode == "all":
                     anchor_queries = load_anchor_queries()
-                    anchor_ret = evaluate_retrieval(
-                        repo_dir=_REPO_ROOT / "benchmarks" / "scale" / "anchor" / "repo",
-                        queries=anchor_queries,
-                        top_n=10,
-                    )
+                    anchor_ret = evaluate_anchor_retrieval(queries=anchor_queries, top_n=10)
                     results["anchor_retrieval"] = {
-                        k: asdict(v) for k, v in anchor_ret.context_by_class.items()
+                        "context": {k: asdict(v) for k, v in anchor_ret.context_by_class.items()},
+                        "orient": {k: asdict(v) for k, v in anchor_ret.orient_by_class.items()},
                     }
                 evaluation = evaluate_results(results, waivers=waivers, project_root=_REPO_ROOT)
                 results["evaluation"] = evaluation
@@ -256,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.fail_on_breach and evaluation is not None:
             for gating_tier in ("S", "M"):
                 for v in evaluation.get("verdicts", {}).get(gating_tier, {}).values():
-                    if v.get("status") in {"BREACH", "UNSTABLE"}:
+                    if v.get("status") in {"BREACH", "UNSTABLE", "MISSING"}:
                         return 1
             for td in results.get("tiers", {}).values():
                 for op in td.get("hotpath", {}).values():

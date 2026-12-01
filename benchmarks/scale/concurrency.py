@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -452,6 +453,7 @@ def simulate_concurrent_prs(
                     f_proc = _git(["merge", "--ff-only", br], sim_repo, check=False)
                     merged_ok = f_proc.returncode == 0
 
+            branch_merged = merged_ok
             if not merged_ok:
                 unmerged = _git(
                     ["diff", "--name-only", "--diff-filter=U"], sim_repo, check=False
@@ -486,65 +488,78 @@ def simulate_concurrent_prs(
                         forced_conflict_tag=None,  # resolved against latest main
                     )
                     _git(["checkout", "main"], sim_repo)
+                    # Refresh lock snapshots after redo
+                    merge_base = _git(["merge-base", "main", br], sim_repo).stdout.strip()
+                    base_lock = _read_lock_at_ref(sim_repo, merge_base)
+                    ours_lock = _read_lock_at_ref(sim_repo, "main")
+                    theirs_lock = _read_lock_at_ref(sim_repo, br)
+
                     if mode == "squash":
-                        _git(["merge", "--squash", br], sim_repo, check=False)
-                        _git(
-                            ["commit", "--allow-empty", "-m", f"re-queued squash {br}"],
-                            sim_repo,
-                            check=False,
-                        )
+                        m2 = _git(["merge", "--squash", br], sim_repo, check=False)
+                        if m2.returncode == 0:
+                            c2 = _git(
+                                ["commit", "--allow-empty", "-m", f"re-queued squash {br}"],
+                                sim_repo,
+                                check=False,
+                            )
+                            branch_merged = c2.returncode == 0
                     elif mode == "no-ff":
-                        _git(["merge", "--no-ff", "-m", f"re-queued {br}", br], sim_repo, check=False)
+                        m2 = _git(["merge", "--no-ff", "-m", f"re-queued {br}", br], sim_repo, check=False)
+                        branch_merged = m2.returncode == 0
                     else:
-                        _git(["merge", "--ff-only", br], sim_repo, check=False)
+                        m2 = _git(["merge", "--ff-only", br], sim_repo, check=False)
+                        branch_merged = m2.returncode == 0
+                    if not branch_merged:
+                        _git(["merge", "--abort"], sim_repo, check=False)
+                        _git(["reset", "--hard", prev_main], sim_repo, check=False)
             else:
                 clean_merges += 1
 
-            # Post-merge checks (R-5.4, R-5.5)
-            merged_lock = _read_lock_at_ref(sim_repo, "HEAD")
-            anomalies = detect_drift_lock_anomalies(
-                base_lock=base_lock,
-                ours_lock=ours_lock,
-                theirs_lock=theirs_lock,
-                merged_lock=merged_lock,
-                deleted_articles=branch_deleted[br],
-            )
-            sentinels += anomalies.conflict_sentinels
-            reversions += anomalies.silent_base_reversions
-            unpruned += anomalies.unpruned_deleted_keys
-
-            ci_proc = _brain79(
-                [
-                    "ci-check",
-                    "--format",
-                    "json",
-                    "--enforcement",
-                    "strict",
-                    "--base",
-                    prev_main,
-                    "--head",
-                    "HEAD",
-                ],
-                sim_repo,
-            )
-            ci_failed = ci_proc.returncode != 0
-            if ci_failed:
-                ci_failures += 1
-
-            if (
-                ci_failed
-                or anomalies.conflict_sentinels > 0
-                or anomalies.silent_base_reversions > 0
-            ):
-                re_verifications += 1
-                # Deterministic repair commit on main so subsequent branches aren't poisoned
-                _brain79(["navigate", "--regenerate", "--rebuild"], sim_repo)
-                _git(["add", "-A"], sim_repo)
-                _git(
-                    ["commit", "--allow-empty", "-m", f"chore: deterministic repair after {br}"],
-                    sim_repo,
-                    check=False,
+            # Post-merge checks (R-5.4, R-5.5) — skip empty-diff ci-check if branch was not merged
+            if branch_merged:
+                merged_lock = _read_lock_at_ref(sim_repo, "HEAD")
+                anomalies = detect_drift_lock_anomalies(
+                    base_lock=base_lock,
+                    ours_lock=ours_lock,
+                    theirs_lock=theirs_lock,
+                    merged_lock=merged_lock,
+                    deleted_articles=branch_deleted[br],
                 )
+                sentinels += anomalies.conflict_sentinels
+                reversions += anomalies.silent_base_reversions
+                unpruned += anomalies.unpruned_deleted_keys
+
+                ci_proc = _brain79(
+                    [
+                        "ci-check",
+                        "--format",
+                        "json",
+                        "--enforcement",
+                        "strict",
+                        "--base",
+                        prev_main,
+                        "--head",
+                        "HEAD",
+                    ],
+                    sim_repo,
+                )
+                ci_failed = ci_proc.returncode != 0
+                if ci_failed:
+                    ci_failures += 1
+
+                if (
+                    ci_failed
+                    or anomalies.conflict_sentinels > 0
+                    or anomalies.silent_base_reversions > 0
+                ):
+                    re_verifications += 1
+                    _brain79(["navigate", "--regenerate", "--rebuild"], sim_repo)
+                    _git(["add", "-A"], sim_repo)
+                    _git(
+                        ["commit", "--allow-empty", "-m", f"chore: deterministic repair after {br}"],
+                        sim_repo,
+                        check=False,
+                    )
 
             service_times.append(time.perf_counter() - t0)
 
@@ -554,16 +569,36 @@ def simulate_concurrent_prs(
             ["ci-check", "--format", "json", "--enforcement", "strict"], sim_repo
         )
 
-        # Silent drift check: governed articles with active drift alerts without lock match
-        silent_drift = 0
-        if final_lint.returncode == 0:
+        # R-5.6 Silent drift: governed code changed vs drift.lock WITHOUT an active drift alert
+        alerted_articles: set[str] = set()
+        if final_lint.stdout.strip():
             try:
                 lint_json = json.loads(final_lint.stdout)
                 for iss in lint_json.get("issues", []):
-                    if iss.get("rule") == "documentation_drift_suspected":
-                        silent_drift += 1
+                    if iss.get("rule") == "documentation_drift_suspected" and iss.get("path"):
+                        alerted_articles.add(str(iss["path"]))
             except json.JSONDecodeError:
                 pass
+
+        silent_drift = 0
+        final_lock = _read_lock_at_ref(sim_repo, "HEAD")
+        lock_articles = final_lock.get("articles", {})
+        if isinstance(lock_articles, dict):
+            for art_key, entry in lock_articles.items():
+                if art_key in alerted_articles or not isinstance(entry, dict):
+                    continue
+                files_map = entry.get("files", {})
+                if not isinstance(files_map, dict):
+                    continue
+                for f_rel, expected_hash in files_map.items():
+                    f_path = sim_repo / str(f_rel)
+                    if not f_path.is_file():
+                        silent_drift += 1
+                        break
+                    actual_hash = hashlib.sha256(f_path.read_bytes()).hexdigest()
+                    if actual_hash != str(expected_hash):
+                        silent_drift += 1
+                        break
 
     total_conflicts = sum(conflicts_by_file.values())
     mean_svc = sum(service_times) / max(1, len(service_times))

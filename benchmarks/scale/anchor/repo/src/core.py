@@ -1,1 +1,0 @@
-"""Core topology entry point."""

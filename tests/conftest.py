@@ -54,3 +54,15 @@ def restore_logging() -> Generator[None, None, None]:
 
     fastmcp_logger.setLevel(orig_fastmcp_level)
     mcp_logger.setLevel(orig_mcp_level)
+
+
+@pytest.fixture(scope="session")
+def xs_workload() -> Generator[object, None, None]:
+    """Shared read-only XS synthetic workload for fast offline scale unit tests."""
+    from benchmarks.scale.generator import generate_workload
+
+    workload = generate_workload(tier="XS", seed=42, fixed_date="2026-01-15")
+    try:
+        yield workload
+    finally:
+        workload.cleanup()

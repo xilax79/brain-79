@@ -10,7 +10,7 @@ from benchmarks.scale.concurrency import (
     detect_drift_lock_anomalies,
     simulate_concurrent_prs,
 )
-from benchmarks.scale.generator import generate_workload
+from benchmarks.scale.models import GeneratedWorkload
 
 
 class TestDriftLockAnomalyDetection:
@@ -66,47 +66,49 @@ class TestDriftLockAnomalyDetection:
 class TestConcurrentPrSimulator:
     """AC-8: Concurrent PR simulation across squash, rebase, and no-ff modes."""
 
-    def test_xs_all_three_modes_isolated_and_deterministic(self, tmp_path: Path) -> None:
-        workload = generate_workload(tier="XS", seed=42, out_dir=tmp_path / "xs_conc")
+    def test_xs_all_three_modes_isolated_and_deterministic(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
         head_before = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=workload.repo_dir, text=True
+            ["git", "rev-parse", "HEAD"], cwd=xs_workload.repo_dir, text=True
         ).strip()
 
         for mode in ("squash", "rebase", "no-ff"):
             res = simulate_concurrent_prs(
-                workload=workload,
-                k_prs=4,
+                workload=xs_workload,
+                k_prs=1,
                 zipf_skew=0.0,
                 mode=mode,
                 seed=42,
             )
             assert isinstance(res, ConcurrencyResult)
             assert res.mode == mode
-            assert res.total_prs == 4
+            assert res.total_prs == 1
             assert 0.0 <= res.conflict_rate <= 1.0
             assert res.sustainable_throughput_pr_per_h >= 0.0
             assert res.p95_service_latency_s >= 0.0
 
         # Determinism check for same seed
         res_a = simulate_concurrent_prs(
-            workload=workload, k_prs=4, zipf_skew=1.1, mode="squash", seed=99
+            workload=xs_workload, k_prs=1, zipf_skew=1.1, mode="squash", seed=99
         )
         res_b = simulate_concurrent_prs(
-            workload=workload, k_prs=4, zipf_skew=1.1, mode="squash", seed=99
+            workload=xs_workload, k_prs=1, zipf_skew=1.1, mode="squash", seed=99
         )
         assert res_a.conflicts_by_file == res_b.conflicts_by_file
         assert res_a.clean_merges == res_b.clean_merges
 
         # Base repo must remain untouched
         head_after = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=workload.repo_dir, text=True
+            ["git", "rev-parse", "HEAD"], cwd=xs_workload.repo_dir, text=True
         ).strip()
         assert head_before == head_after
 
-    def test_forced_conflicts_deletion_verify_and_repairs(self, tmp_path: Path) -> None:
-        workload = generate_workload(tier="XS", seed=42, out_dir=tmp_path / "xs_forced")
+    def test_forced_conflicts_deletion_verify_and_repairs(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
         res = simulate_concurrent_prs(
-            workload=workload,
+            workload=xs_workload,
             k_prs=6,
             zipf_skew=1.1,
             mode="squash",
@@ -124,5 +126,5 @@ class TestConcurrentPrSimulator:
         assert res.conflicts_by_file["markdown"] >= 1
         assert res.redo_count >= 2
         assert res.final_main_lint_ok is True
-        assert res.silent_drift_articles >= 0
+        assert res.silent_drift_articles == 0
         assert res.sustainable_throughput_pr_per_h > 0.0

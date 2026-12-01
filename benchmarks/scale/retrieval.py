@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import random
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -332,3 +334,16 @@ def evaluate_retrieval(
         context_by_class=score_ranked_predictions(queries=queries, predictions=context_preds),
         orient_by_class=score_ranked_predictions(queries=queries, predictions=orient_preds),
     )
+
+
+def evaluate_anchor_retrieval(
+    *,
+    queries: list[RetrievalQuery] | None = None,
+    top_n: int = 10,
+) -> RetrievalEvaluationResult:
+    """Evaluate retrieval on an isolated temp copy of `ANCHOR_DIR / 'repo'` (never mutating git tree)."""
+    q_list = queries if queries is not None else load_anchor_queries()
+    with tempfile.TemporaryDirectory(prefix="brain79_anchor_") as tmp_dir:
+        tmp_repo = Path(tmp_dir) / "repo"
+        shutil.copytree(ANCHOR_DIR / "repo", tmp_repo)
+        return evaluate_retrieval(repo_dir=tmp_repo, queries=q_list, top_n=top_n)

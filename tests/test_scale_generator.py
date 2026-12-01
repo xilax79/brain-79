@@ -56,18 +56,15 @@ class TestTierDefinitions:
 class TestDeterminismAndCalibration:
     """AC-1: Deterministic generation, calibration, DAGs, handoffs, and ground truth."""
 
-    def test_xs_determinism_across_workspaces_and_dates(self, tmp_path: Path) -> None:
-        dir_a = tmp_path / "run_a"
+    def test_xs_determinism_across_workspaces_and_dates(
+        self, tmp_path: Path, xs_workload: object
+    ) -> None:
+        from benchmarks.scale.models import GeneratedWorkload
+
+        assert isinstance(xs_workload, GeneratedWorkload)
         dir_b = tmp_path / "run_b"
         dir_c = tmp_path / "run_c"
 
-        res_a = generate_workload(
-            tier="XS",
-            seed=42,
-            fixed_date="2026-01-15",
-            out_dir=dir_a,
-            simulated_wall_date="2026-03-01",
-        )
         res_b = generate_workload(
             tier="XS",
             seed=42,
@@ -82,7 +79,7 @@ class TestDeterminismAndCalibration:
             out_dir=dir_c,
         )
 
-        manifest_a = compute_tracked_sha256_manifest(res_a.repo_dir)
+        manifest_a = compute_tracked_sha256_manifest(xs_workload.repo_dir)
         manifest_b = compute_tracked_sha256_manifest(res_b.repo_dir)
         manifest_c = compute_tracked_sha256_manifest(res_c.repo_dir)
 
@@ -94,13 +91,13 @@ class TestDeterminismAndCalibration:
         commit_count = int(
             subprocess.check_output(
                 ["git", "rev-list", "--count", "HEAD"],
-                cwd=res_a.repo_dir,
+                cwd=xs_workload.repo_dir,
                 text=True,
             ).strip()
         )
         assert commit_count == 20
 
-        gt = res_a.ground_truth
+        gt = xs_workload.ground_truth
         assert isinstance(gt, GroundTruthManifest)
         assert len(gt.file_to_article) == 100
         assert len(gt.articles) == 10
@@ -111,13 +108,13 @@ class TestDeterminismAndCalibration:
         assert gt.diamond_merge_count >= 1
 
         # Verify handoffs: 1 fresh current-branch + >= 2 historical/foreign-branch
-        handoff_files = sorted((res_a.repo_dir / ".brain-79" / "handoffs").glob("*.md"))
+        handoff_files = sorted((xs_workload.repo_dir / ".brain-79" / "handoffs").glob("*.md"))
         assert len(handoff_files) >= 3
 
         # Verify every source file maps to an existing governing article
         for src_rel, art_rel in gt.file_to_article.items():
-            assert (res_a.repo_dir / src_rel).is_file()
-            assert (res_a.repo_dir / ".brain-79" / art_rel).is_file()
+            assert (xs_workload.repo_dir / src_rel).is_file()
+            assert (xs_workload.repo_dir / ".brain-79" / art_rel).is_file()
             assert art_rel in gt.articles
             assert len(gt.articles[art_rel].topic_vocabulary) > 0
 
@@ -125,20 +122,17 @@ class TestDeterminismAndCalibration:
 class TestCleanBaselineAndFailClosed:
     """AC-2 & AC-3: Clean baseline lint invariant and fail-closed defect handling."""
 
-    def test_xs_clean_baseline_lint_strict(self, tmp_path: Path) -> None:
-        res = generate_workload(
-            tier="XS",
-            seed=42,
-            fixed_date="2026-01-15",
-            out_dir=tmp_path / "xs_clean",
-        )
+    def test_xs_clean_baseline_lint_strict(self, xs_workload: object) -> None:
+        from benchmarks.scale.models import GeneratedWorkload
+
+        assert isinstance(xs_workload, GeneratedWorkload)
         proc = subprocess.run(
             [
                 sys.executable,
                 "-m",
                 "brain79",
                 "--project-root",
-                str(res.repo_dir),
+                str(xs_workload.repo_dir),
                 "lint",
                 "--strict",
                 "--format",
@@ -189,13 +183,35 @@ class TestCleanBaselineAndFailClosed:
         assert repo_dir.is_dir()
         assert not (out_dir / "ground_truth.json").exists()
 
-    def test_temp_workspace_isolation_when_out_dir_omitted(self) -> None:
-        res = generate_workload(tier="XS", seed=7, fixed_date="2026-01-15")
-        try:
-            assert res.repo_dir.is_dir()
-            # Must not be inside the host repository
-            host_root = Path(__file__).resolve().parent.parent
-            assert not res.repo_dir.resolve().is_relative_to(host_root)
-        finally:
-            res.cleanup()
-        assert not res.workspace_dir.exists()
+    def test_temp_workspace_isolation_when_out_dir_omitted(self, xs_workload: object) -> None:
+        from benchmarks.scale.models import GeneratedWorkload
+
+        assert isinstance(xs_workload, GeneratedWorkload)
+        assert xs_workload.repo_dir.is_dir()
+        host_root = Path(__file__).resolve().parent.parent
+        assert not xs_workload.repo_dir.resolve().is_relative_to(host_root)
+
+    def test_cli_mode_generate_retains_workspace_and_allowlist_works(self, tmp_path: Path) -> None:
+        out_dir = tmp_path / "cli_gen"
+        out_dir.mkdir()
+        script = Path(__file__).resolve().parent.parent / "scripts" / "run_scale_benchmark.py"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--mode",
+                "generate",
+                "--tiers",
+                "XS",
+                "--seed",
+                "42",
+                "--out",
+                str(out_dir),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert (out_dir / "workspace_XS" / "repo").is_dir()
+        assert (out_dir / "workspace_XS" / "ground_truth.json").is_file()

@@ -88,17 +88,22 @@ class SilentDegradationDetector:
         if not expected_fresh_handoff:
             return None
         lower = stdout.lower()
-        if "code_digest: unknown" in lower or 'code_digest == "unknown"' in lower:
+        if (
+            "unable to compute workspace digest" in lower
+            or "code changed: unknown" in lower
+            or "code_digest: unknown" in lower
+            or 'code_digest == "unknown"' in lower
+        ):
             return DegradationBreach(
                 operation="orient",
                 reason="handoff_unverified_code_digest_unknown",
-                evidence="orient degraded known-fresh handoff to code_digest: unknown",
+                evidence="orient degraded known-fresh handoff (workspace digest unknown)",
             )
-        if "status: unverified" in lower and "handoff" in lower:
+        if ("stale handoff" in lower or "status: unverified" in lower) and "handoff" in lower:
             return DegradationBreach(
                 operation="orient",
                 reason="handoff_unverified",
-                evidence="orient degraded known-fresh handoff to unverified",
+                evidence="orient degraded known-fresh handoff to stale/unverified",
             )
         return None
 
