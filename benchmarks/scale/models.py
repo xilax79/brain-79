@@ -3,9 +3,29 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
+
+
+def rmtree_force(path: Path) -> None:
+    """Remove a directory tree, clearing read-only attributes (e.g., Windows .git/objects)."""
+    if not path.exists():
+        return
+
+    def _handle_readonly(func: Callable[..., Any], target: str, exc_info: object) -> None:
+        _ = exc_info
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            func(target)
+        except OSError:
+            pass
+
+    shutil.rmtree(path, onerror=_handle_readonly)
 
 
 @dataclass(frozen=True)
@@ -86,5 +106,4 @@ class GeneratedWorkload:
 
     def cleanup(self) -> None:
         """Remove the workspace directory if owned or explicitly requested."""
-        if self.workspace_dir.exists():
-            shutil.rmtree(self.workspace_dir)
+        rmtree_force(self.workspace_dir)

@@ -343,7 +343,7 @@ def evaluate_anchor_retrieval(
 ) -> RetrievalEvaluationResult:
     """Evaluate retrieval on an isolated temp copy of `ANCHOR_DIR / 'repo'` (never mutating git tree)."""
     q_list = queries if queries is not None else load_anchor_queries()
-    with tempfile.TemporaryDirectory(prefix="brain79_anchor_") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="brain79_anchor_", ignore_cleanup_errors=True) as tmp_dir:
         tmp_repo = Path(tmp_dir) / "repo"
         shutil.copytree(ANCHOR_DIR / "repo", tmp_repo)
         return evaluate_retrieval(repo_dir=tmp_repo, queries=q_list, top_n=top_n)

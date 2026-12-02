@@ -382,7 +382,7 @@ def _measure_mutating_op(
     )
     target_art = governing_arts[0] if governing_arts else "features/feat-0000.md"
 
-    with tempfile.TemporaryDirectory(prefix=f"brain79_hp_{op_name}_") as td:
+    with tempfile.TemporaryDirectory(prefix=f"brain79_hp_{op_name}_", ignore_cleanup_errors=True) as td:
         tmp_repo = Path(td) / "repo"
         shutil.copytree(workload.repo_dir, tmp_repo)
         env = _isolated_git_env()

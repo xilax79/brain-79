@@ -152,6 +152,7 @@ def collect_context_footprint(
     article_count: int | None = None,
 ) -> ContextFootprint:
     """Run `brain79 orient` and `brain79 stats --format json` to measure context footprint."""
+    repo_dir = repo_dir.resolve()
     orient_cmd = [
         sys.executable,
         "-m",

@@ -1,6 +1,6 @@
 ---
 type: navigation
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 ---
 
 # Project index

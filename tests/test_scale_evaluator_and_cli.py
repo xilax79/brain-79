@@ -434,29 +434,30 @@ class TestCliAndErrorContract:
                 os.chmod(ro_dir, 0o755)
 
         # 5. Simulated SIGINT -> exit 130
-        proc_int = subprocess.Popen(
-            [
-                sys.executable,
-                str(SCRIPT_PATH),
-                "--mode",
-                "all",
-                "--tiers",
-                "XS",
-                "--repeat",
-                "5",
-                "--out",
-                str(tmp_path / "sigint_out"),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        try:
-            proc_int.send_signal(signal.SIGINT)
-            rc = proc_int.wait(timeout=10)
-            assert rc in {130, -signal.SIGINT}
-        finally:
-            if proc_int.poll() is None:
-                proc_int.kill()
+        if os.name != "nt":
+            proc_int = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(SCRIPT_PATH),
+                    "--mode",
+                    "all",
+                    "--tiers",
+                    "XS",
+                    "--repeat",
+                    "5",
+                    "--out",
+                    str(tmp_path / "sigint_out"),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            try:
+                proc_int.send_signal(signal.SIGINT)
+                rc = proc_int.wait(timeout=10)
+                assert rc in {130, -signal.SIGINT}
+            finally:
+                if proc_int.poll() is None:
+                    proc_int.kill()
 
 
 class TestCiSmokeWorkflow:

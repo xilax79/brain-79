@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = _parse_args(argv)
         tiers, seed, out_dir = _validate_args(args)
+        out_dir = out_dir.resolve()
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else 2
     except ValueError as exc:

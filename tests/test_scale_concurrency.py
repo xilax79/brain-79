@@ -91,7 +91,7 @@ class TestDriftLockAnomalyDetection:
         src_file.parent.mkdir(parents=True)
         src_file.write_text("VALUE = 1\n", encoding="utf-8")
         digest_before = compute_file_content_digest(src_file)
-        src_file.write_text("VALUE = 2\n", encoding="utf-8")
+        src_file.write_text("VALUE = 22222\n", encoding="utf-8")
 
         lock_data: dict[str, object] = {
             "version": "2.0",

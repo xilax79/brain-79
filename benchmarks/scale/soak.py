@@ -77,7 +77,7 @@ async def _run_mcp_soak_async(
     soak_calls: int,
     repeat: int,
 ) -> McpSoakResult:
-    with tempfile.TemporaryDirectory(prefix="brain79_soak_") as td:
+    with tempfile.TemporaryDirectory(prefix="brain79_soak_", ignore_cleanup_errors=True) as td:
         tmp_path = Path(td)
         sim_repo = tmp_path / "repo"
         shutil.copytree(repo_dir, sim_repo)

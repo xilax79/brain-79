@@ -367,7 +367,8 @@ def simulate_concurrent_prs(
     for src_rel, art_rel in sorted(workload.ground_truth.file_to_article.items()):
         article_to_src.setdefault(art_rel, src_rel)
 
-    with tempfile.TemporaryDirectory(prefix="brain79_conc_") as tmp_dir:
+    py_posix = Path(sys.executable).as_posix()
+    with tempfile.TemporaryDirectory(prefix="brain79_conc_", ignore_cleanup_errors=True) as tmp_dir:
         sim_repo = Path(tmp_dir) / "repo"
         shutil.copytree(workload.repo_dir, sim_repo)
 
@@ -379,7 +380,7 @@ def simulate_concurrent_prs(
             [
                 "config",
                 "merge.brain79-index.driver",
-                f"{sys.executable} -m brain79 navigate --merge-driver %O %A %B",
+                f'"{py_posix}" -m brain79 navigate --merge-driver %O %A %B',
             ],
             sim_repo,
         )
@@ -391,7 +392,7 @@ def simulate_concurrent_prs(
             [
                 "config",
                 "merge.brain79-drift-lock.driver",
-                f"{sys.executable} -m brain79 merge-drift-lock %O %A %B",
+                f'"{py_posix}" -m brain79 merge-drift-lock %O %A %B',
             ],
             sim_repo,
         )
