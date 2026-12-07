@@ -2,16 +2,16 @@
   "articles": {
     "architecture/benchmark-harnesses.md": {
       "count": 11,
-      "digest": "sha256:7678a69ee6244c0e",
+      "digest": "sha256:24372c40366b19bf",
       "targets": {
         "benchmarks/scale/__init__.py": "sha256:befc0e9526406b53",
         "benchmarks/scale/concurrency.py": "sha256:73b3329be17ffe50",
         "benchmarks/scale/evaluator.py": "sha256:8ee3b9c39f786b62",
-        "benchmarks/scale/footprint.py": "sha256:4cbb0353d95afc27",
+        "benchmarks/scale/footprint.py": "sha256:c065b55bb53014fa",
         "benchmarks/scale/generator.py": "sha256:123fac755f99a6cf",
         "benchmarks/scale/hotpath.py": "sha256:216be233091dc50b",
         "benchmarks/scale/models.py": "sha256:3593dccafc5bea0a",
-        "benchmarks/scale/retrieval.py": "sha256:3288cf46079ec319",
+        "benchmarks/scale/retrieval.py": "sha256:852e24738a688155",
         "benchmarks/scale/soak.py": "sha256:d18862b79273c2c4",
         "benchmarks/scale/tiers.py": "sha256:3431f1c87663b94e",
         "scripts/run_scale_benchmark.py": "sha256:1fa9a26d88e232fb"
@@ -66,18 +66,18 @@
     },
     "architecture/dispatcher.md": {
       "count": 3,
-      "digest": "sha256:ac3c3dbfa80b53c7",
+      "digest": "sha256:9fd1a291f7f994c2",
       "targets": {
-        "src/brain79/__main__.py": "sha256:a79812142f6b6992",
+        "src/brain79/__main__.py": "sha256:3c1d1b9f3acf21f5",
         "src/brain79/cli/dispatch.py": "sha256:b1b6e021426a2bbe",
         "src/brain79/cli/io.py": "sha256:59e240c852ca8c4f"
       }
     },
     "architecture/mcp-server.md": {
       "count": 2,
-      "digest": "sha256:ab96c29b4631f1ec",
+      "digest": "sha256:8ffd08d923d1bddb",
       "targets": {
-        "src/brain79/__main__.py": "sha256:a79812142f6b6992",
+        "src/brain79/__main__.py": "sha256:3c1d1b9f3acf21f5",
         "src/brain79/server.py": "sha256:165ddc3982d7f2f7"
       }
     },

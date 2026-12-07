@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -237,6 +239,9 @@ def test_is_index_path_and_16_subsystem_exclusion(tmp_path: Path) -> None:
         wiki_root=wiki_root,
     )
     _write_leaf(wiki_root, "features/new_feat.md", "New Feat", "New feature summary")
+    # Advance mtime past the 1-second ISO-8601 created_at resolution on non-git filesystems.
+    future_ts = time.time() + 5.0
+    os.utime(wiki_root / "features" / "new_feat.md", (future_ts, future_ts))
     regenerate_index_navigation(wiki_root, rebuild=True)
     h_files = sorted((wiki_root / "handoffs").rglob("*.md"))
     freshness = compute_handoff_freshness(h_files[-1], wiki_root=wiki_root)

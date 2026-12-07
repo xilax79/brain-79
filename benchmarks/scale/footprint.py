@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -165,7 +166,16 @@ def collect_context_footprint(
     ]
     if paths:
         orient_cmd.extend(["--paths", *paths])
-    orient_proc = subprocess.run(orient_cmd, cwd=repo_dir, capture_output=True, text=True)
+    utf8_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    orient_proc = subprocess.run(
+        orient_cmd,
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=utf8_env,
+    )
     if orient_proc.returncode != 0:
         raise RuntimeError(
             f"brain79 orient failed: {orient_proc.stderr.strip() or orient_proc.stdout.strip()}"
@@ -190,6 +200,9 @@ def collect_context_footprint(
         cwd=repo_dir,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=utf8_env,
     )
     if stats_proc.returncode != 0:
         raise RuntimeError(

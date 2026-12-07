@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import shutil
@@ -310,11 +311,20 @@ def evaluate_retrieval(
     context_preds: dict[str, list[str]] = {}
     orient_preds: dict[str, list[str]] = {}
 
+    utf8_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     for q in queries:
         ctx_cmd = [*base, "context", q.task, "--top-n", str(top_n)]
         if q.paths:
             ctx_cmd.extend(["--paths", *q.paths])
-        ctx_proc = subprocess.run(ctx_cmd, cwd=repo_dir, capture_output=True, text=True)
+        ctx_proc = subprocess.run(
+            ctx_cmd,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=utf8_env,
+        )
         context_preds[q.query_id] = (
             parse_context_output(ctx_proc.stdout) if ctx_proc.returncode == 0 else []
         )
@@ -322,7 +332,15 @@ def evaluate_retrieval(
         ori_cmd = [*base, "orient", "--task", q.task, "--max-articles", str(top_n)]
         if q.paths:
             ori_cmd.extend(["--paths", *q.paths])
-        ori_proc = subprocess.run(ori_cmd, cwd=repo_dir, capture_output=True, text=True)
+        ori_proc = subprocess.run(
+            ori_cmd,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=utf8_env,
+        )
         orient_preds[q.query_id] = (
             list(parse_orient_output(ori_proc.stdout).ranked_paths)
             if ori_proc.returncode == 0

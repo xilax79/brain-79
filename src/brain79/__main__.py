@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 import sys
@@ -105,7 +106,18 @@ def _cmd_serve(project_root: Path | None) -> None:
     mcp.run()
 
 
+def _ensure_utf8_stdio() -> None:
+    """Ensure stdout/stderr use UTF-8 on platforms defaulting to legacy codepages (e.g., Windows cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> None:
+    _ensure_utf8_stdio()
     args = sys.argv[1:] if argv is None else argv
     project_root, debug, filtered = parse_global_flags(args)
 
