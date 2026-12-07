@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: single-source semantic versioning via Hatchling, FastMCP version handshake exposure, and automated release parity testing
+summary: "single-source semantic versioning via Hatchling, FastMCP version handshake exposure, and automated release parity testing"
 status: accepted
 date: 2026-11-03
 deciders:

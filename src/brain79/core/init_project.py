@@ -91,6 +91,32 @@ DRIFT_LOCK_MERGE_DRIVER_NAME = "Brain-79 deterministic drift.lock merge driver"
 DRIFT_LOCK_MERGE_DRIVER_CMD = "brain79 merge-drift-lock %O %A %B"
 DRIFT_LOCK_GITATTRIBUTES_LINE = "drift.lock merge=brain79-drift-lock"
 
+GITATTRIBUTES_RULES: tuple[str, ...] = (
+    GITATTRIBUTES_LINE,
+    "*/INDEX.md merge=brain79-index",
+    "*/INDEX-[0-9a-f].md merge=brain79-index",
+    DRIFT_LOCK_GITATTRIBUTES_LINE,
+    "_raw/** !merge",
+    "handoffs/** !merge",
+)
+
+
+def ensure_gitattributes(wiki_root: Path, *, dry_run: bool = False) -> tuple[bool, str]:
+    """Idempotently ensure .brain-79/.gitattributes contains all depth-bounded merge rules."""
+    ga_path = wiki_root / ".gitattributes"
+    existing_lines: list[str] = []
+    if ga_path.is_file():
+        existing_lines = ga_path.read_text(encoding="utf-8").splitlines()
+    existing_stripped = {ln.strip() for ln in existing_lines}
+    missing_ga = [line for line in GITATTRIBUTES_RULES if line not in existing_stripped]
+    if not missing_ga:
+        return False, "up-to-date"
+    if not dry_run:
+        wiki_root.mkdir(parents=True, exist_ok=True)
+        new_lines = list(existing_lines) + missing_ga
+        ga_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8", newline="\n")
+    return True, f"updated .brain-79/.gitattributes (+{len(missing_ga)} rule(s))"
+
 
 def sync_git_merge_driver(
     project_root: Path,
@@ -100,25 +126,14 @@ def sync_git_merge_driver(
 ) -> tuple[bool, str]:
     """Idempotently configure .brain-79/.gitattributes and local Git merge drivers."""
     wiki_root = project_root / ".brain-79"
-    ga_path = wiki_root / ".gitattributes"
     changed = False
     actions: list[str] = []
 
-    # 1. Ensure .brain-79/.gitattributes contains INDEX.md and drift.lock merge driver rules
-    existing_lines: list[str] = []
-    if ga_path.is_file():
-        existing_lines = ga_path.read_text(encoding="utf-8").splitlines()
-    existing_stripped = {ln.strip() for ln in existing_lines}
-    missing_ga = [
-        line for line in (GITATTRIBUTES_LINE, DRIFT_LOCK_GITATTRIBUTES_LINE) if line not in existing_stripped
-    ]
-    if missing_ga:
+    # 1. Ensure .brain-79/.gitattributes contains depth-bounded INDEX and drift.lock merge driver rules
+    ga_changed, _ = ensure_gitattributes(wiki_root, dry_run=dry_run)
+    if ga_changed:
         changed = True
         actions.append("updated .brain-79/.gitattributes")
-        if not dry_run:
-            wiki_root.mkdir(parents=True, exist_ok=True)
-            new_lines = list(existing_lines) + missing_ga
-            ga_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8", newline="\n")
 
     # 2. Configure local .git/config merge drivers if inside a Git repository and install=True
     if install:
@@ -152,7 +167,7 @@ PRE_COMMIT_HOOK_SCRIPT = """#!/usr/bin/env bash
 set -e
 
 # Augment PATH so non-interactive shells and GUI clients locate brain79
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$XDG_BIN_HOME:$USERPROFILE/.local/bin:$PATH"
+export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$XDG_BIN_HOME:$USERPROFILE/.local/bin"
 
 # Find staged wiki files
 STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E "^\\.brain-79/(.*\\.md|drift\\.lock)$" || true)
@@ -204,19 +219,38 @@ def sync_agents_manifest(
 
 
 def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]:
-    """Upgrade .brain-79/SCHEMA.md to schema_version 2 while preserving custom types and extensions."""
+    """Upgrade .brain-79/SCHEMA.md to schema_version 3 while preserving custom types and extensions."""
     schema_path = wiki_root / "SCHEMA.md"
     if not schema_path.exists():
         return False, "SCHEMA.md does not exist"
 
     content = schema_path.read_text(encoding="utf-8")
-    from brain79.core.frontmatter import dump_frontmatter, parse_frontmatter
+    from brain79.core.frontmatter import (
+        CURRENT_SCHEMA_VERSION,
+        assert_schema_writable,
+        dump_frontmatter,
+        parse_frontmatter,
+    )
+
+    if not dry_run:
+        assert_schema_writable(wiki_root)
 
     try:
         meta, existing_body = parse_frontmatter(content)
     except Exception:
         meta = {}
         existing_body = content
+
+    raw_ver = meta.get("schema_version", 1)
+    if (
+        isinstance(raw_ver, int)
+        and not isinstance(raw_ver, bool)
+        and raw_ver >= CURRENT_SCHEMA_VERSION
+        and "index_layout" in meta
+        and "unknown_key_policy" in meta
+        and "handoff_layout" in meta
+    ):
+        return False, "SCHEMA.md is already up-to-date"
 
     profile = str(meta.get("profile", "software")).strip().lower()
     pkg_templates = resources.files("brain79.templates")
@@ -234,7 +268,10 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
         custom_tail = existing_body[m_ext.start() :]
         template_body = template_body.rstrip() + "\n\n" + custom_tail.lstrip()
 
-    meta["schema_version"] = 2
+    meta["schema_version"] = CURRENT_SCHEMA_VERSION
+    meta.setdefault("index_layout", "hierarchical")
+    meta.setdefault("unknown_key_policy", "strict")
+    meta.setdefault("handoff_layout", "scoped")
     meta["last_updated"] = today
 
     new_content = dump_frontmatter(meta, template_body)
@@ -243,7 +280,7 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
 
     if not dry_run:
         schema_path.write_text(new_content, encoding="utf-8", newline="\n")
-    return True, "upgraded SCHEMA.md to schema_version 2 with preserved extensions"
+    return True, f"upgraded SCHEMA.md to schema_version {CURRENT_SCHEMA_VERSION} with preserved extensions"
 
 
 def sync_project_mcp_configs(
@@ -556,9 +593,17 @@ def update_project(
             "status": "error",
             "message": f"No .brain-79/ directory found at {project_root}. Run 'brain79 init' first.",
         }
+    if not dry_run:
+        from brain79.core.frontmatter import assert_schema_writable
+
+        assert_schema_writable(wiki_root)
 
     manifest_updated, m_msg = sync_agents_manifest(project_root, dry_run=dry_run)
     schema_updated, s_msg = sync_schema_file(wiki_root, dry_run=dry_run)
+    if schema_updated and not dry_run:
+        from brain79.core.frontmatter import clear_schema_cache
+
+        clear_schema_cache()
     gitignore_updated, gi_msg = sync_wiki_gitignore(wiki_root, dry_run=dry_run)
     mcp_configs = sync_project_mcp_configs(
         project_root,
@@ -645,6 +690,9 @@ def init_project(
 
     if wiki_root.exists():
         if upgrade:
+            from brain79.core.frontmatter import assert_schema_writable
+
+            assert_schema_writable(wiki_root)
             print(f"Upgrading existing project protocol and configurations at {project_root}...")
             update_project(
                 project_root,
@@ -701,7 +749,11 @@ def init_project(
         if "enforcement: strict" in schema_content:
             schema_content = schema_content.replace("enforcement: strict", f"enforcement: {enforcement_clean}", 1)
         else:
-            schema_content = schema_content.replace("schema_version: 2\n", f"schema_version: 2\nenforcement: {enforcement_clean}\n", 1)
+            schema_content = schema_content.replace(
+                "schema_version: 3\n",
+                f"schema_version: 3\nenforcement: {enforcement_clean}\n",
+                1,
+            )
     (wiki_root / "SCHEMA.md").write_text(schema_content, encoding="utf-8", newline="\n")
 
     # INDEX template

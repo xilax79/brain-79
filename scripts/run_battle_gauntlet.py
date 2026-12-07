@@ -632,7 +632,7 @@ def run_archetype_3_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
             )
 
         # Check handoff freshness without git: must compute clean state, no crash, no false foreign_branch
-        handoffs = sorted((w_root / "handoffs").glob("*.md"))
+        handoffs = sorted((w_root / "handoffs").rglob("*.md"))
         assert handoffs, "Expected handoffs created in gitless workspace"
         latest_handoff = handoffs[-1]
         freshness = compute_handoff_freshness(latest_handoff, wiki_root=w_root)
@@ -763,7 +763,7 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         subprocess.run(["git", "checkout", "-b", "feat/payments"], cwd=ws, check=True, capture_output=True)
 
         # Handoff inherited from main must report foreign_branch
-        handoffs = sorted((w_root / "handoffs").glob("*.md"))
+        handoffs = sorted((w_root / "handoffs").rglob("*.md"))
         assert handoffs, "Expected handoff created on main"
         freshness = compute_handoff_freshness(handoffs[-1], wiki_root=w_root)
         assert freshness.state == "foreign_branch", f"Expected foreign_branch, got {freshness.state}"
@@ -820,9 +820,9 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         assert any(d.get("drift_kind") == "modified" for d in drifts), "Expected modified drift on features/payments.md"
 
         # Verify handoff reports stale after code drift on the active branch
-        handoffs = sorted((w_root / "handoffs").glob("*.md"))
-        assert handoffs, "Expected handoff on feat/payments"
-        freshness_stale = compute_handoff_freshness(handoffs[-1], wiki_root=w_root)
+        from brain79.core.handoff import _resolve_handoff_path
+
+        freshness_stale = compute_handoff_freshness(_resolve_handoff_path("latest", wiki_root=w_root), wiki_root=w_root)
         assert freshness_stale.state == "stale", f"Expected stale state after drift, got {freshness_stale.state}"
         assert freshness_stale.code_changed is True, "Expected code_changed=True in freshness report"
 

@@ -724,6 +724,9 @@ def test_m1_migrate_wiki_reports_drift_lock_only_change_and_stays_idempotent(tmp
         wiki / "features" / "a.md",
         "---\ntype: feature\nsummary: clean unhashed\nstatus: shipped\nversion: 0.1.0\napplies_to:\n  - src/a.py\nlast_updated: 2099-01-01\n---\n\n# Feature — A\n\n## Overview\n\nText.\n\n[← Back to Index](../INDEX.md)\n",
     )
+    from brain79.core.navigation import regenerate_index_navigation
+
+    regenerate_index_navigation(wiki, rebuild=True)
 
     dry = migrate_wiki(wiki, dry_run=True)
     assert "## Changes (1)" in dry

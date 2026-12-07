@@ -1,6 +1,9 @@
 ---
 profile: software
-schema_version: 2
+schema_version: 3
+index_layout: hierarchical
+unknown_key_policy: strict
+handoff_layout: scoped
 enforcement: strict
 ---
 # Brain-79 — Wiki schema (normative)

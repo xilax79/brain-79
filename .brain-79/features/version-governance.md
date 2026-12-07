@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: single-source semantic versioning via Hatchling, MCP handshake version reporting, and automated changelog/badge parity checks
+summary: "single-source semantic versioning via Hatchling, MCP handshake version reporting, and automated changelog/badge parity checks"
 status: shipped
-version: 0.16.0
+version: 0.20.0
 applies_to:
   - src/brain79/__init__.py
   - pyproject.toml
@@ -11,7 +11,7 @@ related:
   - architecture/roadmap-industrial-scale.md
   - decisions/adr-013-versioning-and-release-governance.md
   - decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md
-last_updated: 2026-11-24
+last_updated: 2026-12-04
 ---
 
 # Feature — Versioning and release governance

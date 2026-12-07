@@ -87,6 +87,7 @@ class CiCheckReport:
     lint_warnings_count: int = 0
     issues: list[dict[str, Any]] = field(default_factory=list)
     markdown_summary: str = ""
+    schema_forward_skew: str | None = None
 
     def format_markdown(self) -> str:
         """Render a GitHub-flavored Markdown summary prefixed with `<!-- brain79:ci-check -->`."""
@@ -167,7 +168,7 @@ class CiCheckReport:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize report to canonical JSON-compatible dictionary."""
-        return {
+        payload: dict[str, Any] = {
             "status": self.status,
             "exit_code": self.exit_code,
             "enforcement": self.enforcement,
@@ -182,6 +183,9 @@ class CiCheckReport:
             "issues": list(self.issues),
             "markdown_summary": self.markdown_summary,
         }
+        if self.schema_forward_skew is not None:
+            payload["schema_forward_skew"] = self.schema_forward_skew
+        return payload
 
 
 def _resolve_changed_files(
@@ -228,8 +232,10 @@ def _resolve_changed_files(
 
 def _is_ephemeral_wiki_rel(rel_inside_wiki: str) -> bool:
     """Return True if a wiki-relative path is ephemeral or non-article metadata."""
+    from brain79.core.navigation import is_index_path
+
     norm = normalize_posix_input(rel_inside_wiki).lstrip("/")
-    if not norm or norm in _EPHEMERAL_WIKI_FILES:
+    if not norm or norm in _EPHEMERAL_WIKI_FILES or is_index_path(norm):
         return True
     parts = norm.split("/")
     if parts[0] in _EPHEMERAL_WIKI_DIRS:
@@ -617,6 +623,15 @@ def run_ci_check(
             status = "ok"
             exit_code = 0
 
+        from brain79.core.frontmatter import CURRENT_SCHEMA_VERSION
+
+        forward_skew_msg: str | None = None
+        if active_schema.schema_version > CURRENT_SCHEMA_VERSION:
+            forward_skew_msg = (
+                f"SCHEMA.md declares schema_version={active_schema.schema_version} "
+                f"(newer than binary max {CURRENT_SCHEMA_VERSION}); read-only mode active."
+            )
+
         report = CiCheckReport(
             status=status,
             exit_code=exit_code,
@@ -630,6 +645,7 @@ def run_ci_check(
             lint_errors_count=lint_errors_count,
             lint_warnings_count=lint_warnings_count,
             issues=issues,
+            schema_forward_skew=forward_skew_msg,
         )
         report.markdown_summary = report.format_markdown()
         _persist_summaries(

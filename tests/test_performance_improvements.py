@@ -163,8 +163,10 @@ This is a newly added feature.
     write_article("features/brand-new.md", article_content)
 
     idx_content = read_article("INDEX.md")
-    assert "Brand New Feature" in idx_content
-    assert "features/brand-new.md" in idx_content
+    assert "features/INDEX.md" in idx_content
+    sec_content = read_article("features/INDEX.md")
+    assert "Brand New Feature" in sec_content
+    assert "brand-new.md" in sec_content
 
 
 def test_per_file_health_check_in_write_response(setup_wiki: Path) -> None:
@@ -302,8 +304,10 @@ Content 2
 
     # Quick navigation should contain both
     idx = read_article("INDEX.md")
-    assert "Batch 1" in idx
-    assert "Batch 2" in idx
+    assert "features/INDEX.md" in idx
+    sec_idx = read_article("features/INDEX.md")
+    assert "Batch 1" in sec_idx
+    assert "Batch 2" in sec_idx
 
 
 def test_write_many_articles_all_or_nothing_validation(setup_wiki: Path) -> None:
@@ -357,7 +361,7 @@ def test_handoff_flexible_previous_ref(setup_wiki: Path) -> None:
         summary="First session",
         boot_instruction="No pending tasks.",
     )
-    assert path1.startswith("handoffs/handoff-")
+    assert path1.startswith("handoffs/") and "/handoff-" in path1
 
     # Next session referencing latest
     path2 = write_handoff(
@@ -366,7 +370,7 @@ def test_handoff_flexible_previous_ref(setup_wiki: Path) -> None:
         summary="Second session",
         boot_instruction="All done.",
     )
-    assert path2.startswith("handoffs/handoff-")
+    assert path2.startswith("handoffs/") and "/handoff-" in path2
 
     # Session with 'initial'
     path3 = write_handoff(
@@ -375,7 +379,7 @@ def test_handoff_flexible_previous_ref(setup_wiki: Path) -> None:
         summary="Third session",
         boot_instruction="Ninguna tarea pendiente.",
     )
-    assert path3.startswith("handoffs/handoff-")
+    assert path3.startswith("handoffs/") and "/handoff-" in path3
 
 
 def test_write_many_articles_single_nav_regeneration(

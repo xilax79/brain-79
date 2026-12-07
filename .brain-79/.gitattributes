@@ -1,2 +1,6 @@
 INDEX.md merge=brain79-index
 drift.lock merge=brain79-drift-lock
+*/INDEX.md merge=brain79-index
+*/INDEX-[0-9a-f].md merge=brain79-index
+_raw/** !merge
+handoffs/** !merge

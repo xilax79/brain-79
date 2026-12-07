@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: section-level structural skeletons, auto-injected backlinks, and deterministic code-to-wiki drift detection
+summary: "section-level structural skeletons, auto-injected backlinks, and deterministic code-to-wiki drift detection"
 status: accepted
 date: 2026-11-03
 deciders:
@@ -66,7 +66,7 @@ We implemented **Phase 4: Structural Article Quality & Deterministic Drift Detec
 - **Positive**: Zero performance penalty; drift inspection only evaluates articles with explicit `applies_to` bindings.
 - **Positive**: `check_index_desync()` in `lint_organizational.py` ensures `INDEX.md` `## Quick navigation` cannot silently desync from on-disk articles.
 
-> **Evolution note**: `drift.py` (`load_drift_lock`, `save_drift_lock`, dual-read attribution), `lint_organizational.py` (`legacy_frontmatter_digest`), and hash-free frontmatter writes were subsequently extended by [ADR-023](adr-023-external-drift-lockfile.md).
+> **Evolution note**: `drift.py` (`load_drift_lock`, `save_drift_lock`, dual-read attribution), `lint_organizational.py` (`legacy_frontmatter_digest`), and hash-free frontmatter writes were subsequently extended by [ADR-023](adr-023-external-drift-lockfile.md) and `is_index_path()` / `SchemaConfigError` / `x_*` extensions and tail-bounded `orient()` by [ADR-024](adr-024-on-disk-format-stability-and-hierarchical-index.md).
 
 ---
 

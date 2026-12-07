@@ -151,13 +151,15 @@ def compute_wiki_digest(wiki_root: Path) -> str:
     if not wiki_root.exists():
         return hashlib.sha256(b"").hexdigest()
 
+    from brain79.core.navigation import is_index_path
+
     entries: list[tuple[str, str]] = []
     for p in wiki_root.rglob("*.md"):
         if not p.is_file():
             continue
         rel = p.relative_to(wiki_root).as_posix()
         parts = rel.split("/")
-        if parts[0] in _EXCLUDED_WIKI_SUBDIRS or rel in _EXCLUDED_WIKI_FILES:
+        if parts[0] in _EXCLUDED_WIKI_SUBDIRS or rel in _EXCLUDED_WIKI_FILES or is_index_path(rel):
             continue
         try:
             content_hash = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -187,10 +189,12 @@ def compute_code_digest(
     if not (project_root / ".git").exists() and not is_git_workspace(project_root):
         w_root = wiki_root or (project_root / ".brain-79")
         try:
-            from brain79.core.frontmatter import load_active_schema
+            from brain79.core.frontmatter import SchemaConfigError, load_active_schema
 
             schema = load_active_schema(w_root)
             is_software = schema.profile == "software"
+        except SchemaConfigError:
+            raise
         except Exception:
             is_software = False
 
@@ -201,8 +205,15 @@ def compute_code_digest(
         try:
             from brain79.core.drift import WorkspaceIndex, compute_file_content_digest
 
-            ws = WorkspaceIndex.build(project_root, w_root)
-            raw_list = workspace_files if workspace_files is not None else ws.all_paths
+            raw_list = (
+                workspace_files
+                if workspace_files is not None
+                else WorkspaceIndex.build(project_root, w_root).all_paths
+            )
+            try:
+                wiki_rel = w_root.resolve().relative_to(project_root.resolve()).as_posix().strip("/")
+            except ValueError:
+                wiki_rel = ".brain-79"
             cand_files: list[str] = []
             for p in raw_list:
                 norm = str(p).replace("\\", "/").strip().lstrip("/")
@@ -211,6 +222,7 @@ def compute_code_digest(
                     or norm.startswith(".git/")
                     or norm == ".brain-79"
                     or norm == ".git"
+                    or (wiki_rel and (norm == wiki_rel or norm.startswith(f"{wiki_rel}/")))
                 ):
                     continue
                 cand_files.append(norm)
@@ -333,6 +345,15 @@ def _parse_created_at(raw_str: str, file_path: Path) -> datetime:
     return datetime.fromtimestamp(file_path.stat().st_mtime, tz=UTC)
 
 
+def _infer_wiki_root_from_handoff(handoff_path: Path) -> Path:
+    """Walk ancestor directories to locate 'handoffs' and return its parent wiki root."""
+    resolved = handoff_path.resolve()
+    for ancestor in resolved.parents:
+        if ancestor.name == "handoffs" and ancestor.parent != ancestor:
+            return ancestor.parent
+    return handoff_path.parent.parent
+
+
 def compute_handoff_freshness(
     handoff_path: Path,
     wiki_root: Path | None = None,
@@ -341,7 +362,7 @@ def compute_handoff_freshness(
 ) -> HandoffFreshness:
     """Evaluate handoff freshness and calculate authority decay indicators deterministically."""
     if wiki_root is None:
-        wiki_root = handoff_path.parent.parent
+        wiki_root = _infer_wiki_root_from_handoff(handoff_path)
     project_root = wiki_root.parent
 
     content = handoff_path.read_text(encoding="utf-8")
@@ -378,6 +399,8 @@ def compute_handoff_freshness(
 
     # Calculate changed wiki articles (informational only)
     if is_git_workspace(project_root) and is_valid_sha:
+        from brain79.core.navigation import is_index_path
+
         try:
             diff_out = _run_git(
                 ["-c", "core.quotepath=false", "diff", "--relative", "--name-only", h_head, "--", ".brain-79/"],
@@ -388,7 +411,7 @@ def compute_handoff_freshness(
                 if line.startswith(".brain-79/"):
                     sub_rel = line[len(".brain-79/"):]
                     parts = sub_rel.split("/")
-                    if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and sub_rel.endswith(".md"):
+                    if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and not is_index_path(sub_rel) and sub_rel.endswith(".md"):
                         if sub_rel not in changed_wiki_articles:
                             changed_wiki_articles.append(sub_rel)
             # Check untracked files
@@ -397,7 +420,7 @@ def compute_handoff_freshness(
                     if line.startswith(".brain-79/"):
                         sub_rel = line[len(".brain-79/"):]
                         parts = sub_rel.split("/")
-                        if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and sub_rel.endswith(".md"):
+                        if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and not is_index_path(sub_rel) and sub_rel.endswith(".md"):
                             if sub_rel not in changed_wiki_articles:
                                 changed_wiki_articles.append(sub_rel)
             else:
@@ -410,19 +433,21 @@ def compute_handoff_freshness(
                     if line.startswith(".brain-79/"):
                         sub_rel = line[len(".brain-79/"):]
                         parts = sub_rel.split("/")
-                        if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and sub_rel.endswith(".md"):
+                        if parts[0] not in _EXCLUDED_WIKI_SUBDIRS and sub_rel not in _EXCLUDED_WIKI_FILES and not is_index_path(sub_rel) and sub_rel.endswith(".md"):
                             if sub_rel not in changed_wiki_articles:
                                 changed_wiki_articles.append(sub_rel)
         except Exception:
             pass
     else:
         # Non-git or unknown HEAD: check mtime compared to created_at_dt
+        from brain79.core.navigation import is_index_path
+
         for p in wiki_root.rglob("*.md"):
             if not p.is_file():
                 continue
             sub_rel = p.relative_to(wiki_root).as_posix()
             parts = sub_rel.split("/")
-            if parts[0] in _EXCLUDED_WIKI_SUBDIRS or sub_rel in _EXCLUDED_WIKI_FILES:
+            if parts[0] in _EXCLUDED_WIKI_SUBDIRS or sub_rel in _EXCLUDED_WIKI_FILES or is_index_path(sub_rel):
                 continue
             if p.stat().st_mtime > created_at_dt.timestamp() + 0.1:
                 changed_wiki_articles.append(sub_rel)

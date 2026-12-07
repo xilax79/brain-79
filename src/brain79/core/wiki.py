@@ -14,6 +14,12 @@ from brain79.core.locks import (
     has_exact_case_path,
     normalize_wiki_rel_path,
 )
+from brain79.core import navigation as _nav
+from brain79.core.navigation import (
+    _list_existing_index_files,
+    _rollback_index_files,
+    is_index_path,
+)
 from brain79.core.validation import validate_article_content
 
 
@@ -168,8 +174,8 @@ def _extract_linked_adrs_hint(wiki_root: Path, content: str, rel_path: str) -> s
     - Self-references (if rel_path itself is an ADR).
     - Superseded, rejected, or legacy ADRs.
     """
-    # Never append ADR hint to INDEX.md itself
-    if rel_path == "INDEX.md":
+    # Never append ADR hint to index files
+    if is_index_path(rel_path):
         return None
 
     try:
@@ -410,6 +416,9 @@ def write_article(
     For manual cleanup: find .brain-79 -name '*.lock' -delete.
     """
     w_root = (wiki_root or get_wiki_root()).resolve()
+    from brain79.core.frontmatter import assert_schema_writable
+
+    assert_schema_writable(w_root)
     target = _safe_resolve(path, wiki_root=w_root)
 
     if target.suffix != ".md":
@@ -438,7 +447,8 @@ def write_article(
     )
 
     is_special = (
-        rel_path_str in ("INDEX.md", "SCHEMA.md")
+        is_index_path(rel_path_str)
+        or rel_path_str == "SCHEMA.md"
         or rel_path_str.startswith("_raw/")
         or rel_path_str.startswith("handoffs/")
     )
@@ -621,7 +631,7 @@ def write_article(
     try:
         if (
             not force_validation_skip
-            and rel_path_str != "INDEX.md"
+            and not is_index_path(rel_path_str)
             and rel_path_str != "SCHEMA.md"
             and not rel_path_str.startswith("_raw/")
             and not rel_path_str.startswith("handoffs/")
@@ -629,7 +639,6 @@ def write_article(
             from brain79.core.navigation import (
                 extract_graph_metadata,
                 extract_title_and_summary,
-                regenerate_index_navigation,
                 register_article,
             )
 
@@ -649,18 +658,16 @@ def write_article(
                 )
             if not _skip_nav_regen:
                 try:
-                    regenerate_index_navigation(w_root)
+                    _nav.regenerate_index_navigation(w_root)
                 except ValidationError as nav_exc:
                     if nav_exc.rule == "corrupt_drift_lock":
                         raise
                 except Exception:
                     pass
-        elif rel_path_str == "INDEX.md" and "## Quick navigation" in content:
+        elif is_index_path(rel_path_str) and "## Quick navigation" in content:
             if not _skip_nav_regen:
-                from brain79.core.navigation import regenerate_index_navigation
-
                 try:
-                    regenerate_index_navigation(w_root)
+                    _nav.regenerate_index_navigation(w_root)
                 except ValidationError as nav_exc:
                     if nav_exc.rule == "corrupt_drift_lock":
                         raise
@@ -699,7 +706,7 @@ def check_file_health(wiki_root: Path, rel_path: str, content: str) -> list[str]
         warnings.append(f"Missing H1 header in '{rel_path}'.")
 
     # 2. Decision & Technical Debt leakage in non-decision documents
-    if not rel_path.startswith("decisions/") and rel_path != "INDEX.md":
+    if not rel_path.startswith("decisions/") and not is_index_path(rel_path):
         from brain79.core.frontmatter import load_active_schema
         from brain79.core.validation import (
             DECISION_BULLET_STRICT,
@@ -754,8 +761,8 @@ def check_file_health(wiki_root: Path, rel_path: str, content: str) -> list[str]
             warnings.append(f"Broken local link: '{raw_target}' -> '{norm_target_rel}' does not exist.")
 
     # 4. Required structural sections check
-    if rel_path != "INDEX.md":
-        from brain79.core.frontmatter import infer_type_for_path, load_active_schema, parse_frontmatter
+    if not is_index_path(rel_path):
+        from brain79.core.frontmatter import SchemaConfigError, infer_type_for_path, load_active_schema, parse_frontmatter
         from brain79.core.validation import check_missing_sections
 
         try:
@@ -779,6 +786,8 @@ def check_file_health(wiki_root: Path, rel_path: str, content: str) -> list[str]
                 warnings.append(
                     f"[unanchored_governance_article] {unanchored_governance_message(rel_path, norm_type)}"
                 )
+        except SchemaConfigError:
+            raise
         except Exception:
             pass
 
@@ -797,6 +806,9 @@ def edit_article(
         raise ValueError("edits list cannot be empty.")
 
     w_root = (wiki_root or get_wiki_root()).resolve()
+    from brain79.core.frontmatter import assert_schema_writable
+
+    assert_schema_writable(w_root)
     target = _safe_resolve(path, wiki_root=w_root)
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"Article not found: {path}")
@@ -856,7 +868,13 @@ def write_many_articles(
         load_drift_lock,
         save_drift_lock,
     )
-    from brain79.core.frontmatter import INACTIVE_STATUSES, PRE_IMPLEMENTATION_STATUSES, parse_frontmatter
+    from brain79.core.frontmatter import (
+        INACTIVE_STATUSES,
+        PRE_IMPLEMENTATION_STATUSES,
+        assert_schema_writable,
+        parse_frontmatter,
+    )
+    assert_schema_writable(wiki_root)
     from brain79.core.locks import create_temp_path
 
     if not articles:
@@ -1005,7 +1023,8 @@ def write_many_articles(
                     is_active = st not in non_active and sp not in non_active
                     applies = meta.get("applies_to")
                     is_special_p = (
-                        rel_p in ("INDEX.md", "SCHEMA.md")
+                        is_index_path(rel_p)
+                        or rel_p == "SCHEMA.md"
                         or rel_p.startswith("_raw/")
                         or rel_p.startswith("handoffs/")
                     )
@@ -1036,6 +1055,13 @@ def write_many_articles(
 
         drift_lock_file = w_root / DRIFT_LOCK_FILENAME
         orig_lock_bytes: bytes | None = drift_lock_file.read_bytes() if drift_lock_file.is_file() else None
+        registry_file = w_root / ".navigation_registry.json"
+        orig_registry_bytes: bytes | None = registry_file.read_bytes() if registry_file.is_file() else None
+        orig_index_files: dict[str, bytes] = {}
+        for idx_rel in _list_existing_index_files(w_root):
+            idx_f = w_root / idx_rel
+            if idx_f.is_file():
+                orig_index_files[idx_rel] = idx_f.read_bytes()
         orig_md_bytes: dict[str, bytes | None] = {
             rel_p: (w_root / rel_p).read_bytes() if (w_root / rel_p).is_file() else None
             for rel_p, _ in final_contents
@@ -1059,9 +1085,9 @@ def write_many_articles(
 
             # 4. Navigation regeneration
             try:
-                from brain79.core.navigation import regenerate_index_navigation
-
-                regenerate_index_navigation(w_root)
+                _nav.regenerate_index_navigation(w_root)
+            except (OSError, TimeoutError, filelock.Timeout):
+                raise
             except ValidationError as nav_exc:
                 if nav_exc.rule == "corrupt_drift_lock":
                     raise
@@ -1079,6 +1105,18 @@ def write_many_articles(
                         atomic_replace_with_retry(rb_tmp, md_target)
                     finally:
                         rb_tmp.unlink(missing_ok=True)
+
+            if orig_registry_bytes is None:
+                registry_file.unlink(missing_ok=True)
+            else:
+                rb_reg_tmp = create_temp_path(registry_file, suffix=".reg.rollback")
+                try:
+                    rb_reg_tmp.write_bytes(orig_registry_bytes)
+                    atomic_replace_with_retry(rb_reg_tmp, registry_file)
+                finally:
+                    rb_reg_tmp.unlink(missing_ok=True)
+
+            _rollback_index_files(w_root, orig_index_files)
 
             if orig_lock_bytes is None:
                 drift_lock_file.unlink(missing_ok=True)
@@ -1120,8 +1158,9 @@ def list_articles(
     articles: list[str] = []
     for p in sorted(root.rglob("*.md")):
         rel = p.relative_to(w_root)
-        if not any(part in _EXCLUDED_DIRS for part in rel.parts):
-            articles.append(rel.as_posix())
+        rel_str = rel.as_posix()
+        if not any(part in _EXCLUDED_DIRS for part in rel.parts) and not is_index_path(rel_str):
+            articles.append(rel_str)
 
     return articles
 
@@ -1184,7 +1223,7 @@ def _search_ripgrep(query: str) -> list[dict[str, str]]:
             continue
 
         rel_str = rel.as_posix()
-        if rel_str in seen_files:
+        if is_index_path(rel_str) or rel_str in seen_files:
             continue
         seen_files.add(rel_str)
 
@@ -1202,7 +1241,7 @@ def _search_python(query: str) -> list[dict[str, str]]:
 
     for p in sorted(wiki_root.rglob("*.md")):
         rel = p.relative_to(wiki_root)
-        if any(part in _EXCLUDED_DIRS for part in rel.parts):
+        if any(part in _EXCLUDED_DIRS for part in rel.parts) or is_index_path(rel.as_posix()):
             continue
 
         try:
@@ -1250,6 +1289,9 @@ def save_raw_session(
     wiki_root: Path | None = None,
 ) -> str:
     """Save a raw session summary to _raw/sessions/ and return the saved path."""
+    from brain79.core.frontmatter import assert_schema_writable
+
+    assert_schema_writable(wiki_root)
     now = datetime.now(UTC)
     timestamp = now.strftime("%Y-%m-%d-%H%M%S-%f")[:-3]
     today = now.strftime("%Y-%m-%d")

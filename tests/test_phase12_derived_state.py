@@ -317,9 +317,13 @@ class TestNavigationRegistryRebuild:
         )
         regenerate_index_navigation(wiki_root, rebuild=False)
         index_text = (wiki_root / "INDEX.md").read_text(encoding="utf-8")
-        assert "features/alpha.md" in index_text
-        assert "features/beta.md" in index_text
-        assert "topics/gamma.md" in index_text
+        assert "features/INDEX.md" in index_text
+        assert "topics/INDEX.md" in index_text
+        feat_index = (wiki_root / "features" / "INDEX.md").read_text(encoding="utf-8")
+        assert "alpha.md" in feat_index
+        assert "beta.md" in feat_index
+        topic_index = (wiki_root / "topics" / "INDEX.md").read_text(encoding="utf-8")
+        assert "gamma.md" in topic_index
         persisted = json.loads(reg_file.read_text(encoding="utf-8"))
         assert len(persisted["articles"]) == 3
 
@@ -351,7 +355,9 @@ class TestNavigationRegistryRebuild:
         # Core regenerate with rebuild=True
         regenerate_index_navigation(wiki_root, rebuild=True)
         index_text = (wiki_root / "INDEX.md").read_text(encoding="utf-8")
-        assert "features/billing.md" in index_text
+        assert "features/INDEX.md" in index_text
+        feat_index = (wiki_root / "features" / "INDEX.md").read_text(encoding="utf-8")
+        assert "billing.md" in feat_index
 
         # CLI navigate --regenerate --rebuild
         (wiki_root / REGISTRY_FILENAME).write_text('{"articles": []}\n', encoding="utf-8")

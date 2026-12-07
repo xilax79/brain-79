@@ -58,6 +58,8 @@ We introduced the **1-Call Cold Start Protocol (`brain79_orient` / `brain79 orie
 
 > **Evolution note**: `orient()` and `navigation.py` drift-lock pruning and zero-rebuild `drift.lock` resolution were subsequently extended by [ADR-023](adr-023-external-drift-lockfile.md).
 
+> **Evolution note**: `orient.py` (including `--agent-id` and tail-budget reservation within `MAX_ORIENT_INLINE_CHARS`), `context.py`, and `navigation.py` (`is_index_path()`, `get_effective_shard_threshold()`) were subsequently extended for hierarchical bounded routing by [ADR-024](adr-024-on-disk-format-stability-and-hierarchical-index.md).
+
 ---
 
 [← Back to Index](../INDEX.md)

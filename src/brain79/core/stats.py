@@ -17,6 +17,7 @@ from brain79.core.drift import (
     match_applies_to_pattern,
 )
 from brain79.core.frontmatter import (
+    CURRENT_SCHEMA_VERSION,
     INACTIVE_STATUSES,
     PRE_IMPLEMENTATION_STATUSES,
     FrontmatterError,
@@ -183,8 +184,10 @@ def _iter_governed_article_paths(wiki_root: Path) -> list[Path]:
             rel = md_path.relative_to(wiki_root)
         except ValueError:
             continue
+        from brain79.core.navigation import is_index_path
+
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md"):
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md":
             continue
         if rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
@@ -235,7 +238,7 @@ def compute_stats(
         active_schema = load_active_schema(w_root)
 
         index_bytes, _index_text, index_chars, index_lines, index_tokens = _read_lf_metrics(index_path)
-        index_max_lines = get_index_max_lines()
+        index_max_lines = get_index_max_lines(w_root)
 
         handoffs_dir = w_root / "handoffs"
         handoff_count = (
@@ -395,24 +398,47 @@ def compute_stats(
             else 0.0
         )
 
+        from brain79.core.navigation import _list_existing_index_files
+
+        all_idx_files = _list_existing_index_files(w_root)
+        section_idx_files = [p for p in all_idx_files if p != "INDEX.md"]
+        max_index_file_lines = index_lines
+        for sec_idx in section_idx_files:
+            sec_idx_path = w_root / sec_idx
+            if sec_idx_path.is_file():
+                _, _, _, sec_lines, _ = _read_lf_metrics(sec_idx_path)
+                if sec_lines > max_index_file_lines:
+                    max_index_file_lines = sec_lines
+
+        wiki_payload: dict[str, Any] = {
+            "profile": active_schema.profile,
+            "enforcement": active_schema.enforcement,
+            "schema_version": active_schema.schema_version,
+            "index_layout": active_schema.index_layout,
+            "section_index_count": len(section_idx_files),
+            "max_index_file_lines": max_index_file_lines,
+            "total_articles": total_articles,
+            "active_articles": active_articles,
+            "articles_by_type": dict(sorted(articles_by_type.items())),
+            "total_bytes": total_bytes,
+            "total_chars": total_chars,
+            "estimated_tokens": estimated_tokens,
+            "index_lines": index_lines,
+            "index_max_lines": index_max_lines,
+            "index_bytes": index_bytes,
+            "index_chars": index_chars,
+            "index_estimated_tokens": index_tokens,
+            "handoff_count": handoff_count,
+            "largest_articles": largest_articles,
+        }
+        if active_schema.schema_version > CURRENT_SCHEMA_VERSION:
+            wiki_payload["schema_forward_skew"] = (
+                f"Repository SCHEMA.md declares schema_version={active_schema.schema_version}, "
+                f"which is newer than this binary (max {CURRENT_SCHEMA_VERSION}); read-only mode active."
+            )
+
         return StatsReport(
-            wiki={
-                "profile": active_schema.profile,
-                "enforcement": active_schema.enforcement,
-                "total_articles": total_articles,
-                "active_articles": active_articles,
-                "articles_by_type": dict(sorted(articles_by_type.items())),
-                "total_bytes": total_bytes,
-                "total_chars": total_chars,
-                "estimated_tokens": estimated_tokens,
-                "index_lines": index_lines,
-                "index_max_lines": index_max_lines,
-                "index_bytes": index_bytes,
-                "index_chars": index_chars,
-                "index_estimated_tokens": index_tokens,
-                "handoff_count": handoff_count,
-                "largest_articles": largest_articles,
-            },
+            wiki=wiki_payload,
             context_budget={
                 "token_estimator": "chars_div_4_ceil",
                 "orient_chars": orient_chars,

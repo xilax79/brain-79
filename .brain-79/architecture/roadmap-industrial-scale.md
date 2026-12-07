@@ -1,9 +1,9 @@
 ---
 type: architecture
-summary: project roadmap covering completed foundation (phases 0-18 and v0.19.0) and prioritized evolution (phases 19-23)
+summary: project roadmap covering completed foundation (phases 0-19 and v0.20.0) and prioritized evolution (phases 20-23)
 stability: stable
 applies_to:
-  - .brain-79/features/*.md
+  - ".brain-79/features/*.md"
 related:
   - decisions/adr-009-declarative-schema-and-dual-ontologies.md
   - decisions/adr-010-orient-and-3-signal-context-ranking.md
@@ -50,7 +50,7 @@ Per **ADR-019**, upcoming phase specifications are authored under `specs/` outsi
 
 ---
 
-## Completed foundation (phases 0–18)
+## Completed foundation (phases 0–19)
 
 Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/changelog/`, and archived specs under `specs/archive/`.
 
@@ -66,16 +66,17 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 | Phase 16 | `v0.17.0` | Longitudinal anti-rot release gate (`PASS` 7/7: `0.0%` rot, `100.0%` coverage, `24/24` blind recall) plus `SPEC-202611` ergonomics ([phase-16-anti-rot-benchmark-results.md](../topics/phase-16-anti-rot-benchmark-results.md), [v0-17-0.md](../changelog/v0-17-0.md)). |
 | Phase 17 | `v0.18.0` | Git-tracked `.brain-79/drift.lock` v2.0, hash-free Markdown frontmatter, `brain79 merge-drift-lock` (27 CLI commands, 9 MCP tools), zero-diff `verified_articles`, and Guard C two-pass baseline resolver (ADR-023; [v0-18-0.md](../changelog/v0-18-0.md)). |
 | Phase 18 | `v0.19.0` | Scale stress test harness (`benchmarks/scale/`, multi-OS Tier `S` CI smoke) and empirical `H-1`–`H-8` baseline diagnosis confirming `INDEX.md` format wall, `O(articles x files)` glob wall, `H-5` retrieval drop, and `H-8` silent timeout while refuting `H-6` lockfile contention ([phase-18-scale-benchmark-results.md](../topics/phase-18-scale-benchmark-results.md), [benchmark-harnesses.md](benchmark-harnesses.md), [v0-19-0.md](../changelog/v0-19-0.md)). |
+| Phase 19 | `v0.20.0` | Scale-ready on-disk contract and format freeze: hierarchical bounded routing index (`schema_version: 3`), tail-bounded `orient()`, deterministic section sharding, unified `x_*` & forward-compat schema guard, scoped `handoffs/`, lossless `migrate --apply`, `ADR-024`, and `H-1` refutation on `S`–`L` ([adr-024-on-disk-format-stability-and-hierarchical-index.md](../decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md), [v0-20-0.md](../changelog/v0-20-0.md), archived `specs/archive/phase-19-scale-ready-on-disk-contract-and-format-freeze.md`). |
 
 ---
 
-## Strategic evolution roadmap (`v0.20.0` onward)
+## Strategic evolution roadmap (`v0.21.0` onward)
 
 ```
 +-----------------------------------------------------------------------------------+
-| Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [ ] Planned (narrowed by Phase 18)
+| Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [x] Shipped (v0.20.0)
 +-----------------------------------------------------------------------------------+
-| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.21.0)       | [ ] Blocked (Phase 19 format freeze)
+| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.21.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
 +-----------------------------------------------------------------------------------+
 | Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.22.0)            | [ ] Planned (high-priority UX gap)
 +-----------------------------------------------------------------------------------+

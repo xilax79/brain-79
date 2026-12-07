@@ -14,6 +14,8 @@ from pathlib import Path
 import subprocess
 from typing import Any
 
+import filelock
+
 from brain79.config import get_project_root, get_wiki_root
 from brain79.core.ast_guards import get_inspector_for_path, has_public_api_changes
 from brain79.core.drift import (
@@ -44,7 +46,12 @@ from brain79.core.locks import (
     normalize_wiki_rel_path,
     transaction_temp_scope,
 )
-from brain79.core.navigation import regenerate_index_navigation
+from brain79.core.navigation import (
+    _list_existing_index_files,
+    _rollback_index_files,
+    is_index_path,
+    regenerate_index_navigation,
+)
 from brain79.core.validation import check_anti_sprawl_overlap, validate_article_content
 from brain79.core.wiki import (
     _safe_resolve,
@@ -82,6 +89,10 @@ def commit_session(
     """Execute an atomic session commit transaction."""
     w_root = (wiki_root or get_wiki_root()).resolve()
     p_root = (w_root.parent or get_project_root()).resolve()
+
+    from brain79.core.frontmatter import assert_schema_writable
+
+    assert_schema_writable(w_root)
 
     if payload is None:
         payload = {}
@@ -297,6 +308,9 @@ def commit_session(
                 wiki_deviation_justification=handoff_in.get("wiki_deviation_justification", ""),
                 _has_session_writes=has_writes_in_commit,
                 wiki_root=w_root,
+                agent_id=handoff_in.get("agent_id"),
+                worktree_id=handoff_in.get("worktree_id"),
+                session_id=handoff_in.get("session_id"),
             )
         except (ValueError, FileNotFoundError):
             raise
@@ -415,7 +429,8 @@ def commit_session(
                 sp = str(meta.get("stability", "")).lower()
                 is_active = st not in non_active and sp not in non_active
                 is_special = (
-                    rel_str in ("INDEX.md", "SCHEMA.md")
+                    is_index_path(rel_str)
+                    or rel_str == "SCHEMA.md"
                     or rel_str.startswith("_raw/")
                     or rel_str.startswith("handoffs/")
                 )
@@ -721,8 +736,11 @@ def commit_session(
         registry_file = w_root / ".navigation_registry.json"
         orig_registry_text = registry_file.read_text(encoding="utf-8") if registry_file.is_file() else None
 
-        index_file = w_root / "INDEX.md"
-        orig_index_text = index_file.read_text(encoding="utf-8") if index_file.is_file() else None
+        orig_index_files: dict[str, bytes] = {}
+        for idx_rel in _list_existing_index_files(w_root):
+            idx_f = w_root / idx_rel
+            if idx_f.is_file():
+                orig_index_files[idx_rel] = idx_f.read_bytes()
 
         raw_path: str | None = None
         nav_regen_failed = False
@@ -748,12 +766,25 @@ def commit_session(
                     )
 
                 has_indexable_changes = any(
-                    not p.startswith("_raw/") and not p.startswith("handoffs/") and p not in ("SCHEMA.md", "INDEX.md")
+                    not p.startswith("_raw/")
+                    and not p.startswith("handoffs/")
+                    and p != "SCHEMA.md"
+                    and not is_index_path(p)
                     for p in virtual_fs
                 )
                 if has_indexable_changes:
                     try:
                         regenerate_index_navigation(w_root)
+                    except FileNotFoundError as nav_exc:
+                        if "INDEX.md" in orig_index_files:
+                            raise
+                        nav_regen_failed = True
+                        nav_warnings.append(
+                            f"Navigation regeneration failed ({type(nav_exc).__name__}: {nav_exc}). "
+                            "Run 'brain79 navigate --regenerate' to repair INDEX.md."
+                        )
+                    except (OSError, TimeoutError, filelock.Timeout):
+                        raise
                     except ValidationError as nav_exc:
                         if nav_exc.rule == "corrupt_drift_lock":
                             raise
@@ -790,12 +821,14 @@ def commit_session(
                 if orig_registry_text is None:
                     registry_file.unlink(missing_ok=True)
                 else:
-                    registry_file.write_text(orig_registry_text, encoding="utf-8", newline="\n")
+                    rb_reg_tmp = create_temp_path(registry_file, suffix=".reg.rollback")
+                    try:
+                        rb_reg_tmp.write_text(orig_registry_text, encoding="utf-8", newline="\n")
+                        atomic_replace_with_retry(rb_reg_tmp, registry_file)
+                    finally:
+                        rb_reg_tmp.unlink(missing_ok=True)
 
-                if orig_index_text is None:
-                    index_file.unlink(missing_ok=True)
-                else:
-                    index_file.write_text(orig_index_text, encoding="utf-8", newline="\n")
+                _rollback_index_files(w_root, orig_index_files)
 
                 if raw_path is not None:
                     (w_root / raw_path).unlink(missing_ok=True)
@@ -823,6 +856,9 @@ def commit_session(
                 wiki_deviation_justification=normalized_handoff_params["wiki_deviation_justification"],
                 _has_session_writes=True,
                 wiki_root=w_root,
+                agent_id=normalized_handoff_params.get("agent_id"),
+                worktree_id=normalized_handoff_params.get("worktree_id"),
+                session_id=normalized_handoff_params.get("session_id"),
             )
             if "handoffs/" in handoff_msg:
                 handoff_path = "handoffs/" + handoff_msg.split("handoffs/")[-1].strip()

@@ -344,18 +344,23 @@ class WorkspaceIndex:
             f"{wiki_rel}/{DRIFT_LOCK_FILENAME}",
         }
 
+        from brain79.core.navigation import is_index_path
+
         all_paths = {
             p for p in all_paths
             if p not in ephemeral_files
+            and not (p.startswith(f"{wiki_rel}/") and is_index_path(p[len(wiki_rel) + 1:]))
             and not any(p.startswith(pref) for pref in ephemeral_prefixes)
             and not _is_ignored(p_root / p, p_root, allow_brain79=True)
         }
 
         known_wiki_prefixes: set[str] = set()
         try:
-            from brain79.core.frontmatter import load_active_schema
+            from brain79.core.frontmatter import SchemaConfigError, load_active_schema
             schema = load_active_schema(w_root)
             known_wiki_prefixes = {prefix.split("/")[0] for prefix in schema.location_to_type.keys()}
+        except SchemaConfigError:
+            raise
         except Exception:
             known_wiki_prefixes = {
                 "decisions", "features", "architecture", "product",
@@ -678,9 +683,11 @@ def rebuild_drift_manifest(
             if md_file.is_symlink():
                 continue
             try:
+                from brain79.core.navigation import is_index_path
+
                 rel = md_file.relative_to(w_root)
                 rel_str = rel.as_posix()
-                if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+                if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs"):
                     continue
             except ValueError:
                 continue
@@ -1398,8 +1405,10 @@ def check_article_drift(
     # Step B: Recursive multi-hop transitive closure
     for target_rel in sorted(curr_targets.keys()):
         if target_rel.startswith(f"{wiki_rel}/") and target_rel.endswith(".md"):
+            from brain79.core.navigation import is_index_path
+
             child_rel = target_rel[len(wiki_rel) + 1:]
-            if child_rel in ("INDEX.md", "SCHEMA.md") or child_rel.startswith("_raw/") or child_rel.startswith(".locks/"):
+            if is_index_path(child_rel) or child_rel == "SCHEMA.md" or child_rel.startswith("_raw/") or child_rel.startswith(".locks/"):
                 continue
             if child_rel in _visited or child_rel == rel_article:
                 continue
@@ -1466,9 +1475,11 @@ def detect_all_drift(
 
     for md_file in files:
         try:
+            from brain79.core.navigation import is_index_path
+
             rel = md_file.relative_to(w_root)
             rel_str = rel.as_posix()
-            if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+            if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs"):
                 continue
         except ValueError:
             continue

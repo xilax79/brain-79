@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,9 +14,42 @@ from brain79.core.locks import (
     atomic_replace_with_retry,
     cleanup_legacy_inline_locks,
     create_temp_path,
+    normalize_wiki_rel_path,
 )
 
 REGISTRY_FILENAME = ".navigation_registry.json"
+DEFAULT_SECTION_SHARD_THRESHOLD = 120
+
+_INDEX_PATH_RE = re.compile(
+    r"^(?:INDEX\.md|(?!(?:_raw|handoffs|\.)[^/]*/)[^/]+/INDEX(?:-[0-9a-f])?\.md)$"
+)
+
+_SECTION_DESCRIPTIONS: dict[str, str] = {
+    "architecture": "system architecture, invariants, and design structure",
+    "changelog": "release notes and milestone history",
+    "decisions": "architecture decision records (ADRs)",
+    "features": "feature specifications and operational guides",
+    "product": "product vision, overview, and domain scope",
+    "topics": "research topics, analyses, and domain notes",
+}
+
+
+def is_index_path(rel_path: str | Path) -> bool:
+    """Return True iff rel_path is a canonical root, section, or hex-sharded index file."""
+    norm = normalize_wiki_rel_path(str(rel_path)).lstrip("/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or ".." in norm.split("/"):
+        return False
+    return bool(_INDEX_PATH_RE.match(norm))
+
+
+def get_effective_shard_threshold(wiki_root: Path | None = None) -> int:
+    """Return the section article threshold above which hex sharding activates."""
+    from brain79.core.validation import get_index_max_lines
+
+    max_lines = get_index_max_lines(wiki_root)
+    return min(DEFAULT_SECTION_SHARD_THRESHOLD, max(16, max_lines - 20))
 
 
 def _get_lock(wiki_root: Path) -> filelock.FileLock:
@@ -45,7 +79,7 @@ def _scan_indexable_md_files(wiki_root: Path) -> list[tuple[str, Path]]:
             if full_path.is_symlink():
                 continue
             rel_posix_path = full_path.relative_to(wiki_root).as_posix()
-            if rel_posix_path in _EXCLUDED_SCAN_FILES:
+            if rel_posix_path in _EXCLUDED_SCAN_FILES or is_index_path(rel_posix_path):
                 continue
             found.append((rel_posix_path, full_path))
     found.sort(key=lambda item: item[0])
@@ -455,15 +489,241 @@ def generate_quick_navigation(wiki_root: Path) -> str:
     return _render_quick_navigation(registry)
 
 
+def _atomic_write_lf(target: Path, content: str) -> None:
+    """Atomically write LF-only UTF-8 text to target via temp+replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = create_temp_path(target)
+    try:
+        tmp_path.write_text(content, encoding="utf-8", newline="\n")
+        atomic_replace_with_retry(tmp_path, target)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _render_hierarchical_indexes(
+    wiki_root: Path,
+    registry: dict[str, Any],
+    *,
+    existing_root_content: str,
+    backlink_label: str,
+    today: str,
+) -> dict[str, str]:
+    """Build {rel_posix_path: file_content} for hierarchical root, section, and shard indexes."""
+    from brain79.core.frontmatter import dump_frontmatter, parse_frontmatter
+
+    by_section: dict[str, list[dict[str, Any]]] = {}
+    for article in registry.get("articles", []):
+        path_str = str(article.get("path", ""))
+        if not path_str or path_str.startswith("handoffs/") or is_index_path(path_str):
+            continue
+        parts = Path(path_str).parts
+        sec = parts[0] if len(parts) > 1 else "root"
+        if sec.lower() == "handoffs":
+            continue
+        by_section.setdefault(sec, []).append(article)
+
+    threshold = get_effective_shard_threshold(wiki_root)
+    desired_files: dict[str, str] = {}
+
+    # Extract root preamble & preserve existing root frontmatter keys (e.g., x_*)
+    norm_root = existing_root_content.replace("\r\n", "\n")
+    root_meta: dict[str, Any] = {}
+    root_body = norm_root
+    if norm_root.startswith("---\n"):
+        try:
+            root_meta, root_body = parse_frontmatter(norm_root)
+        except Exception:
+            root_meta = {}
+            root_body = norm_root
+
+    root_meta = dict(root_meta)
+    root_meta["type"] = "navigation"
+    root_meta["index_kind"] = "root"
+    root_meta["last_updated"] = today
+
+    root_preamble = re.sub(
+        r"## Quick navigation\n.*?(?=\n## |\Z)",
+        "",
+        root_body,
+        flags=re.DOTALL,
+    ).rstrip()
+    if not root_preamble:
+        root_preamble = "# Project index"
+
+    root_nav_lines = ["## Quick navigation", ""]
+    folder_sections = sorted(s for s in by_section if s != "root")
+    root_articles = sorted(by_section.get("root", []), key=lambda a: str(a.get("title", "")))
+
+    if not folder_sections and not root_articles:
+        root_nav_lines.append("*No registered articles.*")
+    else:
+        for sec in folder_sections:
+            sec_articles = by_section[sec]
+            sec_title = sec.capitalize()
+            n = len(sec_articles)
+            unit = "article" if n == 1 else "articles"
+            desc = _SECTION_DESCRIPTIONS.get(sec.lower(), f"custom section ({sec})")
+            root_nav_lines.append(f"- [{sec_title}]({sec}/INDEX.md) ({n} {unit}) — {desc}")
+
+            if n <= threshold:
+                sec_lines = [
+                    f"# {sec_title} index",
+                    "",
+                    "## Quick navigation",
+                    "",
+                ]
+                for art in sorted(sec_articles, key=lambda a: (str(a.get("title", "")), str(a.get("path", "")))):
+                    rel_to_sec = Path(art["path"]).relative_to(sec).as_posix()
+                    title_safe = _escape_markdown(str(art.get("title") or rel_to_sec))
+                    sum_raw = art.get("summary")
+                    summary = f" — {_escape_markdown(str(sum_raw))}" if sum_raw else ""
+                    sec_lines.append(f"- [{title_safe}]({rel_to_sec}){summary}")
+                sec_lines.extend(["", f"[{backlink_label}](../INDEX.md)", ""])
+                sec_meta = {
+                    "type": "navigation",
+                    "index_kind": "section",
+                    "section": sec,
+                    "last_updated": today,
+                }
+                desired_files[f"{sec}/INDEX.md"] = dump_frontmatter(sec_meta, "\n".join(sec_lines))
+            else:
+                shards: dict[str, list[dict[str, Any]]] = {}
+                for art in sec_articles:
+                    rel_posix = str(art["path"])
+                    hex_digit = hashlib.sha256(rel_posix.encode("utf-8")).hexdigest()[:1]
+                    shards.setdefault(hex_digit, []).append(art)
+
+                hub_lines = [
+                    f"# {sec_title} index",
+                    "",
+                    "## Quick navigation",
+                    "",
+                ]
+                for hex_digit in sorted(shards.keys()):
+                    shard_arts = shards[hex_digit]
+                    sn = len(shard_arts)
+                    s_unit = "article" if sn == 1 else "articles"
+                    hub_lines.append(f"- [Shard {hex_digit}](INDEX-{hex_digit}.md) ({sn} {s_unit})")
+
+                    shard_lines = [
+                        f"# {sec_title} index (shard {hex_digit})",
+                        "",
+                        "## Quick navigation",
+                        "",
+                    ]
+                    for art in sorted(shard_arts, key=lambda a: (str(a.get("title", "")), str(a.get("path", "")))):
+                        rel_to_sec = Path(art["path"]).relative_to(sec).as_posix()
+                        title_safe = _escape_markdown(str(art.get("title") or rel_to_sec))
+                        sum_raw = art.get("summary")
+                        summary = f" — {_escape_markdown(str(sum_raw))}" if sum_raw else ""
+                        shard_lines.append(f"- [{title_safe}]({rel_to_sec}){summary}")
+                    shard_lines.extend(["", f"[{backlink_label}](../INDEX.md)", ""])
+                    shard_meta = {
+                        "type": "navigation",
+                        "index_kind": "shard",
+                        "section": sec,
+                        "shard": hex_digit,
+                        "last_updated": today,
+                    }
+                    desired_files[f"{sec}/INDEX-{hex_digit}.md"] = dump_frontmatter(
+                        shard_meta, "\n".join(shard_lines)
+                    )
+
+                hub_lines.extend(["", f"[{backlink_label}](../INDEX.md)", ""])
+                hub_meta = {
+                    "type": "navigation",
+                    "index_kind": "section_hub",
+                    "section": sec,
+                    "last_updated": today,
+                }
+                desired_files[f"{sec}/INDEX.md"] = dump_frontmatter(hub_meta, "\n".join(hub_lines))
+
+        if root_articles:
+            if folder_sections:
+                root_nav_lines.append("")
+            root_nav_lines.append("### General")
+            for art in root_articles:
+                title_safe = _escape_markdown(str(art.get("title") or art["path"]))
+                sum_raw = art.get("summary")
+                summary = f" — {_escape_markdown(str(sum_raw))}" if sum_raw else ""
+                root_nav_lines.append(f"- [{title_safe}]({art['path']}){summary}")
+
+    root_body_out = root_preamble + "\n\n" + "\n".join(root_nav_lines).rstrip() + "\n"
+    desired_files["INDEX.md"] = dump_frontmatter(root_meta, root_body_out)
+    return desired_files
+
+
+def _list_existing_index_files(wiki_root: Path) -> list[str]:
+    """Return sorted relative POSIX paths of all existing canonical index files under wiki_root."""
+    found: list[str] = []
+    if not wiki_root.is_dir():
+        return found
+    for p in wiki_root.iterdir():
+        if p.name == "INDEX.md" and p.is_file() and not p.is_symlink():
+            found.append("INDEX.md")
+        elif p.is_dir() and not p.is_symlink() and p.name not in _EXCLUDED_SCAN_DIRS and not p.name.startswith("."):
+            for child in p.iterdir():
+                if child.is_file() and not child.is_symlink() and child.name.endswith(".md"):
+                    rel = f"{p.name}/{child.name}"
+                    if is_index_path(rel):
+                        found.append(rel)
+    return sorted(found)
+
+
+def _rollback_index_files(wiki_root: Path, orig_index_files: dict[str, bytes]) -> None:
+    """Restore modified snapshotted index files and unlink newly created index files.
+
+    Skips unmodified snapshots and isolates per-file OSError so a read-only section
+    directory cannot prevent cleanup of newly created sibling indexes or restoration
+    of other modified snapshots.
+    """
+    for idx_rel, orig_idx_bytes in orig_index_files.items():
+        idx_target = wiki_root / idx_rel
+        try:
+            if idx_target.is_file() and idx_target.read_bytes() == orig_idx_bytes:
+                continue
+        except OSError:
+            pass
+        rb_idx_tmp: Path | None = None
+        try:
+            idx_target.parent.mkdir(parents=True, exist_ok=True)
+            rb_idx_tmp = create_temp_path(idx_target, suffix=".idx.rollback")
+            rb_idx_tmp.write_bytes(orig_idx_bytes)
+            atomic_replace_with_retry(rb_idx_tmp, idx_target)
+        except OSError:
+            pass
+        finally:
+            if rb_idx_tmp is not None:
+                try:
+                    rb_idx_tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    for curr_idx_rel in _list_existing_index_files(wiki_root):
+        if curr_idx_rel not in orig_index_files:
+            try:
+                (wiki_root / curr_idx_rel).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def regenerate_index_navigation(wiki_root: Path, *, rebuild: bool = False) -> str:
-    """Regenerate Quick navigation section in INDEX.md from navigation registry (atomic & locked).
+    """Regenerate Quick navigation section in INDEX.md (and section/shard indexes when hierarchical).
 
     Follows the global lock hierarchy:
         _registry.lock -> _drift_manifest.lock -> INDEX.md.lock
     Computes the rendered Quick navigation section from the registry snapshot captured under
-    _registry.lock and writes INDEX.md under INDEX.md.lock before releasing _registry.lock,
+    _registry.lock and writes index files under INDEX.md.lock before releasing _registry.lock,
     eliminating any unlocked read window (TOCTOU).
     """
+    from brain79.core.frontmatter import assert_schema_writable, load_active_schema
+
+    assert_schema_writable(wiki_root)
+    active_schema = load_active_schema(wiki_root)
     index_path = wiki_root / "INDEX.md"
     if not index_path.exists():
         raise FileNotFoundError("INDEX.md not found.")
@@ -582,45 +842,52 @@ def regenerate_index_navigation(wiki_root: Path, *, rebuild: bool = False) -> st
             except Exception:
                 pass
 
-        # Render Quick navigation from the locked registry snapshot (zero unlocked read window)
-        new_section = _render_quick_navigation(registry)
-
         # Acquire INDEX.md.lock while still holding _registry.lock (strict lock order: 1 -> 3)
         index_lock = acquire_wiki_lock(wiki_root, "INDEX.md", timeout=5.0)
         with index_lock:
             content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-
-            # Update last_updated date in frontmatter to today
             today = datetime.now(UTC).strftime("%Y-%m-%d")
-            if content.startswith("---\n"):
-                content = re.sub(
-                    r"^last_updated:\s*.*$",
-                    f"last_updated: {today}",
-                    content,
-                    flags=re.MULTILINE,
+
+            if active_schema.index_layout == "hierarchical":
+                desired_files = _render_hierarchical_indexes(
+                    wiki_root,
+                    registry,
+                    existing_root_content=content,
+                    backlink_label=active_schema.backlink_label,
+                    today=today,
                 )
+                for rel_idx, idx_content in desired_files.items():
+                    _atomic_write_lf(wiki_root / rel_idx, idx_content)
+                for existing_idx in _list_existing_index_files(wiki_root):
+                    if existing_idx != "INDEX.md" and existing_idx not in desired_files:
+                        try:
+                            (wiki_root / existing_idx).unlink()
+                        except OSError:
+                            pass
+            else:
+                # Render Quick navigation from the locked registry snapshot (zero unlocked read window)
+                new_section = _render_quick_navigation(registry)
 
-            # Remove ALL existing Quick navigation sections to avoid duplicates
-            cleaned_content = re.sub(
-                r"## Quick navigation\n.*?(?=\n## |\Z)",
-                "",
-                content,
-                flags=re.DOTALL,
-            ).rstrip()
+                # Update last_updated date in frontmatter to today
+                if content.startswith("---\n"):
+                    content = re.sub(
+                        r"^last_updated:\s*.*$",
+                        f"last_updated: {today}",
+                        content,
+                        flags=re.MULTILINE,
+                    )
 
-            # Insert the new Quick navigation section
-            updated = cleaned_content + "\n\n" + new_section + "\n"
+                # Remove ALL existing Quick navigation sections to avoid duplicates
+                cleaned_content = re.sub(
+                    r"## Quick navigation\n.*?(?=\n## |\Z)",
+                    "",
+                    content,
+                    flags=re.DOTALL,
+                ).rstrip()
 
-            tmp_path = create_temp_path(index_path)
-            try:
-                tmp_path.write_text(updated, encoding="utf-8", newline="\n")
-                atomic_replace_with_retry(tmp_path, index_path)
-            finally:
-                if tmp_path.exists():
-                    try:
-                        tmp_path.unlink()
-                    except OSError:
-                        pass
+                # Insert the new Quick navigation section
+                updated = cleaned_content + "\n\n" + new_section + "\n"
+                _atomic_write_lf(index_path, updated)
 
     cleanup_legacy_inline_locks(wiki_root)
     return "INDEX.md Quick navigation regenerated."
@@ -628,10 +895,24 @@ def regenerate_index_navigation(wiki_root: Path, *, rebuild: bool = False) -> st
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NAV_LINK_RE = re.compile(r"^- \[.*?\]\(([^)]+)\)")
+_COUNT_BULLET_RE = re.compile(
+    r"^(?P<prefix>- \[[^\]]+\]\([^)]+\) \()(?P<n>\d+) articles?(?P<suffix>\).*)$"
+)
+_FOOTER_BACKLINK_RE = re.compile(r"^\[[^\]]+\]\(\.\./INDEX\.md\)$")
 
 
-def _parse_index_for_merge(text: str) -> tuple[dict[str, Any], str, dict[str, tuple[str, str]]]:
-    """Parse INDEX.md into (frontmatter_dict, preamble_text, nav_entries[path -> (section_lower, bullet_line)])."""
+def _detect_index_format(meta: dict[str, Any]) -> str:
+    """Detect index format ('flat', 'root', 'section', 'section_hub', 'shard') from frontmatter."""
+    kind = str(meta.get("index_kind", "")).strip().lower()
+    if kind in ("root", "section", "section_hub", "shard"):
+        return kind
+    return "flat"
+
+
+def _parse_index_for_merge(
+    text: str,
+) -> tuple[dict[str, Any], str, dict[str, tuple[str, str]], str, str]:
+    """Parse an index file into (frontmatter, preamble, nav_entries, footer, format)."""
     from brain79.core.frontmatter import parse_frontmatter
 
     norm = text.replace("\r\n", "\n")
@@ -644,10 +925,12 @@ def _parse_index_for_merge(text: str) -> tuple[dict[str, Any], str, dict[str, tu
             meta = {}
             body = norm
 
+    fmt = _detect_index_format(meta)
+
     # Split body at `## Quick navigation`
     m_nav = re.search(r"(?m)^## Quick navigation\s*$", body)
     if not m_nav:
-        return meta, body.strip(), {}
+        return meta, body.strip(), {}, "", fmt
 
     preamble = body[: m_nav.start()].strip()
     nav_block = body[m_nav.end() :]
@@ -657,9 +940,17 @@ def _parse_index_for_merge(text: str) -> tuple[dict[str, Any], str, dict[str, tu
         nav_block = nav_block[: m_next_h2.start()]
 
     entries: dict[str, tuple[str, str]] = {}
-    current_section = "root"
+    footer = ""
+    current_section = "_sections" if fmt == "root" else (
+        str(meta.get("section") or "root").strip().lower() if fmt in ("section", "section_hub", "shard") else "root"
+    )
     for raw_line in nav_block.splitlines():
         line = raw_line.strip()
+        if not line:
+            continue
+        if _FOOTER_BACKLINK_RE.match(line):
+            footer = line
+            continue
         if line.startswith("### "):
             header = line[4:].strip().lower()
             current_section = "root" if header == "general" else header
@@ -669,38 +960,98 @@ def _parse_index_for_merge(text: str) -> tuple[dict[str, Any], str, dict[str, tu
                 rel_p = m_link.group(1).strip()
                 entries[rel_p] = (current_section, line)
 
-    return meta, preamble, entries
+    return meta, preamble, entries, footer, fmt
 
 
-def _render_merged_quick_nav(entries: dict[str, tuple[str, str]]) -> str:
-    """Render merged Quick navigation entries canonically matching _render_quick_navigation()."""
-    by_section: dict[str, list[tuple[str, str]]] = {}
-    for path_str, (sec, bullet) in entries.items():
-        norm_sec = (sec or "root").strip().lower() or "root"
-        if path_str.startswith("handoffs/") or norm_sec == "handoffs":
+def _render_merged_quick_nav(
+    entries: dict[str, tuple[str, str]],
+    *,
+    fmt: str = "flat",
+    footer: str = "",
+) -> str:
+    """Render merged Quick navigation entries canonically for flat or hierarchical formats."""
+    if fmt == "flat":
+        by_section: dict[str, list[tuple[str, str]]] = {}
+        for path_str, (sec, bullet) in entries.items():
+            norm_sec = (sec or "root").strip().lower() or "root"
+            if path_str.startswith("handoffs/") or norm_sec == "handoffs":
+                continue
+            m_title = re.match(r"^- \[([^\]]*)\]", bullet)
+            sort_key = m_title.group(1) if m_title else path_str
+            by_section.setdefault(norm_sec, []).append((sort_key, bullet))
+
+        lines = ["## Quick navigation", ""]
+        if not by_section:
+            lines.append("*No registered articles.*")
+            return "\n".join(lines)
+
+        for section_name in sorted(by_section.keys()):
+            header_name = "General" if section_name == "root" else section_name.capitalize()
+            lines.append(f"### {header_name}")
+            for _, bullet in sorted(by_section[section_name], key=lambda item: (item[0], item[1])):
+                lines.append(bullet)
+            lines.append("")
+        return "\n".join(lines).rstrip()
+
+    if fmt == "root":
+        sec_bullets: list[tuple[str, str]] = []
+        root_bullets: list[tuple[str, str]] = []
+        for path_str, (sec, bullet) in entries.items():
+            if path_str.startswith("handoffs/"):
+                continue
+            m_title = re.match(r"^- \[([^\]]*)\]", bullet)
+            sort_key = m_title.group(1) if m_title else path_str
+            if sec == "_sections" or path_str.endswith("/INDEX.md"):
+                sec_bullets.append((path_str, bullet))
+            else:
+                root_bullets.append((sort_key, bullet))
+
+        lines = ["## Quick navigation", ""]
+        if not sec_bullets and not root_bullets:
+            lines.append("*No registered articles.*")
+            return "\n".join(lines)
+
+        for _, bullet in sorted(sec_bullets, key=lambda item: item[0]):
+            lines.append(bullet)
+        if root_bullets:
+            if sec_bullets:
+                lines.append("")
+            lines.append("### General")
+            for _, bullet in sorted(root_bullets, key=lambda item: (item[0], item[1])):
+                lines.append(bullet)
+        return "\n".join(lines).rstrip()
+
+    # section, section_hub, shard
+    items: list[tuple[str, str]] = []
+    for path_str, (_, bullet) in entries.items():
+        if path_str.startswith("handoffs/"):
             continue
-        # Extract display title for sorting (matches _render_quick_navigation sorting by title)
         m_title = re.match(r"^- \[([^\]]*)\]", bullet)
-        sort_key = m_title.group(1) if m_title else path_str
-        by_section.setdefault(norm_sec, []).append((sort_key, bullet))
+        sort_key = path_str if fmt == "section_hub" else (m_title.group(1) if m_title else path_str)
+        items.append((sort_key, bullet))
 
     lines = ["## Quick navigation", ""]
-    if not by_section:
+    if not items:
         lines.append("*No registered articles.*")
-        return "\n".join(lines)
-
-    for section_name in sorted(by_section.keys()):
-        header_name = "General" if section_name == "root" else section_name.capitalize()
-        lines.append(f"### {header_name}")
-        for _, bullet in sorted(by_section[section_name], key=lambda item: (item[0], item[1])):
+    else:
+        for _, bullet in sorted(items, key=lambda item: (item[0], item[1])):
             lines.append(bullet)
-        lines.append("")
+    if footer:
+        lines.extend(["", footer])
     return "\n".join(lines).rstrip()
 
 
-def _reextract_entry_from_disk(wiki_root: Path, rel_path: str) -> tuple[str, str] | None:
-    """Re-extract (section_lower, bullet_line) from wiki_root / rel_path if present on disk."""
+def _reextract_entry_from_disk(
+    wiki_root: Path, rel_path: str, *, section: str | None = None
+) -> tuple[str, str] | None:
+    """Re-extract (section_lower, bullet_line) from wiki_root / section / rel_path or wiki_root / rel_path."""
     target = wiki_root / rel_path
+    resolved_rel = rel_path
+    if section and not rel_path.startswith(f"{section}/"):
+        candidate = wiki_root / section / rel_path
+        if candidate.is_file():
+            target = candidate
+            resolved_rel = f"{section}/{rel_path}"
     if not target.is_file():
         return None
     try:
@@ -708,12 +1059,39 @@ def _reextract_entry_from_disk(wiki_root: Path, rel_path: str) -> tuple[str, str
     except OSError:
         return None
     title, summary = extract_title_and_summary(content)
-    parts = Path(rel_path).parts
-    section = parts[0].strip().lower() if len(parts) > 1 else "root"
+    parts = Path(resolved_rel).parts
+    sec = section or (parts[0].strip().lower() if len(parts) > 1 else "root")
     title_safe = _escape_markdown(title or rel_path)
     summary_part = f" — {_escape_markdown(summary)}" if summary else ""
     bullet = f"- [{title_safe}]({rel_path}){summary_part}"
-    return (section or "root", bullet)
+    return (sec or "root", bullet)
+
+
+def _merge_count_bullet(
+    b_bullet: str | None,
+    o_bullet: str | None,
+    t_bullet: str | None,
+) -> str | None:
+    """Apply additive 3-way count delta max(0, base + (ours-base) + (theirs-base)) on count bullets."""
+    template = o_bullet or t_bullet or b_bullet
+    if template is None:
+        return None
+    m_tmpl = _COUNT_BULLET_RE.match(template)
+    if not m_tmpl:
+        return None
+
+    def _extract_n(b: str | None, default: int) -> int:
+        if b is None:
+            return default
+        m = _COUNT_BULLET_RE.match(b)
+        return int(m.group("n")) if m else default
+
+    base_n = _extract_n(b_bullet, 0)
+    ours_n = _extract_n(o_bullet, base_n)
+    theirs_n = _extract_n(t_bullet, base_n)
+    merged_n = max(0, base_n + (ours_n - base_n) + (theirs_n - base_n))
+    unit = "article" if merged_n == 1 else "articles"
+    return f"{m_tmpl.group('prefix')}{merged_n} {unit}{m_tmpl.group('suffix')}"
 
 
 def merge_index_files(
@@ -723,17 +1101,32 @@ def merge_index_files(
     *,
     wiki_root: Path | None = None,
 ) -> int:
-    """Deterministic 3-way Git merge driver for INDEX.md (%O, %A, %B).
+    """Deterministic 3-way Git merge driver for INDEX.md and hierarchical section/shard indexes (%O, %A, %B).
 
     Writes the merged result atomically to `ours_path` with LF line endings.
-    Returns 0 on clean merge, 1 on preamble conflict (with standard Git conflict markers).
+    Returns 0 on clean merge, 1 on format mismatch or preamble conflict (with standard Git conflict markers).
     Operates purely on the three input files without requiring .navigation_registry.json or .locks/.
     """
     from brain79.core.frontmatter import dump_frontmatter
 
-    base_meta, base_pre, base_nav = _parse_index_for_merge(base_path.read_text(encoding="utf-8"))
-    ours_meta, ours_pre, ours_nav = _parse_index_for_merge(ours_path.read_text(encoding="utf-8"))
-    theirs_meta, theirs_pre, theirs_nav = _parse_index_for_merge(theirs_path.read_text(encoding="utf-8"))
+    base_text = base_path.read_text(encoding="utf-8")
+    ours_text = ours_path.read_text(encoding="utf-8")
+    theirs_text = theirs_path.read_text(encoding="utf-8")
+
+    base_is_empty = not base_text.strip()
+    base_meta, base_pre, base_nav, _, _ = _parse_index_for_merge(base_text)
+    ours_meta, ours_pre, ours_nav, ours_footer, ours_fmt = _parse_index_for_merge(ours_text)
+    theirs_meta, theirs_pre, theirs_nav, theirs_footer, theirs_fmt = _parse_index_for_merge(theirs_text)
+
+    # Incompatible format transition (e.g., section vs section_hub) fails closed with conflict markers
+    if ours_fmt != theirs_fmt:
+        conflict_content = (
+            f"<<<<<<< ours\n{ours_text.rstrip()}\n=======\n{theirs_text.rstrip()}\n>>>>>>> theirs\n"
+        )
+        _atomic_write_lf(ours_path, conflict_content)
+        return 1
+
+    fmt = ours_fmt
 
     # 1. Merge frontmatter
     merged_meta: dict[str, Any] = {}
@@ -747,7 +1140,7 @@ def merge_index_files(
         if o_v == t_v:
             if o_v is not None:
                 merged_meta[k] = o_v
-        elif o_v == b_v:
+        elif o_v == b_v or (base_is_empty and o_v is None):
             if t_v is not None:
                 merged_meta[k] = t_v
         else:
@@ -767,15 +1160,20 @@ def merge_index_files(
 
     # 2. Merge preamble (3-way)
     preamble_conflict = False
-    if ours_pre == theirs_pre or theirs_pre == base_pre:
+    if ours_pre == theirs_pre or (not base_is_empty and theirs_pre == base_pre):
         merged_pre = ours_pre
-    elif ours_pre == base_pre:
+    elif not base_is_empty and ours_pre == base_pre:
         merged_pre = theirs_pre
     else:
         preamble_conflict = True
         merged_pre = f"<<<<<<< ours\n{ours_pre}\n=======\n{theirs_pre}\n>>>>>>> theirs"
 
     # 3. Merge Quick navigation entries (3-way)
+    section_for_disk = (
+        str(merged_meta.get("section")).strip()
+        if fmt in ("section", "shard") and merged_meta.get("section")
+        else None
+    )
     merged_nav: dict[str, tuple[str, str]] = {}
     all_paths = set(base_nav.keys()) | set(ours_nav.keys()) | set(theirs_nav.keys())
     for p in sorted(all_paths):
@@ -783,44 +1181,50 @@ def merge_index_files(
         o_e = ours_nav.get(p)
         t_e = theirs_nav.get(p)
 
+        # Additive 3-way count delta for root/section_hub count bullets
+        if fmt in ("root", "section_hub") and o_e is not None and t_e is not None:
+            merged_count_bullet = _merge_count_bullet(
+                b_e[1] if b_e else None,
+                o_e[1],
+                t_e[1],
+            )
+            if merged_count_bullet is not None:
+                merged_nav[p] = (o_e[0], merged_count_bullet)
+                continue
+
         if o_e == t_e:
             if o_e is not None:
                 merged_nav[p] = o_e
-        elif o_e == b_e:
+        elif not base_is_empty and o_e == b_e:
             # Ours unchanged -> take theirs (including deletion if t_e is None)
             if t_e is not None:
                 merged_nav[p] = t_e
-        elif t_e == b_e:
+        elif not base_is_empty and t_e == b_e:
             # Theirs unchanged -> take ours (including deletion if o_e is None)
             if o_e is not None:
                 merged_nav[p] = o_e
         else:
-            # Both sides diverged on this entry
+            # Both sides diverged (or empty %O add/add)
             if o_e is None and t_e is not None:
                 merged_nav[p] = t_e
             elif t_e is None and o_e is not None:
                 merged_nav[p] = o_e
             else:
-                reextracted = _reextract_entry_from_disk(wiki_root, p) if wiki_root is not None else None
+                reextracted = (
+                    _reextract_entry_from_disk(wiki_root, p, section=section_for_disk)
+                    if wiki_root is not None
+                    else None
+                )
                 if reextracted is not None:
                     merged_nav[p] = reextracted
                 elif o_e is not None:
                     merged_nav[p] = o_e
 
-    rendered_nav = _render_merged_quick_nav(merged_nav)
+    merged_footer = ours_footer or theirs_footer
+    rendered_nav = _render_merged_quick_nav(merged_nav, fmt=fmt, footer=merged_footer)
     body_parts = [part for part in (merged_pre, rendered_nav) if part]
     final_body = "\n\n".join(body_parts) + "\n"
     final_content = dump_frontmatter(merged_meta, final_body)
 
-    tmp_path = create_temp_path(ours_path)
-    try:
-        tmp_path.write_text(final_content, encoding="utf-8", newline="\n")
-        atomic_replace_with_retry(tmp_path, ours_path)
-    finally:
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-
+    _atomic_write_lf(ours_path, final_content)
     return 1 if preamble_conflict else 0

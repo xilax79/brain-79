@@ -64,7 +64,7 @@ We introduced **Phase 3: Zero-Turn Session Execution**, completing the Two-Call 
 - **Positive**: Context window tokens saved during mid-session inspection via section projection.
 - **Positive**: 100% test coverage and static type safety maintained.
 
-> **Evolution note**: `session_commit()` and `wiki.py` hash-free Markdown writes, zero-diff `verified_articles`, and `.brain-79/drift.lock` persistence were subsequently extended by [ADR-023](adr-023-external-drift-lockfile.md).
+> **Evolution note**: `session_commit()` and `wiki.py` hash-free Markdown writes, zero-diff `verified_articles`, and `.brain-79/drift.lock` persistence were subsequently extended by [ADR-023](adr-023-external-drift-lockfile.md) and hierarchical Pass 3 rollback / `assert_schema_writable()` by [ADR-024](adr-024-on-disk-format-stability-and-hierarchical-index.md).
 
 ---
 

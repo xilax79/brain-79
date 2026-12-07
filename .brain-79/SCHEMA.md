@@ -1,7 +1,10 @@
 ---
 profile: software
-schema_version: 2
-last_updated: 2026-12-02
+schema_version: 3
+last_updated: 2026-12-04
+index_layout: hierarchical
+unknown_key_policy: strict
+handoff_layout: scoped
 ---
 
 # Brain-79 — Wiki schema (normative)
@@ -40,7 +43,7 @@ status: planned  # planned | in_progress | shipped | deprecated | archived | leg
 version: 1.0.0
 applies_to:
   - path/or/glob
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 ---
 
 # Decision (decisions/adr-*.md)
@@ -48,9 +51,9 @@ last_updated: 2026-12-02
 type: decision
 summary: one-line summary of architectural decision
 status: proposed  # proposed | accepted | superseded | rejected | legacy
-date: 2026-12-02
+date: 2026-12-04
 deciders: [author]
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 ---
 
 # Architecture (architecture/*.md)
@@ -60,14 +63,14 @@ summary: one-line summary of subsystem or pattern
 stability: experimental  # experimental | stable | archived | legacy
 applies_to:
   - path/or/glob
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 ---
 
 # Product (product/*.md)
 ---
 type: product
 summary: one-line summary of domain or vision
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 ---
 
 # Topic (topics/*.md)
@@ -75,7 +78,7 @@ last_updated: 2026-12-02
 type: topic
 summary: one-line summary of research, benchmark, or domain topic
 status: active  # active | archived | draft | legacy
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 ---
 ```
 

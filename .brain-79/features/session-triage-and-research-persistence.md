@@ -1,6 +1,6 @@
 ---
 type: feature
-summary: session knowledge triage (Amnesia Test), zero-code research persistence guard, profile-aware curation guide, path prefix normalization, and handoff schema ergonomics
+summary: "session knowledge triage (Amnesia Test), zero-code research persistence guard, profile-aware curation guide, path prefix normalization, and handoff schema ergonomics"
 status: shipped
 version: 0.8.0
 applies_to:
@@ -45,7 +45,7 @@ In `handoff.py` and `session_commit.py`, attempting to finalize a session of typ
 ### 4. Profile-aware curation guide (`curate.py`)
 `prepare_curation_guide()` inspects `load_active_schema(wiki_root)` dynamically to:
 - Output profile-specific target directories (e.g. `topics/`, `entities/`, `sources/` for `general` profile vs. `features/`, `architecture/` for `software` profile).
-- Exclude internal `.locks/` files from article counts.
+- Exclude internal `.locks/` and `is_index_path()` files from article counts, and reflect `get_index_max_lines(wiki_root)` alongside `ensure_gitattributes()` and `orient()` tail-bounded `MAX_ORIENT_INLINE_CHARS`.
 - Present the Amnesia Test decision rubric to guide the incoming agent during raw session digestion.
 
 ---

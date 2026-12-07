@@ -194,7 +194,7 @@ def test_software_profile_supports_topics_and_flexible_h2(tmp_path: Path) -> Non
         completed_work=["Benchmarked JSON vs Protobuf"],
         wiki_root=wiki_root,
     )
-    assert rel_path.startswith("handoffs/handoff-")
+    assert rel_path.startswith("handoffs/") and "/handoff-" in rel_path
 
 
 def test_zero_code_research_persistence_and_handoff_ergonomics(tmp_path: Path) -> None:
@@ -249,7 +249,7 @@ def test_zero_code_research_persistence_and_handoff_ergonomics(tmp_path: Path) -
 
     # Step 3: Now the exact same handoff succeeds on the first try
     rel_path = write_handoff(wiki_root=wiki_root, **handoff_params)
-    assert rel_path.startswith("handoffs/handoff-")
+    assert rel_path.startswith("handoffs/") and "/handoff-" in rel_path
 
     # Inspect the saved handoff content
     handoff_text = (wiki_root / rel_path).read_text(encoding="utf-8")
@@ -297,7 +297,7 @@ def test_session_commit_with_research_article_and_aliases(tmp_path: Path) -> Non
     assert receipt["success"] is True
     assert "topics/mercado-saas.md" in receipt["written_articles"]
     assert receipt["handoff_path"] is not None
-    assert receipt["handoff_path"].startswith("handoffs/handoff-")
+    assert receipt["handoff_path"].startswith("handoffs/") and "/handoff-" in receipt["handoff_path"]
     assert receipt["health_status"] == "ok"
     assert receipt["warnings"] == []
 
@@ -435,8 +435,8 @@ def test_prepare_curation_guide_profile_aware_general(tmp_path: Path) -> None:
     (locks_dir / "index.lock.md").write_text("locked", encoding="utf-8")
 
     report = analyze_wiki_state(wiki_root)
-    # INDEX.md and SCHEMA.md are present (2 files); .locks/index.lock.md must be excluded!
-    assert report.article_count == 2  # .locks excluded!
+    # SCHEMA.md is present (1 file); INDEX.md and .locks/index.lock.md must be excluded!
+    assert report.article_count == 1  # INDEX.md and .locks excluded!
 
     guide = prepare_curation_guide(wiki_root)
     assert "Active Schema Profile: `general`" in guide or "Active Schema Profile" in guide

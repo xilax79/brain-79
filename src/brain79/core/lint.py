@@ -147,7 +147,7 @@ def collect_wiki_lint_results(
             break
 
         rel_path = p.relative_to(w_root).as_posix()
-        if p.name == "INDEX.md":
+        if rel_path == "INDEX.md":
             index_roots.append(rel_path)
 
         lock_path = get_lock_path(w_root, rel_path)
@@ -284,11 +284,25 @@ def collect_wiki_lint_results(
     orphans = sorted(list(all_rel_files - visited))
 
     # Run organizational checks
-    from brain79.core.frontmatter import load_active_schema
+    from brain79.core.frontmatter import CURRENT_SCHEMA_VERSION, load_active_schema
     from brain79.core.lint_organizational import OrganizationalIssue, lint_organizational
 
     active_schema = load_active_schema(w_root)
     org_issues = lint_organizational(w_root, workspace_index=workspace_index)
+    if active_schema.schema_version > CURRENT_SCHEMA_VERSION:
+        org_issues.append(
+            OrganizationalIssue(
+                rule="schema_forward_skew",
+                path="SCHEMA.md",
+                line=1,
+                severity="info",
+                message=(
+                    f"SCHEMA.md declares schema_version={active_schema.schema_version} "
+                    f"(newer than binary max {CURRENT_SCHEMA_VERSION}); read-only mode active."
+                ),
+                actionable="Upgrade brain79 before mutating this wiki.",
+            )
+        )
     for sw in active_schema.schema_warnings:
         org_issues.append(
             OrganizationalIssue(

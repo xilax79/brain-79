@@ -108,7 +108,7 @@ class TestDeterminismAndCalibration:
         assert gt.diamond_merge_count >= 1
 
         # Verify handoffs: 1 fresh current-branch + >= 2 historical/foreign-branch
-        handoff_files = sorted((xs_workload.repo_dir / ".brain-79" / "handoffs").glob("*.md"))
+        handoff_files = sorted((xs_workload.repo_dir / ".brain-79" / "handoffs").rglob("*.md"))
         assert len(handoff_files) >= 3
 
         # Verify every source file maps to an existing governing article
@@ -278,3 +278,31 @@ class TestCleanBaselineAndFailClosed:
             )
             assert len(md.splitlines()) < 400
             assert len(md.encode("utf-8")) < 20_480
+
+    def test_r5_1_hierarchical_manifest_and_wall_date_stamping(
+        self, tmp_path: Path, xs_workload: object
+    ) -> None:
+        from benchmarks.scale.models import GeneratedWorkload
+
+        assert isinstance(xs_workload, GeneratedWorkload)
+        dir_wall = tmp_path / "wall_check"
+        res_wall = generate_workload(
+            tier="XS",
+            seed=42,
+            fixed_date="2026-01-15",
+            out_dir=dir_wall,
+            simulated_wall_date="2026-09-20",
+        )
+        # All hierarchical index files must carry the simulated_wall_date
+        wiki_root = res_wall.repo_dir / ".brain-79"
+        section_indexes = sorted(wiki_root.glob("*/INDEX*.md"))
+        assert len(section_indexes) >= 1
+        for idx_file in [wiki_root / "INDEX.md", *section_indexes]:
+            assert "last_updated: 2026-09-20" in idx_file.read_text(encoding="utf-8")
+
+        # Scoped handoff keys must preserve <scope> and normalize -<rand4>
+        manifest = compute_tracked_sha256_manifest(res_wall.repo_dir)
+        scoped_keys = [k for k in manifest if k.startswith(".brain-79/handoffs/")]
+        assert any(k.count("/") >= 3 for k in scoped_keys)
+        assert any(k.endswith("NORMALIZED-current.md") for k in scoped_keys)
+        assert manifest == compute_tracked_sha256_manifest(xs_workload.repo_dir)

@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: optional Tree-sitter polyglot AST Guard C for 10 language parsers, shared two-pass Guard C baseline resolution, and read-only brain79 stats telemetry
+summary: "optional Tree-sitter polyglot AST Guard C for 10 language parsers, shared two-pass Guard C baseline resolution, and read-only brain79 stats telemetry"
 status: shipped
-version: 0.18.0
+version: 0.20.0
 applies_to:
   - src/brain79/core/ast_guards/treesitter_inspector.py
   - src/brain79/core/ast_guards/polyglot.py
@@ -38,7 +38,7 @@ Both `has_public_api_changes()` (`orchestrator.py`) and `has_public_python_api_c
 
 - **Zero-mutation guarantee**: `compute_stats()` reuses a single `WorkspaceIndex` and `GitSessionCache` without creating `.brain-79/drift.lock`, `.drift_manifest.json`, `.navigation_registry.json`, or `.locks/`.
 - **Zero-rebuild `orient()` fast path**: when active articles are tracked in `.brain-79/drift.lock`, `orient()` resolves baselines directly from `drift.lock` without calling `rebuild_drift_manifest()`, keeping cold-start latency within SLA-1 budgets across Ubuntu, macOS, and Windows.
-- **Deterministic token and coverage metrics**: reports `estimate_tokens(text)` (`ceil(len(lf_text) / 4)`), `orient()` startup footprint vs. `64_000`-character budget utilization, active vs. inactive article counts, `over_limit` living manuals, and governed vs. ungoverned workspace file coverage.
+- **Deterministic token and coverage metrics**: reports `estimate_tokens(text)` (`ceil(len(lf_text) / 4)`), `orient()` startup footprint vs. `MAX_ORIENT_INLINE_CHARS` (`64_000`-character budget utilization) (`full_wiki_chars == total_chars + index_chars`), hierarchical index telemetry under `stats["wiki"]` (`index_layout`, `section_index_count`, `max_index_file_lines`), active vs. inactive article counts (excluding `is_index_path()`), `over_limit` living manuals, and governed vs. ungoverned workspace file coverage.
 - **CLI output**: `brain79 stats` supports `--format text|json`, `--task`, `--paths`, `--max-articles`, and `--project-root`.
 
 ---

@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: isolate repository feature specifications in specs/ outside .brain-79/ using EARS, BDD Given/When/Then, explicit non-goals, and CI governance tests
+summary: "isolate repository feature specifications in specs/ outside .brain-79/ using EARS, BDD Given/When/Then, explicit non-goals, and CI governance tests"
 status: accepted
 date: 2026-11-21
 deciders:

@@ -189,3 +189,38 @@ class TestConcurrentPrSimulator:
         assert res.final_main_ci_ok is True
         re_verified_share = res.re_verification_count / res.total_prs
         assert re_verified_share < 0.5, f"Cascading ci-check failure: {res}"
+
+    def test_r5_1_section_index_conflict_classification_and_delete_skip(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
+        from benchmarks.scale.concurrency import _apply_pr_intent, _classify_conflict_path
+
+        assert _classify_conflict_path(".brain-79/INDEX.md") == "INDEX.md"
+        assert _classify_conflict_path(".brain-79/features/INDEX.md") == "INDEX.md"
+        assert _classify_conflict_path(".brain-79/features/INDEX-a.md") == "INDEX.md"
+        assert _classify_conflict_path(".brain-79/features/auth.md") == "markdown"
+        assert _classify_conflict_path(".brain-79/drift.lock") == "drift.lock"
+
+        # Verify action="delete" skips section/shard index files before navigate --regenerate
+        import shutil
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work_repo = Path(tmp) / "repo"
+            shutil.copytree(xs_workload.repo_dir, work_repo)
+            art_rel = next(iter(xs_workload.ground_truth.articles))
+            shard_file = work_repo / ".brain-79" / "features" / "INDEX-a.md"
+            shard_file.write_text(
+                f"---\ntype: navigation\nindex_kind: shard\nsection: features\nshard: \"a\"\nlast_updated: 2026-01-15\n---\n\n# Features index (shard a)\n\n## Quick navigation\n- [Art]({Path(art_rel).name}) — {art_rel}\n",
+                encoding="utf-8",
+            )
+            deleted, ok = _apply_pr_intent(
+                repo_dir=work_repo,
+                pr_idx=99,
+                action="delete",
+                src_rel="src/pkg_0000/mod_0000.py",
+                art_rel=art_rel,
+                forced_conflict_tag=None,
+            )
+            assert ok is True
+            assert art_rel in deleted

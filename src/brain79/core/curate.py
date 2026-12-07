@@ -5,10 +5,11 @@ import subprocess
 from brain79.config import get_project_root
 from brain79.core.context import rank_context_articles
 from brain79.core.drift import WorkspaceIndex, detect_all_drift
-from brain79.core.frontmatter import load_active_schema
+from brain79.core.frontmatter import SchemaConfigError, load_active_schema
 from brain79.core.lint import lint_wiki
 from brain79.core.lint_organizational import OrganizationalIssue, lint_organizational
 from brain79.core.locks import normalize_posix_input
+from brain79.core.validation import get_index_max_lines
 
 
 @dataclass
@@ -30,9 +31,13 @@ def analyze_wiki_state(
     has_index = index_file.exists()
     index_lines = len(index_file.read_text(encoding="utf-8").splitlines()) if has_index else 0
 
+    from brain79.core.navigation import is_index_path
+
     articles = [
         f for f in wiki_root.rglob("*.md")
-        if "_raw" not in f.parts and ".locks" not in f.parts
+        if "_raw" not in f.parts
+        and ".locks" not in f.parts
+        and not is_index_path(f.relative_to(wiki_root).as_posix())
     ]
     if org_issues is None:
         org_issues = lint_organizational(wiki_root)
@@ -68,6 +73,8 @@ def prepare_curation_guide(wiki_root: Path, raw_content: str | None = None) -> s
             if d != "handoffs" and not d.startswith("_raw") and not d.endswith(".md")
         ]
         target_dirs_text = "\n".join(dir_descriptions)
+    except SchemaConfigError:
+        raise
     except Exception:
         profile_name = "software"
         target_dirs_text = (
@@ -77,6 +84,7 @@ def prepare_curation_guide(wiki_root: Path, raw_content: str | None = None) -> s
             "- `product/` (`product`)"
         )
 
+    index_max_lines = get_index_max_lines(wiki_root)
     lines: list[str] = [
         "# Brain-79 — State-Aware Ingest & Curation Guide",
         "",
@@ -85,7 +93,7 @@ def prepare_curation_guide(wiki_root: Path, raw_content: str | None = None) -> s
         "## Current Wiki Health Overview",
         f"- **Active Schema Profile**: `{profile_name}`",
         f"- **Articles in Wiki**: {state.article_count}",
-        f"- **INDEX.md Line Count**: {state.index_line_count} / 150 max lines",
+        f"- **INDEX.md Line Count**: {state.index_line_count} / {index_max_lines} max lines",
         f"- **Active Health Issues**: {state.critical_count} error(s), {state.warning_count} warning(s)",
         "",
     ]

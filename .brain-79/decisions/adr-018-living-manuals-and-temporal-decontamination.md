@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: architectural foundation for living manuals, temporal decontamination, Chesterton's Fence for ADRs, and epocal changelog consolidation
+summary: "architectural foundation for living manuals, temporal decontamination, Chesterton's Fence for ADRs, and epocal changelog consolidation"
 status: accepted
 date: 2026-11-13
 deciders:

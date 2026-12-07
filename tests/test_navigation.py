@@ -151,7 +151,9 @@ def test_write_article_with_frontmatter_summary_indexes_into_quick_nav(
     index_file.write_text(filled_index, encoding="utf-8")
 
     index_content = (wiki_root / "INDEX.md").read_text(encoding="utf-8")
-    assert "- [Audio Streaming](features/audio.md) — high-performance streaming audio pipeline." in index_content
+    assert "[Features](features/INDEX.md)" in index_content
+    sec_content = (wiki_root / "features" / "INDEX.md").read_text(encoding="utf-8")
+    assert "- [Audio Streaming](audio.md) — high-performance streaming audio pipeline." in sec_content
 
     # Strict lint check should pass with the back-link included and no placeholder warnings
     code = run_cli("lint", ["--strict"])
@@ -200,7 +202,9 @@ def test_regenerate_index_navigation(setup_wiki_root: Path) -> None:
 
     index_content = (wiki_root / "INDEX.md").read_text(encoding="utf-8")
     assert "## Quick navigation" in index_content
-    assert "- [Search Feature](features/search.md) — Search wiki" in index_content
+    assert "[Features](features/INDEX.md)" in index_content
+    sec_content = (wiki_root / "features" / "INDEX.md").read_text(encoding="utf-8")
+    assert "- [Search Feature](search.md) — Search wiki" in sec_content
 
 
 def test_cli_navigate(setup_wiki_root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -296,8 +300,9 @@ def test_pure_index_navigation_lifecycle(setup_wiki_root: Path) -> None:
     write_article("features/pure.md", art_content)
 
     updated_index = index_path.read_text(encoding="utf-8")
-    assert "### Features" in updated_index
-    assert "[Pure Routing](features/pure.md) — pure routing table verification" in updated_index
+    assert "[Features](features/INDEX.md)" in updated_index
+    sec_index = (wiki_root / "features" / "INDEX.md").read_text(encoding="utf-8")
+    assert "[Pure Routing](pure.md) — pure routing table verification" in sec_index
     # Verify no accidental text injection
     assert "## Current focus" not in updated_index
     assert "## Roadmap" not in updated_index
@@ -480,7 +485,8 @@ def test_regenerate_index_navigation_self_heals_mixed_case_sections(setup_wiki_r
     assert all(a["section"] == "changelog" for a in healed_reg["articles"])
 
     index_content = (wiki_root / "INDEX.md").read_text(encoding="utf-8")
-    assert index_content.count("### Changelog") == 1
+    assert index_content.count("[Changelog](changelog/INDEX.md)") == 1
+    assert (wiki_root / "changelog" / "INDEX.md").is_file()
 
 
 def test_lock_hierarchy_enforces_global_order(setup_wiki_root: Path) -> None:

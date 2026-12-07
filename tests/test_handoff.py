@@ -53,7 +53,7 @@ def test_session_type_whitespace_and_case_tolerance() -> None:
         gotchas=[],
         boot_instruction="Execute next step",
     )
-    assert msg1.startswith("handoffs/handoff-")
+    assert msg1.startswith("handoffs/") and "/handoff-" in msg1
     assert "**Session type**: feature" in read_handoff("latest")[0]
 
     msg2 = write_handoff(
@@ -67,7 +67,7 @@ def test_session_type_whitespace_and_case_tolerance() -> None:
         gotchas=[],
         boot_instruction="Execute next step",
     )
-    assert msg2.startswith("handoffs/handoff-")
+    assert msg2.startswith("handoffs/") and "/handoff-" in msg2
     assert "**Session type**: bugfix" in read_handoff("latest")[0]
 
 
@@ -127,7 +127,7 @@ def test_empty_boot_instruction_validation() -> None:
         gotchas=[],
         boot_instruction="Refer to docs/ when starting next phase.",
     )
-    assert msg.startswith("handoffs/handoff-")
+    assert msg.startswith("handoffs/") and "/handoff-" in msg
 
 
 def test_handoff_absent() -> None:
@@ -179,8 +179,7 @@ def test_read_handoff_with_full_and_partial_timestamp() -> None:
         boot_instruction="Execute step",
     )
     # save_msg is relative path e.g. "handoffs/handoff-2024-01-01-120000-123.md"
-    rel_path = save_msg.split("handoffs/")[1]  # "handoff-2024-01-01-120000-123.md"
-    full_stem = rel_path[:-3]  # "handoff-2024-01-01-120000-123"
+    full_stem = Path(save_msg).stem  # "handoff-2024-01-01-120000-123-abcd"
 
     # Test reading with exact stem
     content_full, _ = read_handoff(full_stem)
@@ -205,7 +204,7 @@ def test_round_trip() -> None:
         gotchas=["Avoid W"],
         boot_instruction="Continue with feature Y",
     )
-    assert write_msg.startswith("handoffs/handoff-")
+    assert write_msg.startswith("handoffs/") and "/handoff-" in write_msg
 
 
     content, has_promo = read_handoff("latest")

@@ -4,7 +4,7 @@ summary: deterministic AI memory and mechanical documentation protocol designed 
 last_updated: 2026-12-01
 applies_to:
   - .brain-79/SCHEMA.md
-  - .brain-79/features/*.md
+  - ".brain-79/features/*.md"
   - src/brain79/__init__.py
 ---
 
@@ -38,7 +38,7 @@ LLMs maintain wikis that degrade organically:
 ## Target users
 
 - Development projects where an AI agent works in recurring sessions.
-- Knowledge wikis with `INDEX.md` that grows uncontrollably or without structure.
+- Knowledge wikis with `INDEX.md` that grows uncontrollably or without structure (solved at scale via hierarchical bounded section indexes and bounded `orient()` budgets).
 - Teams that require mechanical, deterministic validation of project documentation and `INDEX.md` synchronization.
 
 ---

@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: automatic thread-safe navigation synchronization, inline write diagnostics, and partial/batch write operations
+summary: "automatic thread-safe navigation synchronization, inline write diagnostics, and partial/batch write operations"
 status: accepted
 date: 2026-10-29
 deciders:

@@ -15,7 +15,7 @@ from brain79.core.frontmatter import (
     validate_frontmatter,
     validate_location_consistency,
 )
-from brain79.core.navigation import load_registry
+from brain79.core.navigation import is_index_path, load_registry
 from brain79.core.validation import (
     DECISION_BULLET_STRICT,
     DECISION_HEADER_STRICT,
@@ -47,40 +47,44 @@ def _filter_md_files(wiki_root: Path) -> list[Path]:
 
 
 def check_index_size(wiki_root: Path) -> list[OrganizationalIssue]:
-    """Check if INDEX.md exceeds max line count limit."""
-    index_path = wiki_root / "INDEX.md"
-    if not index_path.exists():
-        return []
+    """Check if INDEX.md (and any section/shard indexes) exceeds max line count limit."""
+    from brain79.core.navigation import _list_existing_index_files
 
-    content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    line_count = len(content.splitlines())
-    max_lines = get_index_max_lines()
-
-    if line_count > max_lines:
-        return [
-            OrganizationalIssue(
-                rule="index_size_limit",
-                path="INDEX.md",
-                line=None,
-                severity="error",
-                message=f"INDEX.md exceeds {max_lines} lines (current: {line_count}).",
-                actionable="Run `brain79 lint --suggest-extract` to identify blocks to move.",
+    max_lines = get_index_max_lines(wiki_root)
+    issues: list[OrganizationalIssue] = []
+    for rel_idx in _list_existing_index_files(wiki_root):
+        idx_path = wiki_root / rel_idx
+        if not idx_path.is_file():
+            continue
+        content = idx_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        line_count = len(content.splitlines())
+        if line_count > max_lines:
+            issues.append(
+                OrganizationalIssue(
+                    rule="index_size_limit",
+                    path=rel_idx,
+                    line=None,
+                    severity="error",
+                    message=f"{rel_idx} exceeds {max_lines} lines (current: {line_count}).",
+                    actionable="Run `brain79 lint --suggest-extract` to identify blocks to move.",
+                )
             )
-        ]
-    return []
+    return issues
 
 
 def check_frontmatter_consistency(
     wiki_root: Path, md_files: list[Path] | None = None
 ) -> list[OrganizationalIssue]:
-    """Every article (except INDEX.md, SCHEMA.md, and _raw/) MUST have valid frontmatter."""
+    """Every article (except index files, SCHEMA.md, and _raw/) MUST have valid frontmatter."""
+    from brain79.core.navigation import is_index_path
+
     issues = []
     schema = load_active_schema(wiki_root)
     files = md_files if md_files is not None else _filter_md_files(wiki_root)
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks"):
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks"):
             continue
 
         if md_file.stat().st_size == 0:
@@ -102,8 +106,9 @@ def check_frontmatter_consistency(
                 continue
 
             meta, _ = parse_frontmatter(content)
+            advisories: list[dict[str, str]] = []
             try:
-                validate_frontmatter(meta, rel_str, schema=schema)
+                validate_frontmatter(meta, rel_str, schema=schema, advisories=advisories)
             except ValidationError as ve:
                 for vi in ve.issues:
                     issues.append(
@@ -116,6 +121,17 @@ def check_frontmatter_consistency(
                             actionable=vi.get("actionable", "Review schema requirements."),
                         )
                     )
+            for adv in advisories:
+                issues.append(
+                    OrganizationalIssue(
+                        rule=adv.get("rule", "frontmatter_unknown_key"),
+                        path=rel_str,
+                        line=1,
+                        severity="info",
+                        message=adv.get("message", ""),
+                        actionable=adv.get("actionable", "Remove unknown key or prefix with x_."),
+                    )
+                )
         except Exception as exc:
             issues.append(
                 OrganizationalIssue(
@@ -192,7 +208,7 @@ def check_decision_leakage(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel.parts[0] in ("decisions", "_raw", ".locks", "handoffs") or rel_str in ("INDEX.md", "SCHEMA.md"):
+        if rel.parts[0] in ("decisions", "_raw", ".locks", "handoffs") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
         content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -226,7 +242,7 @@ def check_technical_debt_leakage(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel.parts[0] in ("features", "decisions", "_raw", ".locks", "handoffs") or rel_str in ("INDEX.md", "SCHEMA.md"):
+        if rel.parts[0] in ("features", "decisions", "_raw", ".locks", "handoffs") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
         content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -256,7 +272,7 @@ def check_article_atomicity(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel.parts[0] in ("_raw", ".locks", "handoffs", "decisions", "changelog") or rel_str in ("INDEX.md", "SCHEMA.md"):
+        if rel.parts[0] in ("_raw", ".locks", "handoffs", "decisions", "changelog") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
         content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -334,57 +350,130 @@ def check_article_atomicity(
 
 
 def check_prohibited_content(wiki_root: Path) -> list[OrganizationalIssue]:
-    """Check INDEX.md for non-whitelisted H2 headers or structural decision bullets."""
-    index_path = wiki_root / "INDEX.md"
-    if not index_path.exists():
-        return []
+    """Check INDEX.md and section/shard indexes for non-whitelisted H2 headers or decision bullets."""
+    from brain79.core.navigation import _list_existing_index_files
 
-    issues = []
-    content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    masked_content = _mask_code_fences(content)
+    issues: list[OrganizationalIssue] = []
+    for rel_idx in _list_existing_index_files(wiki_root):
+        idx_path = wiki_root / rel_idx
+        if not idx_path.is_file():
+            continue
 
-    for line_no, line in enumerate(masked_content.splitlines(), start=1):
-        if line.startswith("## "):
-            h2_text = line[3:].strip()
-            if h2_text not in INDEX_ALLOWED_H2:
+        content = idx_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        masked_content = _mask_code_fences(content)
+
+        for line_no, line in enumerate(masked_content.splitlines(), start=1):
+            if line.startswith("## "):
+                h2_text = line[3:].strip()
+                if h2_text not in INDEX_ALLOWED_H2:
+                    issues.append(
+                        OrganizationalIssue(
+                            rule="index_prohibited_header",
+                            path=rel_idx,
+                            line=line_no,
+                            severity="error",
+                            message=f"Prohibited section header '## {h2_text}' in {rel_idx}.",
+                            actionable=f"Allowed H2 headers in {rel_idx}: {sorted(INDEX_ALLOWED_H2)}",
+                        )
+                    )
+
+            if (
+                DECISION_BULLET_STRICT.search(line)
+                or DECISION_HEADER_STRICT.search(line)
+                or TECHNICAL_DEBT_BULLET_STRICT.search(line)
+                or TECHNICAL_DEBT_HEADER_STRICT.search(line)
+            ):
                 issues.append(
                     OrganizationalIssue(
-                        rule="index_prohibited_header",
-                        path="INDEX.md",
+                        rule="index_prohibited_content",
+                        path=rel_idx,
                         line=line_no,
                         severity="error",
-                        message=f"Prohibited section header '## {h2_text}' in INDEX.md.",
-                        actionable=f"Allowed H2 headers in INDEX.md: {sorted(INDEX_ALLOWED_H2)}",
+                        message=f"Prohibited decision or technical debt entry in {rel_idx}: `{line[:80].strip()}`",
+                        actionable="Move decisions to 'decisions/' and technical debt to 'features/'.",
                     )
                 )
-
-        if (
-            DECISION_BULLET_STRICT.search(line)
-            or DECISION_HEADER_STRICT.search(line)
-            or TECHNICAL_DEBT_BULLET_STRICT.search(line)
-            or TECHNICAL_DEBT_HEADER_STRICT.search(line)
-        ):
-            issues.append(
-                OrganizationalIssue(
-                    rule="index_prohibited_content",
-                    path="INDEX.md",
-                    line=line_no,
-                    severity="error",
-                    message=f"Prohibited decision or technical debt entry in INDEX.md: `{line[:80].strip()}`",
-                    actionable="Move decisions to 'decisions/' and technical debt to 'features/'.",
-                )
-            )
 
     return issues
 
 
+def _extract_hierarchical_linked_leaf_paths(wiki_root: Path) -> set[str]:
+    """Traverse root -> section -> shard index hierarchy and return all linked leaf article paths."""
+    import collections
+    import posixpath
+    from urllib.parse import unquote
+    from brain79.core.lint import _extract_raw_link_targets
+    from brain79.core.navigation import is_index_path
+
+    visited_indexes: set[str] = {"INDEX.md"}
+    queue: collections.deque[str] = collections.deque(["INDEX.md"])
+    leaf_paths: set[str] = set()
+
+    while queue:
+        curr_rel = queue.popleft()
+        curr_file = wiki_root / curr_rel
+        if not curr_file.is_file():
+            continue
+        content = curr_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        qn_match = re.search(r"## Quick navigation\n(.*?)(?=\n## |\Z)", content, re.DOTALL)
+        if not qn_match:
+            continue
+
+        parent_dir = posixpath.dirname(curr_rel)
+        for raw in _extract_raw_link_targets(qn_match.group(1)):
+            if "://" in raw or raw.startswith(("#", "mailto:", "//")):
+                continue
+            cleaned = unquote(raw.split("#", 1)[0].strip()).replace("\\", "/")
+            if not cleaned.endswith(".md"):
+                continue
+            if cleaned.startswith("/"):
+                norm = posixpath.normpath(cleaned.lstrip("/"))
+            elif parent_dir:
+                norm = posixpath.normpath(f"{parent_dir}/{cleaned}")
+            else:
+                norm = posixpath.normpath(cleaned)
+
+            if norm.startswith("..") or norm == "SCHEMA.md":
+                continue
+            if norm.startswith(("_raw/", ".locks/", "handoffs/")):
+                continue
+            if is_index_path(norm):
+                if norm not in visited_indexes and (wiki_root / norm).is_file():
+                    visited_indexes.add(norm)
+                    queue.append(norm)
+            else:
+                leaf_paths.add(norm)
+
+    return leaf_paths
+
+
 def check_navigation_freshness(wiki_root: Path) -> list[OrganizationalIssue]:
-    """Detect desync between navigation registry and INDEX.md Quick navigation."""
+    """Detect desync between navigation registry and INDEX.md (or hierarchical index tree)."""
     issues = []
     registry = load_registry(wiki_root)
     index_path = wiki_root / "INDEX.md"
     if not index_path.exists():
         return []
+
+    active_schema = load_active_schema(wiki_root)
+    if active_schema.index_layout == "hierarchical":
+        linked_leaves = _extract_hierarchical_linked_leaf_paths(wiki_root)
+        for article in registry.get("articles", []):
+            path_str = article.get("path", "")
+            if path_str.startswith("handoffs/") or article.get("section") == "handoffs":
+                continue
+            if path_str and path_str not in linked_leaves:
+                issues.append(
+                    OrganizationalIssue(
+                        rule="navigation_desync",
+                        path="INDEX.md",
+                        line=None,
+                        severity="warning",
+                        message=f"Registered article '{path_str}' is missing from hierarchical Quick navigation.",
+                        actionable="Run `brain79 navigate --regenerate` to sync Quick navigation.",
+                    )
+                )
+        return issues
 
     index_content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
     qn_match = re.search(r"## Quick navigation\n(.*?)(?=\n## |\Z)", index_content, re.DOTALL)
@@ -435,7 +524,7 @@ def _extract_quick_nav_paths(index_content: str) -> set[str]:
 
 
 def check_index_desync(wiki_root: Path) -> list[OrganizationalIssue]:
-    """Detect missing or stale article links between on-disk indexable .md files and INDEX.md Quick navigation."""
+    """Detect missing or stale article links between on-disk indexable .md files and Quick navigation."""
     index_path = wiki_root / "INDEX.md"
     if not index_path.is_file():
         return []
@@ -443,8 +532,12 @@ def check_index_desync(wiki_root: Path) -> list[OrganizationalIssue]:
     from brain79.core.navigation import _scan_indexable_md_files
 
     on_disk = {rel_path for rel_path, _ in _scan_indexable_md_files(wiki_root)}
-    index_content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    linked = _extract_quick_nav_paths(index_content)
+    active_schema = load_active_schema(wiki_root)
+    if active_schema.index_layout == "hierarchical":
+        linked = _extract_hierarchical_linked_leaf_paths(wiki_root)
+    else:
+        index_content = index_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        linked = _extract_quick_nav_paths(index_content)
 
     missing = sorted(on_disk - linked)
     stale = sorted(linked - on_disk)
@@ -482,7 +575,7 @@ def check_legacy_articles(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
 
         try:
@@ -513,7 +606,7 @@ def check_force_skipped_articles(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
 
         try:
@@ -594,7 +687,7 @@ def check_article_structural_sections(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
 
         try:
@@ -639,7 +732,7 @@ def check_article_backlinks(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if len(rel.parts) <= 1 or rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+        if len(rel.parts) <= 1 or (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
 
         try:
@@ -753,7 +846,7 @@ def is_unanchored_governance_article(
     if schema is None or getattr(schema, "profile", None) != "software":
         return False
     if rel_path is not None and (
-        rel_path in ("INDEX.md", "SCHEMA.md")
+        (is_index_path(rel_path) or rel_path == "SCHEMA.md")
         or rel_path.startswith("_raw/")
         or rel_path.startswith("handoffs/")
     ):
@@ -819,7 +912,7 @@ def check_unanchored_governance(
             rel_str = f.relative_to(wiki_root).as_posix()
         except ValueError:
             continue
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel_str.startswith("_raw/") or rel_str.startswith("handoffs/"):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel_str.startswith("_raw/") or rel_str.startswith("handoffs/"):
             continue
 
         try:
@@ -862,7 +955,7 @@ def check_applies_to_target_missing(
             rel_str = f.relative_to(wiki_root).as_posix()
         except ValueError:
             continue
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel_str.startswith("_raw/") or rel_str.startswith("handoffs/"):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or rel_str.startswith("_raw/") or rel_str.startswith("handoffs/"):
             continue
 
         try:
@@ -918,7 +1011,7 @@ def check_shared_leaf_targets(
     for md_p in files:
         rel_str = md_p.relative_to(wiki_root).as_posix()
         if (
-            rel_str in ("INDEX.md", "SCHEMA.md")
+            (is_index_path(rel_str) or rel_str == "SCHEMA.md")
             or rel_str.startswith("_raw/")
             or rel_str.startswith("handoffs/")
         ):
@@ -1029,7 +1122,7 @@ def check_uncovered_source_files(
     for md_p in files:
         rel_str = md_p.relative_to(wiki_root).as_posix()
         if (
-            rel_str in ("INDEX.md", "SCHEMA.md")
+            (is_index_path(rel_str) or rel_str == "SCHEMA.md")
             or rel_str.startswith("_raw/")
             or rel_str.startswith("handoffs/")
         ):
@@ -1112,7 +1205,7 @@ def check_architectural_decision_deficit(
     for md_p in files:
         rel_str = md_p.relative_to(wiki_root).as_posix()
         if (
-            rel_str in ("INDEX.md", "SCHEMA.md")
+            (is_index_path(rel_str) or rel_str == "SCHEMA.md")
             or rel_str.startswith("_raw/")
             or rel_str.startswith("handoffs/")
         ):
@@ -1187,7 +1280,7 @@ def check_temporal_contamination(
     for md_p in files:
         rel_str = md_p.relative_to(wiki_root).as_posix()
         if (
-            rel_str in ("INDEX.md", "SCHEMA.md")
+            (is_index_path(rel_str) or rel_str == "SCHEMA.md")
             or rel_str.startswith("_raw/")
             or rel_str.startswith("handoffs/")
         ):
@@ -1292,7 +1385,7 @@ def check_legacy_frontmatter_digest(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or (rel.parts and rel.parts[0] in ("_raw", ".locks")):
+        if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or (rel.parts and rel.parts[0] in ("_raw", ".locks")):
             continue
         try:
             content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")

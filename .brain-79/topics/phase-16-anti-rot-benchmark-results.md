@@ -1,9 +1,9 @@
 ---
 type: topic
-summary: phase 16 longitudinal anti-rot benchmark harness, LedgerPulse testbed, calibrated baseline AC-6 results, and SPEC-202611 remediation tracker
+summary: "phase 16 longitudinal anti-rot benchmark harness, LedgerPulse testbed, calibrated baseline AC-6 results, and SPEC-202611 remediation tracker"
 status: active
 applies_to:
-  - benchmarks/anti_rot/*.py
+  - "benchmarks/anti_rot/*.py"
   - benchmarks/anti_rot/control_agents.md
   - scripts/run_anti_rot_benchmark.py
 related:

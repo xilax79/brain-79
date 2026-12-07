@@ -298,14 +298,15 @@ def rank_context_articles(
         List of tuples: (score, article_path, hit_reasons)
     """
     from brain79.core.frontmatter import INACTIVE_STATUSES, parse_frontmatter
-    from brain79.core.navigation import extract_title_and_summary, load_registry
+    from brain79.core.navigation import extract_title_and_summary, is_index_path, load_registry
 
     w_root = (wiki_root or get_wiki_root()).resolve()
     raw_snapshot = get_wiki_snapshot(wiki_root=w_root)
     snapshot = [
         p
         for p in raw_snapshot
-        if p.relative_to(w_root).as_posix() not in {"INDEX.md", "SCHEMA.md"}
+        if not is_index_path(p.relative_to(w_root).as_posix())
+        and p.relative_to(w_root).as_posix() != "SCHEMA.md"
     ]
     if not snapshot:
         return []

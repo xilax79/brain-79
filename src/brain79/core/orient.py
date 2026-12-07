@@ -26,6 +26,9 @@ from brain79.core.navigation import extract_title_and_summary
 from brain79.core.wiki import get_index, read_article
 
 MAX_ORIENT_INLINE_CHARS = 64_000
+_ORIENT_TAIL_BASE_RESERVE_CHARS = 2_000
+_MANIFEST_ENTRY_RESERVE_CHARS = 220
+_UNREAD_ACTIVE_RESERVE_CHARS = 1_000
 
 
 def _parse_semver(version_str: str) -> tuple[int, int, int] | None:
@@ -48,49 +51,64 @@ def _forward_skew_notice(running_version: str) -> str:
 def check_protocol_version_skew(project_root: Path, wiki_root: Path) -> str | None:
     """Inspect AGENTS.md delimiter version and SCHEMA.md schema_version for protocol skew."""
     from brain79 import __version__
+    from brain79.core.frontmatter import CURRENT_SCHEMA_VERSION, load_active_schema
     from brain79.core.init_project import AGENTS_START_REGEX
 
-    agents_file = project_root / "AGENTS.md"
-    if not agents_file.is_file():
-        return _forward_skew_notice(__version__)
+    notices: list[str] = []
 
-    try:
-        content = agents_file.read_text(encoding="utf-8")
-        m_start = AGENTS_START_REGEX.search(content)
-        if not m_start:
-            return _forward_skew_notice(__version__)
-        version_in_block = m_start.group(1)
-        if not version_in_block:
-            return _forward_skew_notice(__version__)
-        running_ver = _parse_semver(__version__)
-        block_ver = _parse_semver(version_in_block)
-        if running_ver is not None and block_ver is not None:
-            if running_ver < block_ver:
-                return (
-                    f"> ⚠️ **Stale brain79 server/CLI detected**: Running brain79 v{__version__} is older than "
-                    f"project protocol templates (v{version_in_block}). "
-                    "Restart your MCP client/server or run 'brain79 update' to upgrade."
-                )
-            if running_ver > block_ver:
-                return _forward_skew_notice(__version__)
-        elif version_in_block != __version__:
-            return _forward_skew_notice(__version__)
-    except Exception:
-        return _forward_skew_notice(__version__)
+    schema = load_active_schema(wiki_root)
+    if schema.schema_version > CURRENT_SCHEMA_VERSION:
+        notices.append(
+            f"> ⚠️ **Forward-skew schema detected**: Repository SCHEMA.md declares "
+            f"`schema_version: {schema.schema_version}`, which is newer than brain79 v{__version__} "
+            f"(supports up to `schema_version: {CURRENT_SCHEMA_VERSION}`). Read-only mode is active; upgrade brain79 before mutating."
+        )
+
+    agents_file = project_root / "AGENTS.md"
+    agents_notice: str | None = None
+    if not agents_file.is_file():
+        agents_notice = _forward_skew_notice(__version__)
+    else:
+        try:
+            content = agents_file.read_text(encoding="utf-8")
+            m_start = AGENTS_START_REGEX.search(content)
+            if not m_start:
+                agents_notice = _forward_skew_notice(__version__)
+            else:
+                version_in_block = m_start.group(1)
+                if not version_in_block:
+                    agents_notice = _forward_skew_notice(__version__)
+                else:
+                    running_ver = _parse_semver(__version__)
+                    block_ver = _parse_semver(version_in_block)
+                    if running_ver is not None and block_ver is not None:
+                        if running_ver < block_ver:
+                            agents_notice = (
+                                f"> ⚠️ **Stale brain79 server/CLI detected**: Running brain79 v{__version__} is older than "
+                                f"project protocol templates (v{version_in_block}). "
+                                "Restart your MCP client/server or run 'brain79 update' to upgrade."
+                            )
+                        elif running_ver > block_ver:
+                            agents_notice = _forward_skew_notice(__version__)
+                    elif version_in_block != __version__:
+                        agents_notice = _forward_skew_notice(__version__)
+        except Exception:
+            agents_notice = _forward_skew_notice(__version__)
 
     schema_file = wiki_root / "SCHEMA.md"
     if not schema_file.is_file():
-        return _forward_skew_notice(__version__)
+        if agents_notice is None:
+            agents_notice = _forward_skew_notice(__version__)
+    elif schema.schema_version < CURRENT_SCHEMA_VERSION:
+        notices.append(
+            f"> ⚠️ **Schema upgrade available**: `.brain-79/SCHEMA.md` is at `schema_version: {schema.schema_version}` "
+            f"(current: `{CURRENT_SCHEMA_VERSION}`). Run `brain79 migrate --apply` or `brain79 update-project` to upgrade."
+        )
 
-    try:
-        s_meta, _ = parse_frontmatter(schema_file.read_text(encoding="utf-8"))
-        schema_version = int(s_meta.get("schema_version", 1))
-        if schema_version < 2:
-            return _forward_skew_notice(__version__)
-    except Exception:
-        return _forward_skew_notice(__version__)
+    if agents_notice:
+        notices.append(agents_notice)
 
-    return None
+    return "\n\n".join(notices) if notices else None
 
 
 def orient(
@@ -101,6 +119,9 @@ def orient(
     *,
     workspace_index: Any = None,
     git_cache: Any = None,
+    agent_id: str | None = None,
+    worktree_id: str | None = None,
+    session_id: str | None = None,
 ) -> str:
     """
     Execute 1-call cold start orientation.
@@ -143,9 +164,9 @@ def orient(
 
     # 2. Active Schema Summary
     sections.extend(["", "---", "", "## 📐 Active Schema Summary"])
-    try:
-        from brain79.core.frontmatter import load_active_schema
+    from brain79.core.frontmatter import SchemaConfigError, load_active_schema
 
+    try:
         active_schema = load_active_schema(w_root)
         sections.append(f"- **Profile:** `{active_schema.profile}`")
         sections.append(f"- **Enforcement:** `{active_schema.enforcement}`")
@@ -160,6 +181,8 @@ def orient(
                 else:
                     extra_note = "; `applies_to` is recommended"
             sections.append(f"  - `{loc}/` → type: `{tname}` (required: {req_fields}{extra_note})")
+    except SchemaConfigError:
+        raise
     except Exception as exc:
         sections.append(f"*Could not load active schema: {exc}*")
 
@@ -188,7 +211,12 @@ def orient(
 
     # 3. Latest Handoff
     try:
-        target_handoff = _resolve_handoff_path("latest", wiki_root=w_root)
+        target_handoff = _resolve_handoff_path(
+            "latest",
+            wiki_root=w_root,
+            agent_id=agent_id,
+            worktree_id=worktree_id,
+        )
         freshness = compute_handoff_freshness(
             target_handoff,
             wiki_root=w_root,
@@ -200,6 +228,8 @@ def orient(
             wiki_root=w_root,
             for_orient=True,
             freshness=freshness,
+            agent_id=agent_id,
+            worktree_id=worktree_id,
         )
         if has_promotion_pending:
             sections.append(
@@ -313,19 +343,36 @@ def orient(
         else:
             inlined_count = 0
             manifest_articles: list[tuple[str, str, str, str]] = []
-            current_chars = sum(len(s) for s in sections)
+            current_chars = sum(len(s) + 1 for s in sections)
 
-            for score, article_p, reasons in ranked:
+            for idx, (score, article_p, reasons) in enumerate(ranked):
                 try:
+                    from brain79.core.navigation import is_index_path
+
                     rel_p = article_p.relative_to(w_root).as_posix()
-                    if rel_p in ("INDEX.md", "SCHEMA.md"):
+                    if is_index_path(rel_p) or rel_p == "SCHEMA.md":
                         continue
                     content = read_article(rel_p, wiki_root=w_root)
                     reasons_str = ", ".join(reasons)
                     article_header = f"### === Article: {rel_p} ===\n*Relevance Score: {score:.1f} | Match Signals: {reasons_str}*\n\n"
                     article_block = article_header + content.strip() + "\n\n"
+                    remaining_after = len(ranked) - idx - 1
+                    tail_reserve = (
+                        _ORIENT_TAIL_BASE_RESERVE_CHARS
+                        + remaining_after * _MANIFEST_ENTRY_RESERVE_CHARS
+                        if remaining_after > 0
+                        else (_UNREAD_ACTIVE_RESERVE_CHARS if (task and not paths) else 0)
+                    )
 
-                    if manifest_articles or (current_chars + len(article_block) > MAX_ORIENT_INLINE_CHARS):
+                    if (
+                        manifest_articles
+                        or (current_chars + len(article_block) > MAX_ORIENT_INLINE_CHARS)
+                        or (
+                            inlined_count > 0
+                            and current_chars + len(article_block) + tail_reserve
+                            > MAX_ORIENT_INLINE_CHARS
+                        )
+                    ):
                         meta, body = parse_frontmatter(content)
                         summary = str(meta.get("summary") or "").strip()
                         if not summary:
@@ -376,10 +423,12 @@ def orient(
             from brain79.core.context import get_wiki_snapshot
             from brain79.core.frontmatter import INACTIVE_STATUSES
 
+            from brain79.core.navigation import is_index_path
+
             unread_active: list[str] = []
             for snap_p in get_wiki_snapshot(wiki_root=w_root):
                 snap_rel = snap_p.relative_to(w_root).as_posix()
-                if snap_rel in ("INDEX.md", "SCHEMA.md") or snap_rel in surfaced_rels:
+                if is_index_path(snap_rel) or snap_rel == "SCHEMA.md" or snap_rel in surfaced_rels:
                     continue
                 try:
                     snap_text = snap_p.read_text(encoding="utf-8")

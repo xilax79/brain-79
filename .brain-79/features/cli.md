@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: 27 deterministic CLI subcommands for managing wiki knowledge, context telemetry, CI governance, lifecycle hooks, linters, and handoffs
+summary: "27 deterministic CLI subcommands for managing wiki knowledge, context telemetry, CI governance, lifecycle hooks, linters, and handoffs"
 status: shipped
-version: 0.18.0
+version: 0.20.0
 last_updated: 2026-11-27
 applies_to:
   - src/brain79/cli/dispatch.py
@@ -19,7 +19,7 @@ related:
 
 ## Overview
 
-The Standalone CLI interface provides 27 deterministic command-line subcommands for managing the repository wiki, executing organizational linter and CI PR gate checks, running passive lifecycle hooks, performing handoffs, diagnosing environment health, upgrading project configurations, and initializing memory protocols without requiring an active MCP host connection.
+The Standalone CLI interface provides 27 deterministic command-line subcommands (with `assert_schema_writable()` guard on all 12 mutators) for managing the repository wiki, executing organizational linter and CI PR gate checks, running passive lifecycle hooks, performing handoffs, diagnosing environment health, upgrading project configurations, and initializing memory protocols without requiring an active MCP host connection.
 
 It is designed for direct developer interaction in the terminal, shell scripts, CI/CD pipelines, and git/agent hooks.
 
@@ -33,7 +33,7 @@ It is designed for direct developer interaction in the terminal, shell scripts, 
 | `brain79 update` | Update the installed brain79 CLI tool from upstream Git or local development checkout | `[--branch]` | `0`, `1`, `3`, `4` |
 | `brain79 ci-check` | Run read-only CI governance PR gate or passive lifecycle hook handler | `[--base <ref>]`, `[--head <ref>]`, `[--enforcement <tier>]`, `[--fail-on-warnings]`, `[--format markdown|text|json]`, `[--summary-file <path>]`, `[--write-step-summary]`, `[--lifecycle-hook <session-start|stop>]`, `[--client <auto|claude|agy|cursor>]` | `0`, `1`, `2`, `3` |
 | `brain79 stats` | Report read-only wiki health, token budgets, and governance coverage | `[--format text|json]`, `[--task <t>]`, `[--paths ...]`, `[--max-articles <n>]`, `[--project-root <path>]` | `0`, `1`, `2`, `3` |
-| `brain79 orient` | Collapsed 1-call cold start orientation with inlined governing context | `[--task <t>]`, `[--paths ...]` | `0`, `3` |
+| `brain79 orient` | Collapsed 1-call cold start orientation with inlined governing context | `[--task <t>]`, `[--paths ...]`, `[--agent-id <id>]` | `0`, `1`, `3` |
 | `brain79 index` | Print `INDEX.md` entry point | None | `0`, `3` |
 | `brain79 schema` | Print schema rules and frontmatter templates | `[--type <type>]` | `0` |
 | `brain79 read` | Read a wiki article by relative path | `<path>`, `[--sections ...]` | `0`, `3` |
@@ -45,13 +45,13 @@ It is designed for direct developer interaction in the terminal, shell scripts, 
 | `brain79 list` | List wiki articles | `[--section <name>]` | `0` |
 | `brain79 search` | Keyword search across wiki articles | `<query>` | `0` |
 | `brain79 ingest` | Save raw session summary | `--summary-file`, `--summary-stdin` | `0`, `3` |
-| `brain79 handoff-write` | Write structured session handoff | `--session-type`, `--summary-file`, `--boot-instruction-file` | `0`, `1`, `3` |
-| `brain79 handoff-read` | Read latest or referenced handoff | `[<ref>]` | `0`, `3` |
+| `brain79 handoff-write` | Write structured session handoff | `--session-type`, `--summary-file`, `--boot-instruction-file`, `[--agent-id <id>]` | `0`, `1`, `3` |
+| `brain79 handoff-read` | Read latest or referenced handoff | `[<ref>]`, `[--agent-id <id>]` | `0`, `3` |
 | `brain79 handoff-purge` | Purge short-term handoffs | `[--apply]` | `0` |
-| `brain79 navigate` | Query or sync navigation registry | `[--regenerate]`, `[--rebuild]` | `0` |
+| `brain79 navigate` | Query or sync navigation registry and merge hierarchical indexes | `[--regenerate]`, `[--rebuild]`, `[--merge-driver %O %A %B]` | `0`, `1` |
 | `brain79 merge-drift-lock` | Deterministic 3-way Git merge driver for `.brain-79/drift.lock` | `<base> <ours> <theirs>`, `[--wiki-root PATH]` | `0`, `1`, `2`, `3` |
 | `brain79 context` | Retrieve relevant articles via 3-signal ranking | `<task>`, `[--paths ...]` | `0` |
-| `brain79 migrate` | Apply or preview V3 frontmatter and `drift.lock` migration | `[--apply]`, `[--suggest-relocations]` | `0`, `1` |
+| `brain79 migrate` | Preview or apply lossless v2->v3 schema and `drift.lock` migration | `[--apply]`, `[--suggest-relocations]` | `0`, `1` |
 | `brain79 lint` | Run organizational linter | `[--strict]`, `[--fail-on-warnings]`, `[--suggest-extract]`, `[--format json]` | `0`, `1` |
 | `brain79 bootstrap` | Generate project scan manifest | `[--scope <scope>]`, `[--auto-map | --no-auto-map]`, `[--max-modules <n>]`, `[--force]` | `0` |
 

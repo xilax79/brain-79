@@ -197,3 +197,39 @@ class TestSilentTimeoutsAndFootprint:
         assert parsed.manifest_articles == 2
         assert parsed.truncated is True
         assert parsed.zero_inlining_cliff is True
+
+    def test_r5_1_footprint_hierarchical_stats_metadata(
+        self, xs_workload: GeneratedWorkload
+    ) -> None:
+        import json
+        import subprocess
+
+        stats_proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "brain79",
+                "--project-root",
+                str(xs_workload.repo_dir),
+                "stats",
+                "--format",
+                "json",
+            ],
+            cwd=xs_workload.repo_dir,
+            capture_output=True,
+            text=True,
+        )
+        assert stats_proc.returncode == 0
+        wiki_stats = json.loads(stats_proc.stdout)["wiki"]
+        assert wiki_stats["index_layout"] == "hierarchical"
+        assert wiki_stats["section_index_count"] >= 1
+        assert wiki_stats["max_index_file_lines"] > 0
+
+        fp = collect_context_footprint(
+            repo_dir=xs_workload.repo_dir,
+            task="Understand synthetic component architecture",
+            paths=("src/pkg_0000/mod_0000.py",),
+            article_count=xs_workload.tier.articles,
+        )
+        assert fp.index_share <= 0.25
+        assert fp.zero_inlining_cliff is False

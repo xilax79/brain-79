@@ -1,4 +1,4 @@
-<!-- brain79:start v0.19.0 -->
+<!-- brain79:start v0.20.0 -->
 # Brain-79 AI memory protocol
 
 ## Prerequisites (one-time setup)

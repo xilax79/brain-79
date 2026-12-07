@@ -24,9 +24,12 @@ from benchmarks.scale.tiers import (
     ZIPFIAN_SHARED_TERMS,
     get_tier_spec,
 )
+from brain79.core.navigation import is_index_path
 
 _INDEX_DATE_RE = re.compile(r"^last_updated:\s*\d{4}-\d{2}-\d{2}$", re.MULTILINE)
-_HANDOFF_WALL_FILENAME_RE = re.compile(r"^handoff-\d{4}-\d{2}-\d{2}-\d{6}-\d+\.md$")
+_HANDOFF_WALL_FILENAME_RE = re.compile(
+    r"^handoff-\d{4}-\d{2}-\d{2}-\d{6}-\d+(?:-[0-9a-f]{4})?\.md$"
+)
 _HANDOFF_META_RE = re.compile(
     r"^(created_at|last_updated|git_head|session_id|wiki_digest):\s*.*$",
     re.MULTILINE,
@@ -37,7 +40,7 @@ _RAW_SESSION_META_RE = re.compile(
     re.MULTILINE,
 )
 _WALL_TIMESTAMP_RE = re.compile(
-    r"(?:session-\d{4}-\d{2}-\d{2}-\d{6}-\d+|handoff-\d{4}-\d{2}-\d{2}-\d{6}-\d+(?:\.md)?|\d{4}-\d{2}-\d{2}-\d{6}-\d+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)"
+    r"(?:session-\d{4}-\d{2}-\d{2}-\d{6}-\d+|handoff-\d{4}-\d{2}-\d{2}-\d{6}-\d+(?:-[0-9a-f]{4})?(?:\.md)?|\d{4}-\d{2}-\d{2}-\d{6}-\d+(?:-[0-9a-f]{4})?|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)"
 )
 
 
@@ -280,18 +283,24 @@ def compute_tracked_sha256_manifest(repo_dir: Path) -> dict[str, str]:
     for rel in paths:
         data = (repo_dir / rel).read_bytes()
         norm_key = rel
-        if rel == ".brain-79/INDEX.md":
+        if rel.startswith(".brain-79/") and is_index_path(rel):
             text = data.decode("utf-8")
             text = _INDEX_DATE_RE.sub("last_updated: NORMALIZED", text)
             data = text.encode("utf-8")
         elif rel.startswith(".brain-79/handoffs/") and rel.endswith(".md"):
-            fname = Path(rel).name
+            rel_handoff = Path(rel).relative_to(".brain-79/handoffs")
+            fname = rel_handoff.name
             norm_name = (
                 "NORMALIZED-current.md"
                 if _HANDOFF_WALL_FILENAME_RE.match(fname)
                 else fname
             )
-            norm_key = f".brain-79/handoffs/{norm_name}"
+            parent_rel = rel_handoff.parent.as_posix()
+            norm_key = (
+                f".brain-79/handoffs/{norm_name}"
+                if parent_rel == "."
+                else f".brain-79/handoffs/{parent_rel}/{norm_name}"
+            )
             text = data.decode("utf-8")
             text = _HANDOFF_META_RE.sub(r"\1: NORMALIZED", text)
             text = _WALL_TIMESTAMP_RE.sub("NORMALIZED_TS", text)
@@ -671,12 +680,13 @@ def generate_workload(
         else:
             os.environ["BRAIN79_INDEX_MAX_LINES"] = prev_max_lines
 
-    # If simulated_wall_date is provided, stamp INDEX.md with it to verify R-1.2 normalization
+    # If simulated_wall_date is provided, stamp all hierarchical index files to verify normalization
     if simulated_wall_date is not None:
-        index_path = wiki_root / "INDEX.md"
-        idx_text = index_path.read_text(encoding="utf-8")
-        idx_text = _INDEX_DATE_RE.sub(f"last_updated: {simulated_wall_date}", idx_text)
-        index_path.write_bytes(idx_text.encode("utf-8"))
+        for idx_file in sorted(wiki_root.rglob("*.md")):
+            if is_index_path(idx_file.relative_to(wiki_root).as_posix()):
+                idx_text = idx_file.read_text(encoding="utf-8")
+                idx_text = _INDEX_DATE_RE.sub(f"last_updated: {simulated_wall_date}", idx_text)
+                idx_file.write_bytes(idx_text.encode("utf-8"))
 
     # Populate drift.lock cleanly using brain79 session-commit verified_articles
     commit_idx = 0

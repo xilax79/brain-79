@@ -9,7 +9,13 @@ from typing import Any, Literal
 
 from brain79 import __version__
 from brain79.config import get_project_root, get_wiki_root
-from brain79.core.frontmatter import load_active_schema, parse_frontmatter
+from brain79.core.frontmatter import (
+    CURRENT_SCHEMA_VERSION,
+    SchemaConfigError,
+    assert_schema_writable,
+    load_active_schema,
+    parse_frontmatter,
+)
 from brain79.core.handoff_freshness import compute_handoff_freshness, is_git_workspace
 from brain79.core.init_project import (
     AGENTS_END_REGEX,
@@ -107,6 +113,7 @@ def run_doctor(
     fixed: list[str] = []
 
     if fix:
+        assert_schema_writable(w_root)
         if not force and is_git_workspace(p_root):
             try:
                 from brain79.core.git_ops import git_status_porcelain
@@ -150,7 +157,7 @@ def run_doctor(
             if up_res.get("manifest_updated"):
                 fixed.append("Synchronized AGENTS.md protocol block")
             if up_res.get("schema_updated"):
-                fixed.append("Synchronized SCHEMA.md to schema_version 2")
+                fixed.append(f"Synchronized SCHEMA.md to schema_version {CURRENT_SCHEMA_VERSION}")
             if up_res.get("gitignore_updated"):
                 fixed.append("Synchronized .brain-79/.gitignore derived-state exclusions")
             if up_res.get("mcp_configs"):
@@ -166,6 +173,8 @@ def run_doctor(
             mig_rep = up_res.get("migration_report")
             if mig_rep and "Changes (0)" not in str(mig_rep):
                 fixed.append("Reconditioned legacy wiki articles via migrate_wiki")
+        except SchemaConfigError:
+            raise
         except Exception as exc:
             err_check = DoctorCheck(
                 category="repair_failure",
@@ -277,11 +286,11 @@ def run_doctor(
         try:
             s_meta, _ = parse_frontmatter(schema_file.read_text(encoding="utf-8"))
             s_ver = int(s_meta.get("schema_version", 1))
-            if s_ver < 2:
+            if s_ver < CURRENT_SCHEMA_VERSION:
                 if protocol_status != "error":
                     protocol_status = "warning"
-                protocol_msg.append(f"SCHEMA.md is at schema_version {s_ver} (latest: 2)")
-                protocol_act = "Run 'brain79 update-project' to upgrade SCHEMA.md."
+                protocol_msg.append(f"SCHEMA.md is at schema_version {s_ver} (latest: {CURRENT_SCHEMA_VERSION})")
+                protocol_act = "Run 'brain79 migrate --apply' or 'brain79 update-project' to upgrade SCHEMA.md."
         except Exception as e:
             protocol_status = "error"
             protocol_msg.append(f"Could not parse SCHEMA.md: {e}")
@@ -303,17 +312,27 @@ def run_doctor(
 
     # Check active enforcement tier and any schema warnings (R-4.1 / R-4.3)
     active_enforcement = "strict"
-    try:
-        schema_for_proto = load_active_schema(w_root)
-        active_enforcement = schema_for_proto.enforcement
-        for sw in schema_for_proto.schema_warnings:
-            if protocol_status != "error":
-                protocol_status = "warning"
-            protocol_msg.append(sw.rstrip("."))
-            if not protocol_act:
-                protocol_act = "Set 'enforcement' in .brain-79/SCHEMA.md to 'strict', 'balanced', or 'advisory'."
-    except Exception:
-        pass
+    schema_for_proto = load_active_schema(w_root)
+    active_enforcement = schema_for_proto.enforcement
+    for sw in schema_for_proto.schema_warnings:
+        if protocol_status != "error":
+            protocol_status = "warning"
+        protocol_msg.append(sw.rstrip("."))
+        if not protocol_act:
+            protocol_act = "Set 'enforcement' in .brain-79/SCHEMA.md to 'strict', 'balanced', or 'advisory'."
+
+    if schema_for_proto.schema_version > CURRENT_SCHEMA_VERSION:
+        checks.append(
+            DoctorCheck(
+                category="schema_version",
+                status="info",
+                message=(
+                    f"SCHEMA.md declares schema_version={schema_for_proto.schema_version} "
+                    f"(newer than brain79 v{__version__} max {CURRENT_SCHEMA_VERSION}); read-only mode active."
+                ),
+                actionable="Upgrade brain79 before mutating this wiki.",
+            )
+        )
 
     if not protocol_msg:
         checks.append(
@@ -353,10 +372,12 @@ def run_doctor(
                     missing_dirs.append(loc)
 
             # Check unmigrated articles
+            from brain79.core.navigation import is_index_path
+
             unmigrated = []
             for f in w_root.rglob("*.md"):
                 rel = f.relative_to(w_root).as_posix()
-                if rel in ("INDEX.md", "SCHEMA.md") or rel.startswith(("_raw/", ".locks/")):
+                if is_index_path(rel) or rel == "SCHEMA.md" or rel.startswith(("_raw/", ".locks/")):
                     continue
                 try:
                     f_meta, _ = parse_frontmatter(f.read_text(encoding="utf-8"))
@@ -387,6 +408,8 @@ def run_doctor(
                         message=f"Clean directory layout and schema adherence under '{active_s.profile}' profile.",
                     )
                 )
+    except SchemaConfigError:
+        raise
     except Exception as e:
         checks.append(
             DoctorCheck(
@@ -605,7 +628,9 @@ def run_doctor(
             )
         )
     else:
-        all_handoffs = sorted(handoffs_dir.glob("*.md"))
+        from brain79.core.handoff import discover_handoffs_sorted
+
+        all_handoffs = discover_handoffs_sorted(handoffs_dir)
         count = len(all_handoffs)
         if count == 0:
             checks.append(

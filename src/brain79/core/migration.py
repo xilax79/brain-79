@@ -93,10 +93,12 @@ def suggest_relocations(wiki_root: Path) -> str:
     schema = load_active_schema(wiki_root)
     suggestions: list[str] = ["# Suggested Article Relocations", ""]
 
+    from brain79.core.navigation import is_index_path
+
     for md_file in sorted(wiki_root.rglob("*.md")):
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("INDEX.md", "SCHEMA.md") or rel.parts[0] in ("_raw", ".locks"):
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks"):
             continue
 
         try:
@@ -131,14 +133,77 @@ def suggest_relocations(wiki_root: Path) -> str:
     return "\n".join(suggestions)
 
 
-def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
-    """Add frontmatter to legacy articles that lack it, defaulting to status=legacy."""
-    from brain79.core.navigation import register_article
+def _has_index_layout_mismatch(wiki_root: Path, schema: Any) -> bool:
+    """Return True if on-disk index structure does not match schema.index_layout."""
+    from brain79.core.navigation import is_index_path
 
-    schema = load_active_schema(wiki_root)
+    root_index = wiki_root / "INDEX.md"
+    if not root_index.is_file():
+        return True
+
+    try:
+        root_meta, _ = parse_frontmatter(root_index.read_text(encoding="utf-8"))
+    except Exception:
+        root_meta = {}
+
+    if schema.index_layout == "hierarchical":
+        if str(root_meta.get("index_kind", "")).strip() != "root":
+            return True
+        for entry in wiki_root.iterdir():
+            if not entry.is_dir():
+                continue
+            if entry.name.startswith(".") or entry.name in ("_raw", "handoffs"):
+                continue
+            has_leaf = any(
+                f.is_file() and not is_index_path(f.relative_to(wiki_root).as_posix())
+                for f in entry.rglob("*.md")
+            )
+            if has_leaf and not (entry / "INDEX.md").is_file():
+                return True
+        return False
+
+    # Flat layout: mismatch if root has hierarchical index_kind or any section index exists
+    if str(root_meta.get("index_kind", "")).strip() == "root":
+        return True
+    for md in wiki_root.rglob("*.md"):
+        rel = md.relative_to(wiki_root).as_posix()
+        if rel != "INDEX.md" and is_index_path(rel):
+            return True
+    return False
+
+
+def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
+    """Add frontmatter to legacy articles that lack it and upgrade schema/index layout."""
+    from brain79.core.frontmatter import assert_schema_writable, clear_schema_cache
+    from brain79.core.init_project import (
+        sync_git_merge_driver,
+        sync_schema_file,
+        sync_wiki_gitignore,
+    )
+    from brain79.core.navigation import is_index_path, register_article
+
+    if not dry_run:
+        assert_schema_writable(wiki_root)
+
     p_root = (wiki_root.parent or get_project_root()).resolve()
     changes: list[str] = []
     skipped: list[str] = []
+
+    schema_updated, schema_msg = sync_schema_file(wiki_root, dry_run=dry_run)
+    if schema_updated:
+        changes.append(f"SCHEMA.md: {schema_msg}")
+        if not dry_run:
+            clear_schema_cache()
+
+    gi_updated, gi_msg = sync_wiki_gitignore(wiki_root, dry_run=dry_run)
+    if gi_updated:
+        changes.append(f".gitignore: {gi_msg}")
+
+    ga_updated, ga_msg = sync_git_merge_driver(p_root, install=True, dry_run=dry_run)
+    if ga_updated:
+        changes.append(f".gitattributes: {ga_msg}")
+
+    schema = load_active_schema(wiki_root)
 
     ws_index = WorkspaceIndex.build(p_root, wiki_root)
     # Load drift.lock fail-closed (R-1.4, R-5.1)
@@ -160,7 +225,7 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
 
-        if rel_str in ("INDEX.md", "SCHEMA.md"):
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md":
             skipped.append(f"{rel_str}: protected")
             continue
         if rel.parts and rel.parts[0] in ("_raw", ".locks"):
@@ -382,21 +447,41 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
         else:
             skipped.append(f"{rel_str}: up-to-date")
 
-    if lock_changed and not changes:
+    if lock_changed and f"{DRIFT_LOCK_FILENAME}: updated drift lockfile" not in changes:
         changes.append(f"{DRIFT_LOCK_FILENAME}: updated drift lockfile")
 
-    if not dry_run:
-        from brain79.core.init_project import sync_git_merge_driver, sync_wiki_gitignore
+    article_or_schema_changed = schema_updated or any(
+        not c.startswith(f"{DRIFT_LOCK_FILENAME}:")
+        and not c.startswith(".gitignore:")
+        and not c.startswith(".gitattributes:")
+        for c in changes
+    )
+    needs_index_regen = bool(article_or_schema_changed)
+    if not needs_index_regen and _has_index_layout_mismatch(wiki_root, schema):
+        needs_index_regen = True
+    if not needs_index_regen:
+        try:
+            from brain79.core.lint_organizational import (
+                check_index_desync,
+                check_navigation_freshness,
+            )
 
+            if check_index_desync(wiki_root) or check_navigation_freshness(wiki_root):
+                needs_index_regen = True
+        except Exception:
+            pass
+
+    if needs_index_regen and dry_run:
+        changes.append("INDEX.md: would regenerate navigation index tree")
+
+    if not dry_run:
         if lock_changed:
             save_drift_lock(
                 wiki_root,
                 {"version": DRIFT_LOCK_VERSION, "articles": lock_articles},
             )
-        sync_wiki_gitignore(wiki_root, dry_run=False)
-        sync_git_merge_driver(p_root, install=True, dry_run=False)
         cleanup_legacy_inline_locks(wiki_root)
-        if changes or lock_changed:
+        if needs_index_regen:
             try:
                 from brain79.core.navigation import regenerate_index_navigation
 

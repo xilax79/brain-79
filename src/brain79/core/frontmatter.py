@@ -30,6 +30,13 @@ class FrontmatterError(ValueError):
     pass
 
 
+CURRENT_SCHEMA_VERSION = 3
+MIN_SUPPORTED_SCHEMA_VERSION = 1
+CURRENT_HANDOFF_SCHEMA_VERSION = 2
+
+_X_EXTENSION_KEY_RE = re.compile(r"^x_[a-z0-9_]+$")
+
+
 class ValidationError(ValueError):
     """Raised when wiki validation fails. Has structured attributes for CLI/MCP reporting."""
 
@@ -62,11 +69,23 @@ class ValidationError(ValueError):
                 lines.append(f"  Fix: {issue['actionable']}")
             res = "\n".join(lines)
 
-        t = self.target_type or infer_type_for_path(self.path)
+        t = self.target_type
+        if not t and self.path != "SCHEMA.md":
+            try:
+                t = infer_type_for_path(self.path)
+            except SchemaConfigError:
+                t = None
         if t:
             tpl = generate_frontmatter_template(t)
             res += f"\n\nReady-to-paste frontmatter template for '{t}':\n```yaml\n{tpl}\n```"
         return res
+
+
+class SchemaConfigError(ValidationError):
+    """Raised when SCHEMA.md configuration is invalid or unsupported for write."""
+
+    def format_user_message(self) -> str:
+        return f"{self.message}\n\nAction: {self.actionable}"
 
 
 # Status categorization constants
@@ -89,7 +108,7 @@ PRE_IMPLEMENTATION_STATUSES: frozenset[str] = frozenset({
 SOFTWARE_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
     "navigation": {
         "required": ["type", "last_updated"],
-        "optional": ["summary"],
+        "optional": ["summary", "index_kind", "section", "shard"],
         "enum": {},
     },
     "handoff": {
@@ -106,6 +125,9 @@ SOFTWARE_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
             "git_head",
             "wiki_digest",
             "code_digest",
+            "agent_id",
+            "worktree_id",
+            "session_id",
         ],
         "enum": {
             "session_type": [
@@ -247,7 +269,7 @@ SOFTWARE_LOCATION_TO_TYPE: dict[str, str] = {
 GENERAL_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
     "navigation": {
         "required": ["type", "last_updated"],
-        "optional": ["summary"],
+        "optional": ["summary", "index_kind", "section", "shard"],
         "enum": {},
     },
     "handoff": {
@@ -264,6 +286,9 @@ GENERAL_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
             "git_head",
             "wiki_digest",
             "code_digest",
+            "agent_id",
+            "worktree_id",
+            "session_id",
         ],
         "enum": {
             "session_type": ["feature", "bugfix", "research", "brainstorming", "work", "general", "writing", "analysis"],
@@ -400,6 +425,12 @@ class ActiveSchema:
     backlink_label: str = DEFAULT_BACKLINK_LABEL
     enforcement: Literal["strict", "balanced", "advisory"] = "strict"
     schema_warnings: list[str] = field(default_factory=list)
+    schema_version: int = 1
+    index_layout: Literal["flat", "hierarchical"] = "flat"
+    index_max_lines: int | None = None
+    unknown_key_policy: Literal["strict", "warn"] = "strict"
+    handoff_layout: Literal["flat", "scoped"] = "flat"
+    merge_queue: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.backlink_label = _sanitize_backlink_label(self.backlink_label)
@@ -449,35 +480,116 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
     backlink_label = DEFAULT_BACKLINK_LABEL
     enforcement: Literal["strict", "balanced", "advisory"] = "strict"
     schema_warnings: list[str] = []
+    schema_version = 1
+    index_layout: Literal["flat", "hierarchical"] = "flat"
+    index_max_lines: int | None = None
+    unknown_key_policy: Literal["strict", "warn"] = "strict"
+    handoff_layout: Literal["flat", "scoped"] = "flat"
+    merge_queue: dict[str, Any] = {}
 
     if schema_file.exists():
-        try:
-            content = schema_file.read_text(encoding="utf-8")
-            if content.startswith("---\n"):
+        content = _normalize_content(schema_file.read_text(encoding="utf-8"))
+        if content.startswith("---\n"):
+            try:
                 meta, _ = parse_frontmatter(content)
-                if meta:
-                    profile = meta.get("profile", "software").strip().lower()
-                    if "custom_types" in meta and isinstance(meta["custom_types"], dict):
-                        custom_types = meta["custom_types"]
-                    if "backlink_label" in meta:
-                        backlink_label = _sanitize_backlink_label(meta.get("backlink_label"))
-                    if "enforcement" in meta and meta.get("enforcement") is not None:
-                        raw_enf = str(meta.get("enforcement")).strip().lower()
-                        if raw_enf == "strict":
-                            enforcement = "strict"
-                        elif raw_enf == "balanced":
-                            enforcement = "balanced"
-                        elif raw_enf == "advisory":
-                            enforcement = "advisory"
-                        else:
-                            enforcement = "strict"
-                            schema_warnings.append(
-                                f"Invalid enforcement tier '{meta.get('enforcement')}' in SCHEMA.md; falling back to 'strict'. Valid values: strict, balanced, advisory."
-                            )
-        except Exception:
-            profile = "software"
-            backlink_label = DEFAULT_BACKLINK_LABEL
-            enforcement = "strict"
+            except FrontmatterError as exc:
+                raise SchemaConfigError(
+                    rule="schema_config_invalid",
+                    path="SCHEMA.md",
+                    message=f"Malformed SCHEMA.md frontmatter: {exc}",
+                    actionable="Fix YAML syntax in .brain-79/SCHEMA.md frontmatter.",
+                ) from exc
+
+            if meta:
+                raw_sv = meta.get("schema_version")
+                if raw_sv is not None:
+                    if isinstance(raw_sv, bool) or not isinstance(raw_sv, int) or raw_sv < MIN_SUPPORTED_SCHEMA_VERSION:
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid schema_version '{raw_sv}' in SCHEMA.md; expected integer >= {MIN_SUPPORTED_SCHEMA_VERSION}.",
+                            actionable=f"Set 'schema_version' in .brain-79/SCHEMA.md to an integer >= {MIN_SUPPORTED_SCHEMA_VERSION}.",
+                        )
+                    schema_version = raw_sv
+
+                raw_layout = meta.get("index_layout")
+                if raw_layout is not None:
+                    if not isinstance(raw_layout, str) or raw_layout.strip() not in ("flat", "hierarchical"):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid index_layout '{raw_layout}' in SCHEMA.md; expected 'flat' or 'hierarchical'.",
+                            actionable="Set 'index_layout' in .brain-79/SCHEMA.md to 'flat' or 'hierarchical'.",
+                        )
+                    index_layout = "hierarchical" if raw_layout.strip() == "hierarchical" else "flat"
+                else:
+                    index_layout = "hierarchical" if schema_version >= 3 else "flat"
+
+                raw_max_lines = meta.get("index_max_lines")
+                if raw_max_lines is not None:
+                    if isinstance(raw_max_lines, bool) or not isinstance(raw_max_lines, int) or not (50 <= raw_max_lines <= 500):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid index_max_lines '{raw_max_lines}' in SCHEMA.md; expected integer in [50, 500].",
+                            actionable="Set 'index_max_lines' in .brain-79/SCHEMA.md to an integer between 50 and 500.",
+                        )
+                    index_max_lines = raw_max_lines
+
+                raw_ukp = meta.get("unknown_key_policy")
+                if raw_ukp is not None:
+                    if not isinstance(raw_ukp, str) or raw_ukp.strip() not in ("strict", "warn"):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid unknown_key_policy '{raw_ukp}' in SCHEMA.md; expected 'strict' or 'warn'.",
+                            actionable="Set 'unknown_key_policy' in .brain-79/SCHEMA.md to 'strict' or 'warn'.",
+                        )
+                    unknown_key_policy = "warn" if raw_ukp.strip() == "warn" else "strict"
+
+                raw_hl = meta.get("handoff_layout")
+                if raw_hl is not None:
+                    if not isinstance(raw_hl, str) or raw_hl.strip() not in ("flat", "scoped"):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid handoff_layout '{raw_hl}' in SCHEMA.md; expected 'flat' or 'scoped'.",
+                            actionable="Set 'handoff_layout' in .brain-79/SCHEMA.md to 'flat' or 'scoped'.",
+                        )
+                    handoff_layout = "scoped" if raw_hl.strip() == "scoped" else "flat"
+                else:
+                    handoff_layout = "scoped" if schema_version >= 3 else "flat"
+
+                raw_mq = meta.get("merge_queue")
+                if raw_mq is not None:
+                    if not isinstance(raw_mq, dict):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message="Invalid merge_queue in SCHEMA.md; expected a YAML mapping.",
+                            actionable="Set 'merge_queue' in .brain-79/SCHEMA.md to a YAML mapping or remove it.",
+                        )
+                    merge_queue = copy.deepcopy(raw_mq)
+
+                raw_profile = meta.get("profile", "software")
+                profile = str(raw_profile).strip().lower() if raw_profile is not None else "software"
+                if "custom_types" in meta and isinstance(meta["custom_types"], dict):
+                    custom_types = meta["custom_types"]
+                if "backlink_label" in meta:
+                    backlink_label = _sanitize_backlink_label(meta.get("backlink_label"))
+                if "enforcement" in meta and meta.get("enforcement") is not None:
+                    raw_enf = str(meta.get("enforcement")).strip().lower()
+                    if raw_enf == "strict":
+                        enforcement = "strict"
+                    elif raw_enf == "balanced":
+                        enforcement = "balanced"
+                    elif raw_enf == "advisory":
+                        enforcement = "advisory"
+                    else:
+                        enforcement = "strict"
+                        schema_warnings.append(
+                            f"Invalid enforcement tier '{meta.get('enforcement')}' in SCHEMA.md; falling back to 'strict'. Valid values: strict, balanced, advisory."
+                        )
 
     # Base profile selection
     if profile == "general":
@@ -523,9 +635,31 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
         backlink_label=backlink_label,
         enforcement=enforcement,
         schema_warnings=schema_warnings,
+        schema_version=schema_version,
+        index_layout=index_layout,
+        index_max_lines=index_max_lines,
+        unknown_key_policy=unknown_key_policy,
+        handoff_layout=handoff_layout,
+        merge_queue=merge_queue,
     )
     _SCHEMA_CACHE[cache_key] = active
     return active
+
+
+def assert_schema_writable(wiki_root: Path | None = None) -> ActiveSchema:
+    """Ensure the repository schema_version is writable by this brain79 binary."""
+    schema = load_active_schema(wiki_root)
+    if schema.schema_version > CURRENT_SCHEMA_VERSION:
+        raise SchemaConfigError(
+            rule="schema_version_unsupported_write",
+            path="SCHEMA.md",
+            message=(
+                f"Repository SCHEMA.md declares schema_version={schema.schema_version}, "
+                f"which is newer than this brain79 binary (supports up to schema_version={CURRENT_SCHEMA_VERSION})."
+            ),
+            actionable="Upgrade brain79 (`uv tool upgrade brain79` or `pip install -U brain79`) before modifying this wiki.",
+        )
+    return schema
 
 
 # Allowed unknown keys (for backward compatibility with bootstrap metadata and force skip)
@@ -600,25 +734,56 @@ def generate_frontmatter_template(target_type: str, schema: ActiveSchema | None 
         return "\n".join(lines)
 
 
+_YAML_NUMERIC_RE = re.compile(r"^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$|^0[xXoObB][0-9a-fA-F_]+$")
+_YAML_BOOL_NULL_WORDS = frozenset({"true", "false", "yes", "no", "on", "off", "y", "n", "null", "~"})
+
+
+def _format_yaml_scalar(val: Any) -> str:
+    """Serialize a scalar value into a YAML-safe representation without losing type."""
+    import json
+
+    if val is None:
+        return "null"
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        return str(val)
+    s_val = str(val)
+    needs_quote = (
+        s_val == ""
+        or "\n" in s_val
+        or "\r" in s_val
+        or s_val != s_val.strip()
+        or s_val.lower() in _YAML_BOOL_NULL_WORDS
+        or bool(_YAML_NUMERIC_RE.fullmatch(s_val))
+        or any(ch in s_val for ch in (":", "`", "*", "&", "#", "{", "}", "[", "]", "%", "@", "!", "'", '"', "|", ">", ","))
+    )
+    if needs_quote:
+        return json.dumps(s_val, ensure_ascii=False)
+    return s_val
+
+
 def dump_frontmatter(meta: dict[str, Any], body: str) -> str:
     """Format metadata dictionary and body into markdown with YAML frontmatter."""
     lines = ["---"]
     for k, v in meta.items():
-        if isinstance(v, list):
-            lines.append(f"{k}:")
-            for item in v:
-                lines.append(f"  - {item}")
-        elif isinstance(v, bool):
-            lines.append(f"{k}: {'true' if v else 'false'}")
-        else:
-            s_val = str(v)
-            # Quote if value contains characters that could break naive YAML parsers or SafeLoader
-            # like leading brackets, colons, asterisks, or backticks
-            if any(ch in s_val for ch in (":", "`", "*", "&", "#", "{", "}", "[", "]", "%", "@", "!")):
-                clean_s = s_val.replace('"', '\\"')
-                lines.append(f'{k}: "{clean_s}"')
+        if isinstance(v, dict) or (isinstance(v, list) and any(isinstance(item, (dict, list)) for item in v)):
+            dumped_block = yaml.safe_dump(
+                {k: v},
+                sort_keys=False,
+                allow_unicode=True,
+                default_flow_style=False,
+            ).rstrip("\n")
+            lines.append(dumped_block)
+        elif isinstance(v, list):
+            if not v:
+                lines.append(f"{k}: []")
             else:
-                lines.append(f"{k}: {s_val}")
+                lines.append(f"{k}:")
+                for item in v:
+                    lines.append(f"  - {_format_yaml_scalar(item)}")
+        else:
+            lines.append(f"{k}: {_format_yaml_scalar(v)}")
     lines.append("---")
     lines.append("")
     clean_body = body.lstrip("\n")
@@ -681,16 +846,18 @@ def autofill_deterministic_fields(
     active = schema or load_active_schema()
     active_types = active.types
 
+    from brain79.core.navigation import extract_title_and_summary, is_index_path
+
+    is_idx = is_index_path(path)
+
     # 1. Infer type if missing (for non-INDEX files)
-    if ("type" not in meta or not meta["type"]) and path != "INDEX.md":
+    if ("type" not in meta or not meta["type"]) and not is_idx:
         inferred = infer_type_for_path(path, schema=active)
         if inferred:
             meta["type"] = inferred
 
     # 2. Auto-fill summary if missing from body if available
-    if ("summary" not in meta or not meta["summary"]) and path != "INDEX.md" and body:
-        from brain79.core.navigation import extract_title_and_summary
-
+    if ("summary" not in meta or not meta["summary"]) and not is_idx and body:
         _, extracted_summary = extract_title_and_summary(body)
         if extracted_summary:
             meta["summary"] = sanitize_summary(extracted_summary)
@@ -809,9 +976,15 @@ def normalize_backlink_footer(
     active_marker = f"[{label}]".lower()
     backlink_markers = tuple(dict.fromkeys((active_marker, *LEGACY_BACKLINK_MARKERS)))
 
+    from brain79.core.navigation import is_index_path
+
     clean_rel = rel_path.strip().lstrip("/")
     parts = Path(clean_rel).parts
-    is_root_file = len(parts) <= 1 or clean_rel in ("INDEX.md", "SCHEMA.md")
+    is_idx = is_index_path(clean_rel)
+    if is_idx:
+        return body
+
+    is_root_file = len(parts) <= 1 or clean_rel == "SCHEMA.md"
 
     # Rewrite invalid ../INDEX.md in root files
     if is_root_file and body.strip():
@@ -831,7 +1004,7 @@ def normalize_backlink_footer(
                     masked = _mask_code_fences_text(body)
                     masked_lines = masked.splitlines()
 
-    if clean_rel in ("INDEX.md", "SCHEMA.md") or (parts and parts[0] in ("_raw", "handoffs")):
+    if clean_rel == "SCHEMA.md" or (parts and parts[0] in ("_raw", "handoffs")):
         return body
 
     stripped_body = body.strip()
@@ -1113,7 +1286,10 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
 
 
 def validate_frontmatter(
-    meta: dict[str, Any], path: str, schema: ActiveSchema | None = None
+    meta: dict[str, Any],
+    path: str,
+    schema: ActiveSchema | None = None,
+    advisories: list[dict[str, Any]] | None = None,
 ) -> None:
     """Validate that frontmatter metadata conforms to the schema for the given path.
 
@@ -1190,12 +1366,18 @@ def validate_frontmatter(
                 key not in type_cfg["required"]
                 and key not in type_cfg["optional"]
                 and key not in ALLOWED_UNKNOWN_KEYS
+                and not _X_EXTENSION_KEY_RE.fullmatch(str(key))
             ):
-                issues.append({
+                unknown_entry = {
                     "rule": "frontmatter_unknown_key",
                     "message": f"Unknown frontmatter key '{key}' for type='{declared_type}'.",
-                    "actionable": f"Remove `{key}` or add it to ALLOWED_UNKNOWN_KEYS if intentional.",
-                })
+                    "actionable": f"Remove `{key}`, prefix with `x_`, or add it to ALLOWED_UNKNOWN_KEYS if intentional.",
+                }
+                if active.schema_version > CURRENT_SCHEMA_VERSION or active.unknown_key_policy == "warn":
+                    if advisories is not None:
+                        advisories.append(unknown_entry)
+                else:
+                    issues.append(unknown_entry)
 
         # applies_to_digest check
         if "applies_to_digest" in meta:
@@ -1253,15 +1435,18 @@ def validate_location_consistency(
     if not declared_type:
         return
 
+    from brain79.core.navigation import is_index_path
+
     active = schema or load_active_schema()
     clean_path = path.replace("\\", "/").strip()
     rel = Path(clean_path)
     rel_posix_str = rel.as_posix()
-    expected_type = None
-    for location_prefix, expected in active.location_to_type.items():
-        if rel_posix_str == location_prefix or rel_posix_str.startswith(location_prefix + "/"):
-            expected_type = expected
-            break
+    expected_type = "navigation" if is_index_path(rel_posix_str) else None
+    if expected_type is None:
+        for location_prefix, expected in active.location_to_type.items():
+            if rel_posix_str == location_prefix or rel_posix_str.startswith(location_prefix + "/"):
+                expected_type = expected
+                break
 
     if expected_type is None:
         raise ValidationError(

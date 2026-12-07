@@ -1,6 +1,6 @@
 ---
 type: architecture
-summary: CLI argument parsing, closed-whitelist subcommand routing across 27 commands, and POSIX exit code mappings
+summary: "CLI argument parsing, closed-whitelist subcommand routing across 27 commands, and POSIX exit code mappings"
 stability: stable
 last_updated: 2026-11-27
 applies_to:
@@ -50,7 +50,7 @@ Routing order in `src/brain79/__main__.py` (immediately after `parse_global_flag
 
 Subcommand execution maps exceptions to deterministic POSIX exit codes:
 - `0`: clean success (including `ci-check --lifecycle-hook` fail-open invocations and `merge-drift-lock` clean or sentinel-resolved merges).
-- `1`: validation or operational failure (e.g., linter issues in `--strict` mode, failed `ci-check` gate, `ValidationError` such as `corrupt_drift_lock`, and corrupt/empty `<ours>` or `<theirs>` in `merge-drift-lock`). Note: `ci-check` catches `ValidationError` and `json.JSONDecodeError` strictly before `ValueError` so corrupt `.brain-79/drift.lock` returns Exit `1` rather than Exit `2`.
+- `1`: validation or operational failure (e.g., linter issues in `--strict` mode, failed `ci-check` gate, `SchemaConfigError` on invalid `SCHEMA.md` config, `assert_schema_writable()` fail-closed guard on `schema_version > CURRENT_SCHEMA_VERSION` across all 12 mutators (plus `--agent-id` on `handoff-write`, `handoff-read`, `orient`), `ValidationError` such as `corrupt_drift_lock`, and corrupt/empty `<ours>` or `<theirs>` in `merge-drift-lock`). Note: `ci-check` catches `ValidationError` and `json.JSONDecodeError` strictly before `ValueError` so corrupt `.brain-79/drift.lock` returns Exit `1` rather than Exit `2`. Read-only commands exit `0` with forward-skew advisories when `schema_version > CURRENT_SCHEMA_VERSION`.
 - `2`: invalid argument or missing required parameter (`FileNotFoundError`, invalid `--wiki-root` in `merge-drift-lock`, as well as `ValueError`, `NotAGitRepoError`, and `GitError` in `ci-check`).
 - `3`: file access error or concurrency timeout (`PermissionError`, `TimeoutError`, `OSError`, write failures in `merge-drift-lock`, as well as `GitTimeoutError` in `ci-check`).
 - `130`: process interrupted via `KeyboardInterrupt` / `SIGINT`.

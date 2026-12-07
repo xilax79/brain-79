@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from benchmarks.scale.models import GeneratedWorkload
+from brain79.core.navigation import is_index_path
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,7 @@ def count_silent_drift_articles(
 
 
 def _classify_conflict_path(rel_path: str) -> str:
-    if rel_path == ".brain-79/INDEX.md":
+    if rel_path.startswith(".brain-79/") and is_index_path(rel_path):
         return "INDEX.md"
     if rel_path == ".brain-79/drift.lock":
         return "drift.lock"
@@ -250,7 +251,9 @@ def _apply_pr_intent(
         # Remove inbound links/related refs to the deleted article so the PR is lint-clean
         wiki_root = repo_dir / ".brain-79"
         for md_path in wiki_root.rglob("*.md"):
-            if md_path.name in {"INDEX.md", "SCHEMA.md"}:
+            if md_path.name == "SCHEMA.md" or is_index_path(
+                md_path.relative_to(wiki_root).as_posix()
+            ):
                 continue
             lines = md_path.read_text(encoding="utf-8").splitlines()
             filtered = [ln for ln in lines if art_rel not in ln]

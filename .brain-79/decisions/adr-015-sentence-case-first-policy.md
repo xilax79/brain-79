@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: enforce sentence case first across all documentation, headings, lists, and wiki generation
+summary: "enforce sentence case first across all documentation, headings, lists, and wiki generation"
 status: accepted
 deciders: Team
 date: 2026-11-05

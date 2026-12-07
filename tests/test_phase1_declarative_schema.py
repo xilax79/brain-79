@@ -206,10 +206,12 @@ def test_general_profile_write_and_validation(tmp_path: Path, monkeypatch: pytes
     saved = read_article("topics/market-research.md")
     assert "Market Research" in saved
 
-    # Verify INDEX.md navigation was updated with topic
+    # Verify INDEX.md and topics/INDEX.md navigation were updated with topic
     index_text = read_article("INDEX.md")
-    assert "Market Research" in index_text
-    assert "topics/market-research.md" in index_text
+    assert "topics/INDEX.md" in index_text
+    sec_index = read_article("topics/INDEX.md")
+    assert "Market Research" in sec_index
+    assert "market-research.md" in sec_index
 
 
 def test_linter_respects_general_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

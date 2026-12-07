@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: centralize file locks in .brain-79/.locks/, enforce POSIX paths, strict LF I/O, and exact-case resolution
+summary: "centralize file locks in .brain-79/.locks/, enforce POSIX paths, strict LF I/O, and exact-case resolution"
 status: accepted
 deciders: Team
 date: 2026-11-04

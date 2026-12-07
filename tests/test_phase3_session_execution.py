@@ -323,10 +323,12 @@ Handles JWT token issuance and revocation.
     assert handoff_file.exists()
     assert "Completed authentication subsystem implementation" in handoff_file.read_text(encoding="utf-8")
 
-    # Verify INDEX.md quick navigation was synchronized
+    # Verify INDEX.md and features/INDEX.md quick navigation were synchronized
     index_content = read_article("INDEX.md")
-    assert "features/auth.md" in index_content
-    assert "user authentication subsystem" in index_content
+    assert "features/INDEX.md" in index_content
+    sec_content = read_article("features/INDEX.md")
+    assert "auth.md" in sec_content
+    assert "user authentication subsystem" in sec_content
 
 
 def test_commit_session_preflight_validation_rollback(clean_project: Path) -> None:

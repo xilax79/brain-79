@@ -1,14 +1,14 @@
 ---
 type: feature
-summary: non-destructive project protocol upgrade (managed AGENTS.md blocks, SCHEMA.md sync, legacy wiki reconditioning), multi-harness MCP and lifecycle hook setup, and brain79 doctor diagnostics
+summary: "non-destructive project protocol upgrade (managed AGENTS.md blocks, SCHEMA.md sync, legacy wiki reconditioning), multi-harness MCP and lifecycle hook setup, and brain79 doctor diagnostics"
 status: shipped
-version: 0.18.0
+version: 0.20.0
 allow_overlapping_governance: true
 applies_to:
   - src/brain79/core/init_project.py
   - src/brain79/core/migration.py
   - src/brain79/core/doctor.py
-  - src/brain79/core/harnesses/**
+  - "src/brain79/core/harnesses/**"
   - src/brain79/cli/dispatch.py
   - src/brain79/server.py
   - src/brain79/core/orient.py
@@ -71,7 +71,7 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
 - **Corruption guard**: `sync_agents_manifest` aborts immediately if delimiters are mismatched, duplicated, or corrupted.
 
 ### 2. Schema synchronization
-- **Schema versioning**: elevates `.brain-79/SCHEMA.md` to `schema_version: 2`, documenting `.brain-79/drift.lock` as primary drift storage while preserving `profile`, `custom_types`, custom YAML keys, and `## Project-specific schema extensions`.
+- **Schema versioning**: elevates `.brain-79/SCHEMA.md` to `schema_version: 3` (calling `clear_schema_cache()`; `orient()` honors `schema_version > 3` forward-skew and `MAX_ORIENT_INLINE_CHARS` tail reservation) (`index_layout: hierarchical`, `unknown_key_policy: strict`, `handoff_layout: scoped`), documenting `.brain-79/drift.lock` as primary drift storage while preserving `profile`, `custom_types`, `index_max_lines`, `merge_queue`, `x_*` keys, and `## Project-specific schema extensions` losslessly via `sync_schema_file(..., dry_run=dry_run)`.
 
 ### 3. Portable multi-harness adapter registry (`core/harnesses/`)
 - **Shared delimited engine (`_delimited.py`)**: manages `<!-- brain79:start vX.Y.Z -->` / `<!-- brain79:end -->` blocks across `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/brain79.mdc`, and `.github/copilot-instructions.md`.
@@ -83,11 +83,11 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
 - **Third-party manager respect**: detects existing hook managers (Husky, Python `pre-commit`, Lefthook, Overcommit) and leaves them untouched.
 - **Pre-commit & merge drivers**: installs executable `.git/hooks/pre-commit` matching `^\.brain-79/(.*\.md|drift\.lock)$` and configures both `INDEX.md merge=brain79-index` and `drift.lock merge=brain79-drift-lock` in `.brain-79/.gitattributes` and local `.git/config`.
 
-### 5. Full-pass wiki reconditioning (`migrate_wiki` v2)
-- **Comprehensive inspection & fail-closed lockfile load**: evaluates every wiki article without early exit and loads `.brain-79/drift.lock` fail-closed (`corrupt_drift_lock`).
+### 5. Full-pass wiki reconditioning (`migrate_wiki` v3)
+- **Comprehensive inspection & fail-closed lockfile load**: evaluates every wiki article (excluding `is_index_path()`) without early exit and loads `.brain-79/drift.lock` fail-closed (`corrupt_drift_lock`).
 - **Field auto-fill and backlink normalization**: completes missing required fields, normalizes summary text, and canonicalizes backlink footers to the active English-first `backlink_label:` from `SCHEMA.md`.
 - **Semantic legacy status exemption**: articles missing required structural sections or exceeding size ceilings are downgraded to `status: legacy` or `stability: legacy` in Paso B.
-- **Zero-masking `drift.lock` migration (Paso D)**: runs strictly after Paso B, preserves existing `drift.lock` entries, copies stale baselines without masking code or `last_updated` drift, strips legacy/malformed `applies_to_digest` and `applies_to_count` keys from `.md` frontmatter, prunes deleted/inactive/demoted entries, and skips `regenerate_index_navigation()` on no-op runs for strict 2nd-run idempotency.
+- **Schema v2 -> v3 upgrade, zero-masking `drift.lock` migration (Paso D), and hierarchical index reconciliation**: clears schema cache after `sync_schema_file()`, detects flat-vs-hierarchical index mismatches via `_has_index_layout_mismatch()`, regenerates hierarchical `<section>/INDEX*.md` without modifying leaf articles or masking `drift.lock` digests, preserves legacy flat handoffs, and remains byte-identical on pass 2 (including cross-day).
 
 ### 6. Subsecond diagnostic engine (`brain79 doctor`)
 - **Operational health checks**: evaluates binary/environment, protocol sync, wiki structure, MCP/instruction/installed lifecycle hook harnesses, `locks_and_filesystem` (excluding top-level `.brain-79/drift.lock` from legacy inline lock warnings), git hooks, `derived_state_tracking` (via `git_check_ignore()` in Git repos and `.brain-79/.gitignore` rule-ordering fallback outside Git repos to verify `!drift.lock` is un-ignored while derived caches remain untracked), `git_merge_driver` (verifying both `brain79-index` and `brain79-drift-lock` in `.gitattributes` and `.git/config`), and handoff hygiene.

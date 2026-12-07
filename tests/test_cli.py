@@ -163,7 +163,7 @@ def test_cli_list(capsys: pytest.CaptureFixture[str]) -> None:
     code = run_cli("list", [])
     assert code == 0
     captured = capsys.readouterr()
-    assert "INDEX.md" in captured.out
+    assert "INDEX.md" not in captured.out
     assert "SCHEMA.md" in captured.out
 
 
@@ -175,10 +175,10 @@ def test_cli_list_nonexistent_section(capsys: pytest.CaptureFixture[str]) -> Non
 
 
 def test_cli_search(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run_cli("search", ["Index"])
+    code = run_cli("search", ["hierarchical"])
     assert code == 0
     captured = capsys.readouterr()
-    assert "INDEX.md" in captured.out
+    assert "SCHEMA.md" in captured.out
 
 
 def test_cli_ingest(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -219,7 +219,7 @@ def test_cli_handoff_write_and_read(
     assert code_w == 0
     captured_w = capsys.readouterr()
     saved_rel = captured_w.out.strip()
-    assert saved_rel.startswith("handoffs/handoff-")
+    assert saved_rel.startswith("handoffs/") and "/handoff-" in saved_rel
 
     code_r = run_cli("handoff-read", ["latest"])
     assert code_r == 0

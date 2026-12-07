@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: team-safe Git collaboration, tracked .brain-79/drift.lock with 3-way merge driver, INDEX.md merge driver, bootstrap --auto-map, centralized git_ops, and dual-tier enforcement
+summary: "team-safe Git collaboration, tracked .brain-79/drift.lock with 3-way merge driver, INDEX.md merge driver, bootstrap --auto-map, centralized git_ops, and dual-tier enforcement"
 status: shipped
-version: 0.18.0
+version: 0.20.0
 applies_to:
   - src/brain79/core/auto_map.py
   - src/brain79/core/git_ops.py
@@ -47,8 +47,9 @@ All Git invocations route through `core/git_ops.py` with `shell=False`, explicit
 - **Zero-masking idempotent migration (`migrate_wiki` Paso D)**: runs strictly after Paso B, preserves newer `drift.lock` entries, copies stale baselines without masking code/timestamp drift, strips malformed/legacy frontmatter digests, prunes deleted/inactive/demoted entries, and skips `INDEX.md` rewrites on no-op runs.
 
 ### 3. Three-way `INDEX.md` Git merge driver & navigation rebuilds
-- `brain79 navigate --merge-driver %O %A %B` invokes `merge_index_files()` in `navigation.py`, preserving `type: navigation`, `max(last_updated)`, preamble 3-way merge, and canonically sorted `## Quick navigation` entries.
-- `rebuild_navigation_registry()` (`brain79 navigate --rebuild`) reconstructs `.navigation_registry.json` from on-disk Markdown files, and `load_registry()` reconciles stale caches automatically.
+- `brain79 navigate --merge-driver %O %A %B` invokes `merge_index_files()` in `navigation.py`, auto-detecting `flat`, `root`, `section`, `section_hub`, and `shard` formats, handling empty `%O` concurrent `add/add` merges, reconciling root/hub counts additively (`max(0, base_n + (ours_n - base_n) + (theirs_n - base_n))`), prepending `section:` for disk re-extraction, and failing closed (`Exit 1` with conflict markers) on `section` vs `section_hub` mismatches or conflicting preambles.
+- `.brain-79/.gitattributes` configures depth-bounded rules (`INDEX.md`, `*/INDEX.md`, `*/INDEX-[0-9a-f].md` -> `merge=brain79-index`; `drift.lock merge=brain79-drift-lock`; `_raw/** !merge`; `handoffs/** !merge`).
+- `rebuild_navigation_registry()` (`brain79 navigate --rebuild`) reconstructs `.navigation_registry.json` from on-disk Markdown files (excluding `is_index_path()`), and `load_registry()` reconciles stale caches automatically.
 
 ### 4. Automated brownfield onboarding (`src/brain79/core/auto_map.py`, `bootstrap.py`)
 - `brain79 bootstrap` (`auto_map: bool | None = None`) resolves `None` to `True` when `active_schema.profile == "software"` (`--no-auto-map` opt-out) and `False` under `profile == "general"`.

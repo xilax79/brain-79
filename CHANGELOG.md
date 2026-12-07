@@ -6,6 +6,25 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-04
+
+### Added
+- **Hierarchical bounded routing index and deterministic section sharding (`SPEC-019`, `ADR-024`)**:
+  - Added canonical `is_index_path()` classifier across all 16 wiki subsystems so root `INDEX.md`, `<section>/INDEX.md`, and `<section>/INDEX-<0..f>.md` are excluded from `applies_to` drift, article-only lint rules, TF-IDF context ranking, `unread_active`, `list`/`search`, `wiki_digest`, governed counts, and PR diffs.
+  - Added `index_layout: hierarchical` (default for `schema_version: 3`) with bounded root `INDEX.md`, alphabetical `<section>/INDEX.md`, and deterministic `sha256(rel_posix)[:1]` sharding above `effective_shard_threshold = min(120, max(16, max_lines - 20))`, while preserving `schema_version <= 2` flat `INDEX.md` dual-read/dual-write.
+  - Upgraded `session_commit()` Pass 3 and `write_many_articles()` for atomic rollback of all snapshotted and newly created `<section>/INDEX*.md` files (`Exit 3` on I/O or lock faults), and upgraded `brain79 navigate --merge-driver %O %A %B` + `.brain-79/.gitattributes` (`INDEX.md`, `*/INDEX.md`, `*/INDEX-[0-9a-f].md`) for concurrent root, section, hub, and shard merges.
+- **Unified `schema_version: 3` and forward-compatible frontmatter contract**:
+  - Raised `CURRENT_SCHEMA_VERSION = 3` (`index_layout: hierarchical`, `unknown_key_policy: strict`, `handoff_layout: scoped`), added `SchemaConfigError` strict config validation, `index_max_lines` precedence (`BRAIN79_INDEX_MAX_LINES -> SCHEMA.md -> 150`), universal `^x_[a-z0-9_]+$` extension keys, and lossless nested YAML round-tripping in `dump_frontmatter()`.
+  - Added forward-skew compatibility (`schema_version > 3` succeeds with `Exit 0` and advisories on read-only commands while `assert_schema_writable()` fails closed with `Exit 1` across all 12 mutators).
+- **Multi-agent/worktree `handoffs/` layout (`handoff_layout: scoped`, `schema_version: 2`)**:
+  - Writes new handoffs to `.brain-79/handoffs/<scope_slug>/handoff-<YYYY-MM-DD-HHMMSS-mmm>-<rand4>.md` with `--agent-id` / `BRAIN79_AGENT_ID`, automatic `worktree_id` (`wt-<12-hex>`), recency-sorted recursive discovery (`agent_id -> worktree_id -> git_branch -> newest`), ancestor-walk `compute_handoff_freshness()`, and recursive `handoff-purge`.
+- **Format stability (`ADR-024`), lossless idempotent `brain79 migrate --apply`, and Phase 18 scale clearance**:
+  - Published `.brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md` (`status: accepted`) and `tests/test_format_stability_contract.py`.
+  - Aligned `benchmarks/scale/` (`generator.py`, `concurrency.py`, `footprint.py`) for hierarchical/scoped parity, clearing `S`–`L` format budgets and refuting `H-1`.
+
+### Migration notes
+- Existing `schema_version: 2` repositories remain 100% operational in flat dual-read/dual-write mode; upgrade cleanly at any time via `brain79 migrate` (dry-run) followed by `brain79 migrate --apply` (or `brain79 update-project`).
+
 ## [0.19.0] - 2026-12-01
 
 ### Added

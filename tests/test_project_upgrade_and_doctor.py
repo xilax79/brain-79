@@ -133,7 +133,7 @@ def test_sync_schema_file_preserves_custom_types_and_extensions(tmp_path: Path) 
     meta, body = parse_frontmatter(new_content)
 
     assert meta["profile"] == "software"
-    assert meta["schema_version"] == 2
+    assert meta["schema_version"] == 3
     assert meta["custom_types"] == ["runbooks", "playbooks"]
     assert meta["organization"] == "AcmeCorp"
     assert "## Project-specific schema extensions" in body
@@ -506,8 +506,11 @@ def test_doctor_protocol_skew_warning_exit_code_2(tmp_path: Path) -> None:
     # Introduce protocol skew: revert schema_version to 1
     schema_file = w_root / "SCHEMA.md"
     content = schema_file.read_text(encoding="utf-8")
-    content = content.replace("schema_version: 2", "schema_version: 1")
+    content = content.replace("schema_version: 3", "schema_version: 1")
     schema_file.write_text(content, encoding="utf-8")
+    from brain79.core.frontmatter import clear_schema_cache
+
+    clear_schema_cache()
 
     report = run_doctor(project_root=tmp_path, wiki_root=w_root)
     assert report.status == "warning"
@@ -550,9 +553,11 @@ def test_doctor_fix_dirty_git_safety_guard(tmp_path: Path) -> None:
         capture_output=True,
     )
 
-    # Modify AGENTS.md without committing
+    # Modify AGENTS.md and revert SCHEMA.md without committing so doctor --fix has work to repair
     agents_file = tmp_path / "AGENTS.md"
     agents_file.write_text(agents_file.read_text(encoding="utf-8") + "\n# Uncommitted edit\n", encoding="utf-8")
+    schema_file = w_root / "SCHEMA.md"
+    schema_file.write_text(schema_file.read_text(encoding="utf-8").replace("schema_version: 3", "schema_version: 2"), encoding="utf-8")
 
     # fix=True without force=True must abort with dirty_working_tree
     report = run_doctor(project_root=tmp_path, wiki_root=w_root, fix=True, force=False)

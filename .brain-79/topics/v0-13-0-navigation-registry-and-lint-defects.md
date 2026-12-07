@@ -1,6 +1,6 @@
 ---
 type: topic
-summary: resolved v0.13.0 defects in navigation registry completeness, lint index desynchronization, and stale MCP version skew detection (fixed in v0.13.1)
+summary: "resolved v0.13.0 defects in navigation registry completeness, lint index desynchronization, and stale MCP version skew detection (fixed in v0.13.1)"
 status: archived
 related:
   - architecture/roadmap-industrial-scale.md

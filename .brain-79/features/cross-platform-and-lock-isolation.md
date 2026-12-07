@@ -1,6 +1,6 @@
 ---
 type: feature
-summary: centralized .locks/ directory isolation, _drift_lock.lock hierarchy, POSIX path and CRLF normalization, cross-platform Git hooks, and local Windows/Linux simulation tests
+summary: "centralized .locks/ directory isolation, _drift_lock.lock hierarchy, POSIX path and CRLF normalization, cross-platform Git hooks, and local Windows/Linux simulation tests"
 status: shipped
 version: 0.18.0
 applies_to:

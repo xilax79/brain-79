@@ -55,7 +55,7 @@ def _set_enforcement(wiki_root: Path, tier: str) -> None:
         schema_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     else:
         schema_path.write_text(
-            text.replace("schema_version: 2\n", f"schema_version: 2\nenforcement: {tier}\n", 1),
+            text.replace("schema_version: 3\n", f"schema_version: 3\nenforcement: {tier}\n", 1),
             encoding="utf-8",
             newline="\n",
         )

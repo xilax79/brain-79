@@ -7,6 +7,7 @@ from typing import Any
 from brain79.core.frontmatter import (
     INACTIVE_STATUSES,
     FrontmatterError,
+    SchemaConfigError,
     ValidationError,
     _normalize_content,
     autofill_deterministic_fields,
@@ -38,7 +39,8 @@ SHIPPED_SPECIFICATION_REGEX = re.compile(
 )
 
 
-def get_index_max_lines() -> int:
+def get_index_max_lines(wiki_root: Path | None = None) -> int:
+    """Resolve index line limit: BRAIN79_INDEX_MAX_LINES -> SCHEMA.md index_max_lines -> 150."""
     env_val = os.environ.get("BRAIN79_INDEX_MAX_LINES")
     if env_val:
         try:
@@ -47,6 +49,11 @@ def get_index_max_lines() -> int:
                 return val
         except ValueError:
             pass
+    from brain79.core.frontmatter import load_active_schema
+
+    schema = load_active_schema(wiki_root)
+    if schema.index_max_lines is not None:
+        return schema.index_max_lines
     return DEFAULT_INDEX_MAX_LINES
 
 
@@ -149,14 +156,16 @@ def validate_article_content(
         else:
             return f"---\nforce_validation_skipped: true\n---\n\n{content}"
 
-    if rel_path == "INDEX.md":
+    from brain79.core.navigation import is_index_path
+
+    if is_index_path(rel_path):
         lines = content.splitlines()
-        max_lines = get_index_max_lines()
+        max_lines = get_index_max_lines(wiki_root)
         if len(lines) > max_lines:
             raise ValidationError(
                 rule="index_oversized",
                 path=rel_path,
-                message=f"INDEX.md has {len(lines)} lines (exceeds limit of {max_lines}).",
+                message=f"{rel_path} has {len(lines)} lines (exceeds limit of {max_lines}).",
                 actionable="Extract sections into separate articles in decisions/, features/, architecture/, product/.",
             )
 
@@ -171,34 +180,39 @@ def validate_article_content(
                     raise ValidationError(
                         rule="index_prohibited_header",
                         path=rel_path,
-                        message=f"Prohibited header '## {header_title}' in INDEX.md.",
-                        actionable=f"INDEX.md H2 headers must be one of: {sorted(INDEX_ALLOWED_H2)}",
+                        message=f"Prohibited header '## {header_title}' in {rel_path}.",
+                        actionable=f"{rel_path} H2 headers must be one of: {sorted(INDEX_ALLOWED_H2)}",
                     )
 
-        # Check strict decision patterns in INDEX.md outside code fences
+        # Check strict decision patterns in index outside code fences
         for pattern in _INDEX_DECISION_PATTERNS:
             if pattern.search(masked_content):
                 raise ValidationError(
                     rule="index_prohibited_content",
                     path=rel_path,
-                    message="Prohibited decision or technical debt content detected in INDEX.md.",
+                    message=f"Prohibited decision or technical debt content detected in {rel_path}.",
                     actionable="Move decision declarations and technical debt items to articles in decisions/.",
                 )
 
         # Check optional frontmatter if present
         if content.startswith("---\n"):
+            from brain79.config import get_wiki_root
+            from brain79.core.frontmatter import load_active_schema
+
+            w_root = (wiki_root or get_wiki_root()).resolve()
+            active_idx_schema = load_active_schema(w_root)
             try:
                 meta, body = parse_frontmatter(content)
-                meta = autofill_deterministic_fields(meta, rel_path, body=body)
+                meta = autofill_deterministic_fields(meta, rel_path, body=body, schema=active_idx_schema)
                 content = dump_frontmatter(meta, body)
-                validate_frontmatter(meta, rel_path)
-                validate_location_consistency(meta, rel_path)
+                validate_frontmatter(meta, rel_path, schema=active_idx_schema)
+                validate_location_consistency(meta, rel_path, schema=active_idx_schema)
             except FrontmatterError as e:
                 raise ValidationError(
                     rule="frontmatter_malformed",
                     path=rel_path,
                     message=str(e),
-                    actionable="Fix frontmatter syntax in INDEX.md.",
+                    actionable=f"Fix frontmatter syntax in {rel_path}.",
                 )
 
         return content
@@ -226,6 +240,8 @@ def validate_article_content(
     try:
         w_root = (wiki_root or get_wiki_root()).resolve()
         active_s = load_active_schema(w_root)
+    except SchemaConfigError:
+        raise
     except Exception:
         active_s = None
 
@@ -384,6 +400,8 @@ def check_anti_sprawl_overlap(
         from brain79.core.frontmatter import load_active_schema
         active_schema = load_active_schema(w_root)
         known_dirs = {prefix.split("/")[0] for prefix in active_schema.location_to_type.keys()}
+    except SchemaConfigError:
+        raise
     except Exception:
         known_dirs = {"decisions", "features", "architecture", "product", "topics", "context", "log", "changelog"}
     known_dirs.add(".brain-79")
@@ -432,6 +450,7 @@ def check_anti_sprawl_overlap(
     } | {normalize_wiki_rel_path(p) for p in related_list}
 
     rel_path_clean = normalize_wiki_rel_path(path)
+    from brain79.core.navigation import is_index_path
 
     # Collect existing and overlay candidate articles
     candidates: list[tuple[str, dict[str, Any]]] = []
@@ -439,7 +458,7 @@ def check_anti_sprawl_overlap(
     if overlay_fs:
         for ov_path, ov_content in overlay_fs.items():
             norm_ov = normalize_wiki_rel_path(ov_path)
-            if norm_ov == rel_path_clean or norm_ov in ("INDEX.md", "SCHEMA.md"):
+            if norm_ov == rel_path_clean or is_index_path(norm_ov) or norm_ov == "SCHEMA.md":
                 continue
             if norm_ov.startswith("_raw/") or norm_ov.startswith(".locks/"):
                 continue
@@ -455,7 +474,7 @@ def check_anti_sprawl_overlap(
 
     for md_file in sorted(w_root.rglob("*.md")):
         rel_e = md_file.relative_to(w_root).as_posix()
-        if rel_e == rel_path_clean or rel_e in ("INDEX.md", "SCHEMA.md"):
+        if rel_e == rel_path_clean or is_index_path(rel_e) or rel_e == "SCHEMA.md":
             continue
         if rel_e.startswith("_raw/") or rel_e.startswith(".locks/"):
             continue

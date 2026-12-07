@@ -163,6 +163,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             if parsed.harnesses.strip().lower() == "all"
             else [h.strip() for h in parsed.harnesses.split(",") if h.strip()]
         )
+        if parsed.upgrade:
+            from brain79.core.frontmatter import assert_schema_writable
+
+            assert_schema_writable(target_root / ".brain-79")
         init_project(
             target_root,
             install_git_hooks_flag=parsed.install_git_hooks,
@@ -270,8 +274,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
         parsed = parser.parse_args(sub_args)
         content = read_input_field(parsed.content_file, parsed.content_stdin, "content")
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.wiki import write_article
 
+        assert_schema_writable()
         write_article(parsed.path, content, force_validation_skip=parsed.force_validation_skip)
         _write_stdout(parsed.path)
         return 0
@@ -290,10 +296,12 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
         parsed = parser.parse_args(sub_args)
         from brain79.config import get_wiki_root
-        from brain79.core.frontmatter import get_schema_documentation, load_active_schema
+        from brain79.core.frontmatter import SchemaConfigError, get_schema_documentation, load_active_schema
 
         try:
             active_schema = load_active_schema(get_wiki_root())
+        except SchemaConfigError:
+            raise
         except Exception:
             active_schema = None
 
@@ -319,8 +327,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             help="Bypass schema validation on resulting content",
         )
         parsed = parser.parse_args(sub_args)
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.wiki import edit_article
 
+        assert_schema_writable()
         if parsed.edits_file:
             with open(parsed.edits_file, "r", encoding="utf-8") as f:
                 edits = json.load(f)
@@ -359,8 +369,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             help="Bypass schema validation and tag articles with force_validation_skipped",
         )
         parsed = parser.parse_args(sub_args)
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.wiki import write_many_articles
 
+        assert_schema_writable()
         if parsed.file:
             with open(parsed.file, "r", encoding="utf-8") as f:
                 articles = json.load(f)
@@ -449,8 +461,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             )
             or None
         )
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.wiki import save_raw_session
 
+        assert_schema_writable()
         saved_path = save_raw_session(session_summary, instructions)
         _write_stdout(saved_path)
         return 0
@@ -637,6 +651,11 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             action="store_true",
             help="Read wiki deviation justification from stdin",
         )
+        parser.add_argument(
+            "--agent-id",
+            default=None,
+            help="Optional agent identifier for scoped handoffs (overrides BRAIN79_AGENT_ID)",
+        )
         parsed = parser.parse_args(sub_args)
 
         summary = read_input_field(
@@ -653,8 +672,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             "wiki_deviation_justification",
         )
 
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.handoff import write_handoff
 
+        assert_schema_writable()
         rel_path = write_handoff(
             session_type=parsed.session_type,
             previous_handoff_ref=parsed.previous_handoff_ref,
@@ -681,6 +702,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             risks=parsed.risks,
             key_decisions=parsed.key_decisions,
             findings=parsed.findings,
+            agent_id=parsed.agent_id,
         )
         _write_stdout(rel_path)
         return 0
@@ -696,10 +718,15 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             default="latest",
             help="Handoff identifier or 'latest' (default: latest)",
         )
+        parser.add_argument(
+            "--agent-id",
+            default=None,
+            help="Optional agent identifier for scoped handoff resolution (overrides BRAIN79_AGENT_ID)",
+        )
         parsed = parser.parse_args(sub_args)
         from brain79.core.handoff import read_handoff
 
-        content, _ = read_handoff(parsed.handoff_ref)
+        content, _ = read_handoff(parsed.handoff_ref, agent_id=parsed.agent_id)
         _write_stdout(content)
         return 0
 
@@ -747,7 +774,9 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         report = lint_wiki()
 
         if parsed.format == "json":
-            org_issues = lint_organizational(wiki_root)
+            from brain79.core.lint import collect_wiki_lint_results
+
+            lint_res = collect_wiki_lint_results(wiki_root)
             issues_data = [
                 {
                     "rule": i.rule,
@@ -757,7 +786,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
                     "message": i.message,
                     "actionable": i.actionable,
                 }
-                for i in org_issues
+                for i in lint_res.org_issues
             ]
             _write_stdout(json.dumps({"issues": issues_data, "report": report}, indent=2))
         else:
@@ -890,6 +919,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             return merge_index_files(base_p, ours_p, theirs_p, wiki_root=wiki_root_opt)
 
         from brain79.config import get_wiki_root
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.navigation import (
             generate_quick_navigation,
             rebuild_navigation_registry,
@@ -897,6 +927,8 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
 
         wiki_root = get_wiki_root()
+        if parsed.regenerate or parsed.rebuild:
+            assert_schema_writable(wiki_root)
         if parsed.regenerate:
             res = regenerate_index_navigation(wiki_root, rebuild=parsed.rebuild)
             _write_stdout(res)
@@ -930,12 +962,15 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
         parsed = parser.parse_args(sub_args)
         from brain79.config import get_wiki_root
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.migration import migrate_wiki, suggest_relocations
 
         wiki_root = get_wiki_root()
         if parsed.suggest_relocations:
             _write_stdout(suggest_relocations(wiki_root))
             return 0
+        if not parsed.dry_run:
+            assert_schema_writable(wiki_root)
         report = migrate_wiki(wiki_root, dry_run=parsed.dry_run)
         _write_stdout(report)
         return 0
@@ -962,6 +997,11 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             default=4,
             help="Maximum number of governing articles to inline (default: 4)",
         )
+        parser.add_argument(
+            "--agent-id",
+            default=None,
+            help="Optional agent identifier for scoped handoff resolution (overrides BRAIN79_AGENT_ID)",
+        )
         parsed = parser.parse_args(sub_args)
         from brain79.core.orient import orient
 
@@ -969,6 +1009,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             task=parsed.task,
             paths=parsed.paths,
             max_articles=parsed.max_articles,
+            agent_id=parsed.agent_id,
         )
         _write_stdout(report)
         return 0
@@ -992,9 +1033,12 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
         parsed = parser.parse_args(sub_args)
         from brain79.config import get_wiki_root
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.handoff import purge_handoffs
 
         wiki_root = get_wiki_root()
+        if not parsed.dry_run:
+            assert_schema_writable(wiki_root)
         _write_stdout(purge_handoffs(wiki_root, apply=not parsed.dry_run))
         return 0
 
@@ -1024,8 +1068,11 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         parsed = parser.parse_args(sub_args)
 
         from brain79.config import get_wiki_root
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.session_commit import commit_session
 
+        commit_wiki_root = get_wiki_root()
+        assert_schema_writable(commit_wiki_root)
         raw_json = read_input_field(parsed.file, parsed.stdin, "session_commit_payload")
         payload_data = json.loads(raw_json)
         if not isinstance(payload_data, dict):
@@ -1033,7 +1080,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
 
         receipt = commit_session(
             payload_data,
-            wiki_root=get_wiki_root(),
+            wiki_root=commit_wiki_root,
             force_validation_skip=parsed.force_validation_skip,
         )
         lines = ["# Brain-79 — Session Commit Receipt", ""]
@@ -1096,6 +1143,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         parsed = parser.parse_args(sub_args)
         from pathlib import Path
         from brain79.config import get_project_root
+        from brain79.core.frontmatter import assert_schema_writable
         from brain79.core.init_project import update_project as run_update_project
 
         target_root = (
@@ -1103,6 +1151,8 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             if parsed.project_root
             else get_project_root()
         )
+        if not parsed.dry_run:
+            assert_schema_writable(target_root / ".brain-79")
         up_res = run_update_project(
             target_root,
             dry_run=parsed.dry_run,
@@ -1167,6 +1217,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         from pathlib import Path
         from brain79.config import get_project_root, get_wiki_root
         from brain79.core.doctor import run_doctor
+        from brain79.core.frontmatter import assert_schema_writable
 
         target_root = (
             Path(parsed.project_root).resolve()
@@ -1174,6 +1225,8 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             else get_project_root()
         )
         wiki_root = target_root / ".brain-79" if parsed.project_root else get_wiki_root()
+        if parsed.fix:
+            assert_schema_writable(wiki_root)
         doc_report = run_doctor(
             project_root=target_root,
             wiki_root=wiki_root,

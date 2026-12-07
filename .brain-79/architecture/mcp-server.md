@@ -1,6 +1,6 @@
 ---
 type: architecture
-summary: FastMCP server architecture, logging suppression, focused 9-tool surface, and lifecycle management
+summary: "FastMCP server architecture, logging suppression, focused 9-tool surface, and lifecycle management"
 stability: stable
 last_updated: 2026-11-26
 applies_to:

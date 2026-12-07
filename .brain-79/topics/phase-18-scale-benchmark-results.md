@@ -1,6 +1,6 @@
 ---
 type: topic
-summary: distilled scale stress test baseline results on v0.18.0 across tiers S, M, L, P_files, P_articles, concurrency, and anchor corpus resolving H-1 through H-8
+summary: "distilled scale stress test baseline results on v0.18.0 across tiers S, M, L, P_files, P_articles, concurrency, and anchor corpus resolving H-1 through H-8"
 status: active
 related:
   - architecture/benchmark-harnesses.md

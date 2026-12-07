@@ -1,26 +1,27 @@
 ---
 type: architecture
-summary: high-level overview of system architecture, active milestones, runtime invariants, and roadmap
+summary: "high-level overview of system architecture, active milestones, runtime invariants, and roadmap"
 stability: stable
 last_updated: 2026-12-01
 applies_to:
   - README.md
   - USER_GUIDE.md
   - ARCHITECTURE.md
-  - .brain-79/decisions/adr-*.md
-  - .brain-79/features/*.md
+  - ".brain-79/decisions/adr-*.md"
+  - ".brain-79/features/*.md"
   - src/brain79/__init__.py
   - src/brain79/core/__init__.py
 related:
   - architecture/roadmap-industrial-scale.md
   - decisions/adr-023-external-drift-lockfile.md
+  - decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md
 ---
 
 # Architecture — System current state
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.19.0.
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.20.0.
 
 ## Active subsystem topology
 
@@ -44,7 +45,7 @@ This document maintains a high-level summary of the repository's current archite
 
 ## System invariants and invariant guards
 
-- **Wiki primacy**: long-term wiki in `.brain-79/` is the absolute source of truth over tactical handoffs (guarded by `index_desync` and disk-reconciled `.navigation_registry.json`).
+- **Wiki primacy & hierarchical bounded routing**: long-term wiki in `.brain-79/` is the absolute source of truth over tactical handoffs (guarded by `index_desync`, disk-reconciled `.navigation_registry.json`, `schema_version: 3` hierarchical `<section>/INDEX.md` + deterministic `<section>/INDEX-<0..f>.md` sharding, `x_*` extension keys, and scoped `handoffs/<scope_slug>/` layout per `ADR-024`).
 - **External drift lockfile & hash-free Markdown**: machine-managed `digest`, `count`, and leaf `targets` live in Git-tracked `.brain-79/drift.lock` (`version: "2.0"`), protected by `brain79 merge-drift-lock` (`ADR-023`), while Markdown frontmatter remains hash-free.
 - **Zero-modification idempotence**: wiki updates strictly require real repository mutations; synthetic documentation churn is rejected.
 - **Synchronous write validation**: writes to `.brain-79/` are validated against schema rules prior to disk mutation.
@@ -57,8 +58,8 @@ This document maintains a high-level summary of the repository's current archite
 
 ## Immediate focus and maintenance
 
-- **Shipped (`v0.19.0`)**: Phase 18 (`SPEC-018`) deterministic 7-tier scale stress test harness, vendored 61-article real-wiki anchor corpus, multi-OS Tier `S` CI smoke workflow, and empirical `H-1`–`H-8` baseline diagnosis confirming `INDEX.md` format walls (`H-1`), `O(articles x files)` glob wall (`H-4`), `ci-check` full-repo scan (`H-3`), 500-article retrieval drop (`H-5`), and 50k-file silent freshness timeout (`H-8`) while refuting `drift.lock` contention (`H-6`).
-- **Upcoming (`v0.20.0`–`v0.24.0`)**: Phase 19 scale-ready on-disk contract and format freeze (`v0.20.0`, narrowed to hierarchical index + forward-compatible schema) gates Phase 20 PyPI distribution (`v0.21.0`); Phase 21 product umbrella governance + `BUG-011` (`v0.22.0`) and confirmed Phase 22 hot-path performance engine (`v0.23.0`) follow, with Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand.
+- **Shipped (`v0.20.0`)**: Phase 19 (`SPEC-019`, `ADR-024`) scale-ready on-disk contract, tail-bounded `orient()`, and format freeze—hierarchical bounded routing index (`schema_version: 3`, `index_layout: hierarchical`) with deterministic 1-hex-digit sharding above `effective_shard_threshold`, unified `SchemaConfigError` + `x_*` extension namespace + forward-compatible read-only skew (`assert_schema_writable()` fail-closed across 12 mutators), scoped `handoffs/<scope_slug>/` layout (`schema_version: 2`, `worktree_id`), lossless cross-day idempotent `brain79 migrate --apply`, and Phase 18 format-wall clearance (`H-1` refuted on `S`–`L`, `ADR-024`).
+- **Upcoming (`v0.21.0`–`v0.24.0`)**: Phase 20 PyPI distribution (`v0.21.0`, unblocked by Phase 19 format freeze); Phase 21 product umbrella governance + `BUG-011` (`v0.22.0`) and confirmed Phase 22 hot-path performance engine (`v0.23.0`) follow, with Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand.
 
 ---
 

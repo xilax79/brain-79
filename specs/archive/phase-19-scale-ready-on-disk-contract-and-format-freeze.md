@@ -2,9 +2,9 @@
 spec_id: SPEC-019
 title: Scale-ready on-disk contract and format freeze
 target_version: 0.20.0
-status: approved
+status: implemented
 owner: xilax79
-last_updated: 2026-12-01
+last_updated: 2026-12-04
 related_wiki:
   - architecture/roadmap-industrial-scale.md
   - architecture/current-state.md
@@ -234,7 +234,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-1 — Canonical index classifier and zero cross-module leakage
 - **Verifies**: `R-1.1`, `R-1.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_is_index_path_and_16_subsystem_exclusion`
 - **Given**: a hierarchical `schema_version: 3` wiki containing `INDEX.md`, `features/INDEX.md`, `features/INDEX-a.md`, `features/auth.md`, and an umbrella article with `applies_to: [".brain-79/features/*.md"]`.
 - **When**: `is_index_path()` (including Windows `\`, leading `.brain-79/`, `..`, uppercase hex, `_raw/INDEX.md`, `handoffs/INDEX.md`), `check_article_drift()`, `rank_context_articles()`, `compute_wiki_digest()`, `changed_wiki_articles`, `collect_wiki_stats()`, `list_articles()`, `search_articles()`, `orient()`, `lint_organizational()`, and `run_ci_check()` execute.
 - **Then**: only valid depth-0/depth-1 index paths match `is_index_path()`, and all generated index files are excluded from umbrella `applies_to` drift, all 12 article-only lint checks, TF-IDF ranking, `unread_active`, `list_articles`/`search_articles`, `wiki_digest`, governed article counts, and non-ephemeral PR diffs, while `features/auth.md` is tracked normally.
@@ -242,7 +242,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-2 — Hierarchical root, section indexes, and deterministic hex sharding
 - **Verifies**: `R-1.2`, `R-1.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_hierarchical_generation_sharding_pruning_and_lint`
 - **Given**: a `schema_version: 3` wiki with 150 articles in `features/` (exceeding `effective_shard_threshold = 120`), 10 articles in `architecture/`, 1 root-level article, and a custom `backlink_label`.
 - **When**: `regenerate_index_navigation()` and `brain79 lint --strict` run (with default `DEFAULT_INDEX_MAX_LINES = 150` and no env override).
 - **Then**: root `INDEX.md` lists section links with `(<N> articles)` plus `### General` for the root article (`<= 30` lines); `architecture/INDEX.md` (`index_kind: section`) lists all 10 articles alphabetically with active `backlink_label`; `features/INDEX.md` (`index_kind: section_hub`) links only to non-empty `features/INDEX-<hex>.md` (`index_kind: shard`) files; every index file is `<= 150` lines; adding a 151st feature modifies only one shard file; deleting all articles in a section prunes its obsolete index file(s); and `brain79 lint --strict` exits `0` with 0 errors, 0 warnings, and 0 orphans.
@@ -250,7 +250,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-3 — Orphan detection and `index_desync` across hierarchy
 - **Verifies**: `R-1.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_root_only_bfs_orphan_and_hierarchy_desync`
 - **Given**: a hierarchical wiki where (a) a rogue `topics/INDEX.md` exists unlinked from root `INDEX.md`, and (b) a leaf article `features/missing.md` exists on disk but is removed from `features/INDEX.md`.
 - **When**: `brain79 lint --strict` runs in each case.
 - **Then**: case (a) flags `topics/INDEX.md` (and any article reachable only from it) as orphans because only root `INDEX.md` seeds BFS; case (b) emits `index_desync` error (`exit 1`).
@@ -258,7 +258,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-4 — `SCHEMA.md` `index_max_lines` precedence, shard clamp, and `flat` dual-read
 - **Verifies**: `R-1.3`, `R-1.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_flat_v2_dual_read_and_shard_threshold_clamp`, `tests/test_phase19_schema_v3_contract.py::test_get_index_max_lines_precedence_and_curate`
 - **Given**: (a) a `schema_version: 2` wiki without `index_layout`, and (b) a wiki declaring `index_max_lines: 60` in `SCHEMA.md` both with and without `BRAIN79_INDEX_MAX_LINES=250`.
 - **When**: `regenerate_index_navigation()`, `get_index_max_lines()`, and `brain79 lint --strict` run.
 - **Then**: case (a) preserves flat `INDEX.md` with zero section indexes created and passes strict lint; case (b) resolves `60` from `SCHEMA.md` (clamping `effective_shard_threshold` to `40`), resolves `250` when `BRAIN79_INDEX_MAX_LINES=250` overrides it, and `curate.py` reflects the resolved limit.
@@ -266,7 +266,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-5 — Atomic rollback of hierarchical indexes in `session_commit` and `write_many_articles`
 - **Verifies**: `R-1.5`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_hierarchical_index_rollback_session_commit_and_write_many`
 - **Given**: a hierarchical `schema_version: 3` wiki where `regenerate_index_navigation()` raises an injected `OSError` / `filelock.Timeout` midway after writing a new `topics/INDEX.md` and modifying `INDEX.md`.
 - **When**: `commit_session()` and `write_many_articles()` execute.
 - **Then**: both fail cleanly (CLI exit `3`), root `INDEX.md`, `.navigation_registry.json`, and `drift.lock` are restored atomically byte-for-byte, and the newly created `topics/INDEX.md` is removed.
@@ -274,7 +274,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-6 — 3-way merge driver across flat, root, section, shard, empty-base, and mismatch
 - **Verifies**: `R-1.6`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_merge_driver_all_variants_empty_base_delta_and_mismatch`, `tests/test_phase19_hierarchical_index.py::test_gitattributes_depth_bounded_rules`
 - **Given**: concurrent Git branches modifying (a) flat `INDEX.md`, (b) hierarchical root `INDEX.md` (both branches adding 1 feature: `40 -> 41` on each), (c) `features/INDEX.md` (disjoint new features with section-relative links), (d) `features/INDEX-a.md` (empty `%O` concurrent shard creation), and (e) unsharded `section` vs sharded `section_hub` mismatch, in a repo configured with exact depth-bounded `.brain-79/.gitattributes`.
 - **When**: `git merge` invokes `brain79 navigate --merge-driver %O %A %B`.
 - **Then**: (a), (c), and (d) merge cleanly with exit `0`; (b) reconciles the feature count additively to `42` with exit `0`; (e) fails closed with exit `1` and conflict markers; and `.gitattributes` preserves literal `INDEX.md merge=brain79-index` alongside `*/INDEX.md`, `*/INDEX-[0-9a-f].md`, `_raw/** !merge`, and `handoffs/** !merge`.
@@ -282,7 +282,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-7 — Bounded `orient()` inlining and `stats` hierarchical telemetry
 - **Verifies**: `R-1.7`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_hierarchical_index.py::test_orient_root_only_inlining_and_stats_telemetry`
 - **Given**: a hierarchical `schema_version: 3` wiki with 150+ articles across 6 sections.
 - **When**: `brain79 orient --task "..."` and `brain79 stats --format json` execute.
 - **Then**: `orient()` inlines root `INDEX.md` (not section/shard index bodies), keeps `index_share < 0.25`, inlines ranked governing articles without hitting the zero-inlining cliff, `stats["wiki"]` reports `index_layout == "hierarchical"`, `section_index_count >= 6`, and `max_index_file_lines <= 150`, and `stats["context_budget"]["full_wiki_chars"] == total_chars + index_chars`.
@@ -290,7 +290,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-8 — `schema_version` validation, `x_*` + nested YAML round-trip, and forward-compat guard
 - **Verifies**: `R-2.1`, `R-2.2`, `R-2.3`, `R-2.4`, `R-2.5`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_phase19_schema_v3_contract.py::test_schema_config_validation_raises_and_propagates`, `tests/test_phase19_schema_v3_contract.py::test_x_ext_and_nested_yaml_roundtrip`, `tests/test_phase19_schema_v3_contract.py::test_unknown_key_policy_warn_and_advisories`, `tests/test_phase19_schema_v3_contract.py::test_forward_compat_readonly_and_12_mutators_fail_closed`
 - **Given**: (a) an article with scalar and nested-dict `x_*` keys (`x_meta: {owner: payments, tier: 1}`) and a `SCHEMA.md` with `merge_queue: {mode: squash, max_retries: 2}`, (b) wikis with invalid `index_layout: invalid`, `index_max_lines: 999`, or non-dict `merge_queue`, (c) a wiki with `unknown_key_policy: warn` and a non-`x_*` unknown key, and (d) a wiki with `schema_version: 99`, an older/missing `AGENTS.md`, and a non-`x_*` unknown key.
 - **When**: `validate_frontmatter()`, `dump_frontmatter()`, `brain79 lint --strict --format json`, `brain79 orient`, `brain79 stats --format json`, `brain79 doctor`, and all 12 mutating commands execute.
 - **Then**: (a) passes strict write, lint, and `sync_schema_file` with nested dicts round-tripped losslessly; (b) raises `SchemaConfigError` (exit `1`) across callers without silent fallback; (c) allows writes and emits `severity="info"` in `lint`; (d) succeeds with exit `0` on all read-only commands (emitting forward-skew notice in `orient` despite missing `AGENTS.md`, `status="info"` in `doctor`, valid JSON stdout on `--format json`, and `info`-downgraded unknown key), while all 12 mutating commands fail closed with exit `1`.
@@ -298,7 +298,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-9 — Scoped multi-agent/worktree `handoffs/` layout, freshness, and purge
 - **Verifies**: `R-3.1`, `R-3.2`, `R-3.3`, `R-3.4`, `R-3.5`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_format_stability_contract.py::test_scoped_handoff_write_and_traversal_sanitization`, `tests/test_format_stability_contract.py::test_scoped_handoff_worktree_id_and_recency_discovery`, `tests/test_format_stability_contract.py::test_handoff_freshness_ancestor_walk_and_index_exclusion`, `tests/test_format_stability_contract.py::test_purge_handoffs_and_doctor_hygiene_recursive`
 - **Given**: a custom-named `schema_version: 3` wiki (`tmp_path / "custom_wiki"`) containing a legacy flat handoff (`handoffs/2026-01-10-120000-legacy.md`), a stray file in a scope dir, and two agents (`agent_a`, `agent/../../escape`) writing concurrent handoffs via CLI `--agent-id` / `commit_session(handoff=...)` including inside a linked Git worktree.
 - **When**: `write_handoff()`, `_resolve_handoff_path()`, `compute_handoff_freshness(..., wiki_root=None)`, `_has_recent_wiki_writes()`, `doctor`, and `purge_handoffs(apply=True)` execute.
 - **Then**: new handoffs land under sanitized `handoffs/<scope_slug>/handoff-<ts>-<rand4>.md` (`schema_version: 2`, `worktree_id: wt-<12-hex>` in linked worktrees) with zero path traversal and zero collisions; `compute_handoff_freshness(..., wiki_root=None)` resolves `custom_wiki` via `"handoffs"` ancestor walk and ignores section index regeneration in `wiki_digest`, `changed_wiki_articles`, and `_has_recent_wiki_writes()`; `_resolve_handoff_path()` resolves both nested and legacy flat refs by recency preferring `agent_id` → `worktree_id` → `git_branch`; `doctor` selects newest handoff by recency; and `purge_handoffs(apply=True)` removes all nested files (including stray files) and empty scope dirs while preserving `.gitkeep`.
@@ -306,7 +306,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-10 — Lossless cross-day idempotent `migrate --apply`, `ADR-024`, and golden compatibility suite
 - **Verifies**: `R-4.1`, `R-4.2`, `R-4.3`, `R-4.4`
 - **Method**: `test`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_format_stability_contract.py::test_migrate_dry_run_and_lossless_cross_day_idempotent_apply`, `tests/test_format_stability_contract.py::test_v2_dual_read_and_v3_hierarchical_golden_contract`, `tests/test_format_stability_contract.py::test_adr_024_published_and_valid`
 - **Given**: a realistic `schema_version: 2` flat repository with active articles (including nested `x_*` keys), valid `drift.lock` v2.0, custom `SCHEMA.md` extensions, and flat historical handoffs.
 - **When**: `brain79 migrate` (dry-run), `brain79 migrate --apply` (pass 1), `brain79 migrate --apply` (pass 2 on a simulated next calendar day), `brain79 lint --strict`, `brain79 doctor`, and `tests/test_format_stability_contract.py` execute.
 - **Then**: dry-run reports schema/`.gitattributes`/`.gitignore`/index transitions with zero disk mutations; pass 1 upgrades `SCHEMA.md` to v3, clears schema cache, updates `.gitattributes`, generates hierarchical indexes even with zero article edits, preserves `drift.lock` digests and flat handoffs with zero drift masking, and passes `lint --strict` + `doctor`; pass 2 reports 0 changes and preserves `SCHEMA.md` `last_updated` byte-identically; `ADR-024` exists with `status: accepted`; and all golden compatibility + aligned legacy suites pass.
@@ -314,7 +314,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 ### AC-11 — Phase 18 scale benchmark alignment and format-wall clearance (`S`–`L`)
 - **Verifies**: `R-5.1`, `R-5.2`
 - **Method**: `demo`
-- **Test ref**: `TBD`
+- **Test ref**: `tests/test_scale_generator.py`, `tests/test_scale_concurrency.py`, `tests/test_scale_metrics.py`, `scripts/run_scale_benchmark.py` (`--mode measure --tiers S,M,L` & `--mode concurrency --tiers M`)
 - **Given**: the updated Phase 18 benchmark harness (`benchmarks/scale/`) and a `v0.20.0` release candidate implementing `SPEC-019`.
 - **When**: `uv run pytest tests/test_scale_*.py` runs, followed by `scripts/run_scale_benchmark.py --mode measure --tiers S,M,L --repeat 3 --skip-soak` and `--mode concurrency --tiers M`.
 - **Then**: all scale unit tests pass (including cross-day determinism with multi-index `simulated_wall_date` + `-<rand4>` handoff normalization, `rglob` handoff count, and section-index conflict classification under `"INDEX.md"`); `S:index_share <= 0.25`, `M:index_share <= 0.25`, `L:index_share <= 0.25`, `L:orient_tokens <= 16_000`, `L:lint_clean == True`, `L:zero_inlining_cliff == False`, and `M:unresolved_index_or_lock_conflicts == 0` all pass; and `H-1` flips from `CONFIRMED` to `REFUTED`.
@@ -360,10 +360,10 @@ uv run python scripts/run_scale_benchmark.py --mode concurrency --tiers M --out 
 
 ## Wiki distillation checklist (post-implementation)
 
-- [ ] Execute every row in `## Wiki impact map` (ADR-018 compliant, `<= 20 KB`, non-overlapping `applies_to`).
-- [ ] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
-- [ ] Record `ADR-024` in `.brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md` (`status: accepted`).
-- [ ] Run `brain79 migrate --apply` on this repository's own `.brain-79/` so `SCHEMA.md` upgrades to `schema_version: 3` and `brain79 doctor` exits `0`.
-- [ ] Add release notes in `CHANGELOG.md` and `.brain-79/changelog/v0-20-0.md`.
-- [ ] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link.
-- [ ] Set frontmatter `status: implemented` and move this file to `specs/archive/`.
+- [x] Execute every row in `## Wiki impact map` (ADR-018 compliant, `<= 20 KB`, non-overlapping `applies_to`).
+- [x] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
+- [x] Record `ADR-024` in `.brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md` (`status: accepted`).
+- [x] Run `brain79 migrate --apply` on this repository's own `.brain-79/` so `SCHEMA.md` upgrades to `schema_version: 3` and `brain79 doctor` exits `0`.
+- [x] Add release notes in `CHANGELOG.md` and `.brain-79/changelog/v0-20-0.md`.
+- [x] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link.
+- [x] Set frontmatter `status: implemented` and move this file to `specs/archive/`.

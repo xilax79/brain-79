@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: external drift.lock Merkle tracking, multi-hop DAG propagation, zero-diff verified_articles, Guard C AST verification, and Hard Session Ripple Gate
+summary: "external drift.lock Merkle tracking, multi-hop DAG propagation, zero-diff verified_articles, Guard C AST verification, and Hard Session Ripple Gate"
 status: shipped
-version: 0.18.0
+version: 0.20.0
 applies_to:
   - src/brain79/core/drift.py
   - src/brain79/core/context.py
@@ -55,7 +55,7 @@ The Transitive Drift Detection and Ripple Guard subsystem prevents documentation
 ### 5. Unbounded Signal 1 context & working-tree auto-binding (`orient.py`, `context.py`)
 - **Unbounded Signal 1**: `rank_context_articles()` preserves 100% of direct `applies_to` matches without `top_n=4` truncation.
 - **Working-tree auto-binding**: when `paths` is omitted in `orient()`, dirty or modified git files are discovered and ranked automatically.
-- **Mandatory reading manifest**: surfaces excess governing articles when inlined content exceeds the 64 KB token budget.
+- **Mandatory reading manifest**: surfaces excess governing articles when inlined content plus reserved manifest/unread tail exceeds `MAX_ORIENT_INLINE_CHARS` (`64_000` chars / `16_000` tokens).
 
 ### 6. Session impact checklist (`curate.py`)
 - `prepare_curation_guide()` cross-references modified workspace files against governing articles, outputting a pre-commit checklist.
@@ -66,7 +66,7 @@ The Transitive Drift Detection and Ripple Guard subsystem prevents documentation
   - **Pass 2**: upfront `load_drift_lock()` check, Anti-sprawl check (2a), digest staging into `lock_staging` (2b), verified article review (2c), and **Hard Session Ripple Gate (2d)** evaluating `art_path in lock_staging["articles"]` or legacy `applies_to_digest` plus `"conflict": true` articles so hash-free frontmatter never disables `unresolved_session_ripple`.
   - **Zero-diff `verified_articles` & conflict blocking**: Pass 2c rejects `"conflict": true` entries with `verified_article_conflict_forbidden` (`strict`/`balanced`), updates only `lock_staging["articles"][v_path]` without modifying `.md` files (`writes`/`edits` take precedence if both name an article), and preserves `.md` `git diff` empty.
   - **Guard C (`core/ast_guards/`)**: `orchestrator.py` and `python_inspector.py` delegate baseline commit lookup to shared `resolve_article_baseline_commit()` with two-pass bounded first-parent history (`%P` parent resolution, migration-commit skipping, and article-only Pass 2 fallback).
-  - **Pass 3 & Pass 4**: atomic multi-file disk persistence and `.brain-79/drift.lock` write with full byte-for-byte rollback (including unlinking newly created `drift.lock`), followed by post-persistence handoff emission.
+  - **Pass 3 & Pass 4**: atomic multi-file disk persistence and `.brain-79/drift.lock` write with full byte-for-byte rollback (including unlinking newly created `drift.lock` and snapshotting/restoring root `INDEX.md` plus all `<section>/INDEX*.md` on `OSError`/`TimeoutError`/`filelock.Timeout`, unlinking newly created index files), followed by post-persistence handoff emission (`schema_version: 2` scoped layout when `handoff_layout: scoped`). `drift.py` excludes `is_index_path()` from `applies_to` glob matching and `session_commit()` honors `assert_schema_writable()`.
 
 ## Key invariants and error codes
 
