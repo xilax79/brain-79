@@ -103,6 +103,28 @@ PRE_IMPLEMENTATION_STATUSES: frozenset[str] = frozenset({
     "planned",
 })
 
+RETIRED_STATUSES: frozenset[str] = INACTIVE_STATUSES - {"legacy"}
+
+
+def _status_value(meta: dict[str, Any], key: str) -> str:
+    return str(meta.get(key) or "").strip().lower()
+
+
+def is_non_retired(meta: dict[str, Any]) -> bool:
+    """Return True when neither status nor stability is retired (legacy counts as present)."""
+    return _status_value(meta, "status") not in RETIRED_STATUSES and _status_value(meta, "stability") not in RETIRED_STATUSES
+
+
+def is_corpus_active(meta: dict[str, Any]) -> bool:
+    """Return True when neither status nor stability is inactive (legacy excluded)."""
+    return _status_value(meta, "status") not in INACTIVE_STATUSES and _status_value(meta, "stability") not in INACTIVE_STATUSES
+
+
+def is_strictly_active(meta: dict[str, Any]) -> bool:
+    """Return True when neither status nor stability is inactive or pre-implementation."""
+    excluded = INACTIVE_STATUSES | PRE_IMPLEMENTATION_STATUSES
+    return _status_value(meta, "status") not in excluded and _status_value(meta, "stability") not in excluded
+
 
 # Built-in Profiles & Ontologies
 SOFTWARE_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
@@ -151,12 +173,13 @@ SOFTWARE_PROFILE_SCHEMA: dict[str, dict[str, Any]] = {
             "supersedes",
             "related",
             "owner",
+            "status",
             "applies_to",
             "applies_to_digest",
             "applies_to_count",
             "allow_overlapping_governance",
         ],
-        "enum": {},
+        "enum": {"status": ["draft", "active", "archived", "deprecated", "superseded", "legacy"]},
         "required_sections": [["Overview", "Problem", "Executive Summary", "Vision"]],
     },
     "architecture": {
@@ -430,6 +453,7 @@ class ActiveSchema:
     index_max_lines: int | None = None
     unknown_key_policy: Literal["strict", "warn"] = "strict"
     handoff_layout: Literal["flat", "scoped"] = "flat"
+    foundational_anchor_severity: Literal["info", "warning"] = "info"
     merge_queue: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -485,6 +509,7 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
     index_max_lines: int | None = None
     unknown_key_policy: Literal["strict", "warn"] = "strict"
     handoff_layout: Literal["flat", "scoped"] = "flat"
+    foundational_anchor_severity: Literal["info", "warning"] = "info"
     merge_queue: dict[str, Any] = {}
 
     if schema_file.exists():
@@ -559,6 +584,17 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
                     handoff_layout = "scoped" if raw_hl.strip() == "scoped" else "flat"
                 else:
                     handoff_layout = "scoped" if schema_version >= 3 else "flat"
+
+                raw_fas = meta.get("foundational_anchor_severity")
+                if raw_fas is not None:
+                    if isinstance(raw_fas, bool) or not isinstance(raw_fas, str) or raw_fas.strip() not in ("info", "warning"):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message=f"Invalid foundational_anchor_severity '{raw_fas}' in SCHEMA.md; expected 'info' or 'warning'.",
+                            actionable="Set 'foundational_anchor_severity' in .brain-79/SCHEMA.md to 'info' or 'warning'.",
+                        )
+                    foundational_anchor_severity = "warning" if raw_fas.strip() == "warning" else "info"
 
                 raw_mq = meta.get("merge_queue")
                 if raw_mq is not None:
@@ -640,6 +676,7 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
         index_max_lines=index_max_lines,
         unknown_key_policy=unknown_key_policy,
         handoff_layout=handoff_layout,
+        foundational_anchor_severity=foundational_anchor_severity,
         merge_queue=merge_queue,
     )
     _SCHEMA_CACHE[cache_key] = active
@@ -689,7 +726,9 @@ def infer_type_for_path(path: str, schema: ActiveSchema | None = None) -> str | 
     return None
 
 
-def generate_frontmatter_template(target_type: str, schema: ActiveSchema | None = None) -> str:
+def generate_frontmatter_template(
+    target_type: str, schema: ActiveSchema | None = None, *, wiki_rel: str | None = None
+) -> str:
     """Generate a ready-to-paste frontmatter snippet for target type."""
     today = date.today().isoformat()
     active_schema = schema if schema is not None else load_active_schema()
@@ -706,7 +745,23 @@ def generate_frontmatter_template(target_type: str, schema: ActiveSchema | None 
     elif target_type == "architecture":
         return f"---\ntype: architecture\nsummary: <one-line summary of architecture>\nstability: experimental  # <experimental|stable|archived|legacy>\n{applies_line}last_updated: {today}\n---"
     elif target_type == "product":
-        return f"---\ntype: product\nsummary: <one-line summary of product vision or domain>\nlast_updated: {today}\n---"
+        if active_schema.profile != "software":
+            return f"---\ntype: product\nsummary: <one-line summary of product vision or domain>\nlast_updated: {today}\n---"
+        resolved_wiki_rel = wiki_rel
+        if resolved_wiki_rel is None:
+            resolved_wiki_rel = ".brain-79"
+            try:
+                from brain79.config import get_project_context, get_project_root, get_wiki_root
+                from brain79.core.validation import resolve_wiki_rel_posix
+
+                ctx = get_project_context()
+                if ctx is not None:
+                    resolved_wiki_rel = resolve_wiki_rel_posix(ctx.wiki_root, ctx.project_root)
+                else:
+                    resolved_wiki_rel = resolve_wiki_rel_posix(get_wiki_root(), get_project_root())
+            except Exception:
+                resolved_wiki_rel = ".brain-79"
+        return f"---\ntype: product\nsummary: <one-line summary of product vision or domain>\napplies_to:\n  - \"{resolved_wiki_rel}/features/*.md\"\nlast_updated: {today}\n---"
     elif target_type == "context":
         return f"---\ntype: context\nsummary: <one-line summary of project context or goals>\nlast_updated: {today}\n---"
     elif target_type == "topic":

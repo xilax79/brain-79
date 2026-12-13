@@ -339,6 +339,10 @@ def brain79_session_commit(
             lines.append("\n### Warnings:")
             for w in receipt["warnings"]:
                 lines.append(f"- ⚠️ {w}")
+        if receipt.get("advisories"):
+            lines.append("\n### Advisories:")
+            for a in receipt["advisories"]:
+                lines.append(f"- 💡 {a}")
         return "\n".join(lines)
     except ValidationError as exc:
         return f"Commit Validation Failed:\n{exc.format_user_message()}"

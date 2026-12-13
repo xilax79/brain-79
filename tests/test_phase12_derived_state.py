@@ -23,6 +23,7 @@ from brain79.core.drift import (
     rebuild_drift_manifest,
 )
 from brain79.core.init_project import init_project, sync_wiki_gitignore, update_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.navigation import (
     REGISTRY_FILENAME,
     load_registry,
@@ -161,6 +162,8 @@ class TestNavigationRegistryRebuild:
     def test_rebuild_navigation_registry_scans_sorts_and_excludes(self, tmp_path: Path) -> None:
         init_project(tmp_path, auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = tmp_path / ".brain-79"
+        # Restore the empty-wiki precondition this registry test was written against.
+        strip_seeded_foundational_articles(wiki_root)
 
         _write_md(
             wiki_root / "features" / "zeta.md",
@@ -200,6 +203,7 @@ class TestNavigationRegistryRebuild:
     def test_rebuild_navigation_registry_handles_read_only_gracefully(self, tmp_path: Path) -> None:
         init_project(tmp_path, auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = tmp_path / ".brain-79"
+        strip_seeded_foundational_articles(wiki_root)
         _write_md(
             wiki_root / "topics" / "note.md",
             "---\ntype: topic\nsummary: a note\n---\n\n# Note\n\nContent.\n",
@@ -213,6 +217,7 @@ class TestNavigationRegistryRebuild:
     def test_load_registry_auto_rebuilds_when_missing_or_corrupt(self, tmp_path: Path) -> None:
         init_project(tmp_path, auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = tmp_path / ".brain-79"
+        strip_seeded_foundational_articles(wiki_root)
         _write_md(
             wiki_root / "features" / "auth.md",
             "---\ntype: feature\nsummary: authentication flow\n---\n\n# Auth\n\nDetails.\n",
@@ -243,6 +248,7 @@ class TestNavigationRegistryRebuild:
 
         init_project(tmp_path, auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = tmp_path / ".brain-79"
+        strip_seeded_foundational_articles(wiki_root)
         _write_md(
             wiki_root / "features" / "alpha.md",
             "---\ntype: feature\nsummary: alpha summary\n---\n\n# Alpha\n\nAlpha.\n",
@@ -345,6 +351,7 @@ class TestNavigationRegistryRebuild:
     def test_navigate_rebuild_cli_and_mcp(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         init_project(tmp_path, auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = tmp_path / ".brain-79"
+        strip_seeded_foundational_articles(wiki_root)
         _write_md(
             wiki_root / "features" / "billing.md",
             "---\ntype: feature\nsummary: billing subsystem\n---\n\n# Billing\n\nDetails.\n",

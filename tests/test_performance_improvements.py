@@ -16,6 +16,7 @@ from brain79.core.init_project import init_project
 from brain79.core.navigation import load_registry, regenerate_index_navigation
 from brain79.core.wiki import edit_article, read_article, write_article, write_many_articles
 from brain79.server import brain79_session_commit, mcp
+from conftest import strip_seeded_foundational_articles
 
 
 @pytest.fixture
@@ -24,6 +25,8 @@ def setup_wiki(tmp_path: Path) -> Path:
     project_dir.mkdir()
     set_project_root(project_dir)
     init_project(project_dir)
+    # Restore the empty-wiki precondition this write-health test was written against.
+    strip_seeded_foundational_articles(project_dir / ".brain-79")
     return project_dir
 
 

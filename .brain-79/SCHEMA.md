@@ -5,6 +5,7 @@ last_updated: 2026-12-04
 index_layout: hierarchical
 unknown_key_policy: strict
 handoff_layout: scoped
+foundational_anchor_severity: info
 ---
 
 # Brain-79 — Wiki schema (normative)

@@ -956,6 +956,12 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             help="Apply changes to files (destructive, requires explicit flag)",
         )
         parser.add_argument(
+            "--anchor-product",
+            action="store_true",
+            default=False,
+            help="Anchor an unanchored primary product article even when newer features exist (surfaces drift).",
+        )
+        parser.add_argument(
             "--suggest-relocations",
             action="store_true",
             help="Suggest recommended folder locations based on inferred document type",
@@ -971,7 +977,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             return 0
         if not parsed.dry_run:
             assert_schema_writable(wiki_root)
-        report = migrate_wiki(wiki_root, dry_run=parsed.dry_run)
+        report = migrate_wiki(wiki_root, dry_run=parsed.dry_run, anchor_product=parsed.anchor_product)
         _write_stdout(report)
         return 0
 
@@ -1100,6 +1106,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             lines.append("\n### Warnings:")
             for w in receipt["warnings"]:
                 lines.append(f"- ⚠️ {w}")
+        if receipt.get("advisories"):
+            lines.append("\n### Advisories:")
+            for a in receipt["advisories"]:
+                lines.append(f"- 💡 {a}")
         _write_stdout("\n".join(lines))
         return 0
 

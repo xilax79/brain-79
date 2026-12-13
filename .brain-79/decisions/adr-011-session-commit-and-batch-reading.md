@@ -68,4 +68,12 @@ We introduced **Phase 3: Zero-Turn Session Execution**, completing the Two-Call 
 
 ---
 
+SPEC-021 Stage 1: `commit_session()` builds `orig_states`/`semantically_touched` at Pass 2 start, scans hand-authored unlocked umbrellas for Guard B and ripple, stages the empty-section sentinel, and routes `missing_foundational_article` notices to `advisories` (or `warnings` under `foundational_anchor_severity: warning`).
+
+SPEC-021 Stage 1 refinement: the `semantically_touched` computation uses a typed helper comparing volatile-excluded wiki digests of virtual versus original content.
+
+SPEC-021 fix-s1-c1 (F-1): the Pass 2c verified-only lock-staging site now also stages `EMPTY_SECTION_WILDCARD_DIGEST` for a strictly active zero-target intra-wiki section-wildcard umbrella, closing the verified day-0 `0 -> 1` drift blind spot (fifth R-1.6.2 site).
+
+SPEC-021 Stage 2: no `commit_session()` protocol change; the governed CLI gained `migrate --anchor-product`, whose anchoring writes flow through the existing two-phase `migrate_wiki()` and drift-lock staging.
+
 [← Back to Index](../INDEX.md)

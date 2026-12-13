@@ -673,6 +673,147 @@ def update_project(
     }
 
 
+_SEEDED_PRODUCT_SUMMARY = "product overview and domain scope"
+_SEEDED_ARCHITECTURE_SUMMARY = "high-level system architecture overview"
+_SEEDED_EXCERPT_MAX_CHARS = 300
+
+
+def _sourced_project_info(project_root: Path) -> tuple[str | None, str | None]:
+    """Return (title, first_paragraph) sourced verbatim from project metadata.
+
+    Prefers the README heading and first meaningful paragraph; falls back to
+    the project name declared in pyproject.toml / package.json. Any unreadable
+    or garbled source yields ``None`` pieces instead of raising.
+    """
+    title: str | None = None
+    paragraph: str | None = None
+    for readme_name in ("README.md", "README"):
+        readme_path = project_root / readme_name
+        if not readme_path.is_file():
+            continue
+        try:
+            lines = readme_path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        collected: list[str] = []
+        for line in lines:
+            stripped = line.strip()
+            if title is None:
+                heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", stripped)
+                if heading:
+                    title = heading.group(1).strip() or None
+                    continue
+            if not stripped:
+                if collected:
+                    break
+                continue
+            if stripped.startswith("#") or stripped.startswith("[") or stripped.startswith("<"):
+                if collected:
+                    break
+                continue
+            collected.append(stripped)
+        if collected:
+            text = re.sub(r"\s+", " ", " ".join(collected)).strip()
+            if len(text) > _SEEDED_EXCERPT_MAX_CHARS:
+                cut = text.rfind(" ", 0, _SEEDED_EXCERPT_MAX_CHARS)
+                text = text[: cut if cut > 0 else _SEEDED_EXCERPT_MAX_CHARS].rstrip() + "..."
+            paragraph = text or None
+        if title is not None:
+            break
+    if title is None:
+        pyproject_path = project_root / "pyproject.toml"
+        if pyproject_path.is_file():
+            try:
+                import tomllib
+
+                data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+                name = data.get("project", {}).get("name")
+                if isinstance(name, str) and name.strip():
+                    title = name.strip()
+            except Exception:
+                title = None
+    if title is None:
+        package_path = project_root / "package.json"
+        if package_path.is_file():
+            try:
+                data = json.loads(package_path.read_text(encoding="utf-8"))
+                name = data.get("name")
+                if isinstance(name, str) and name.strip():
+                    title = name.strip()
+            except Exception:
+                title = None
+    return title, paragraph
+
+
+def _seeded_article_contents(
+    project_root: Path, wiki_root: Path, today: str
+) -> list[dict[str, str]]:
+    """Build the two foundational seed articles for a fresh software wiki."""
+    from brain79.core.frontmatter import dump_frontmatter
+    from brain79.core.validation import resolve_wiki_rel_posix
+
+    wiki_rel = resolve_wiki_rel_posix(wiki_root, project_root)
+    umbrella = f"{wiki_rel}/features/*.md"
+    title, paragraph = _sourced_project_info(project_root)
+
+    product_heading = title or "Product overview"
+    product_overview = paragraph or "TODO: describe the purpose and scope of this project."
+    product_body = (
+        f"# {product_heading}\n\n"
+        "## Overview\n\n"
+        f"{product_overview}\n\n"
+        "## Problem\n\n"
+        "TODO: describe the problem this project addresses.\n\n"
+        "## Scope\n\n"
+        "TODO: describe the scope and target users of this project.\n\n"
+        "[← Back to Index](../INDEX.md)\n"
+    )
+    product_content = dump_frontmatter(
+        {
+            "type": "product",
+            "summary": _SEEDED_PRODUCT_SUMMARY,
+            "applies_to": [umbrella],
+            "last_updated": today,
+        },
+        product_body,
+    )
+
+    architecture_heading = f"Architecture — {title}" if title else "Architecture overview"
+    architecture_body = (
+        f"# {architecture_heading}\n\n"
+        "## Overview\n\n"
+        "TODO: document the structure of this system.\n\n"
+        "## Structure\n\n"
+        "TODO: document the main components and boundaries of this system.\n\n"
+        "[← Back to Index](../INDEX.md)\n"
+    )
+    architecture_content = dump_frontmatter(
+        {
+            "type": "architecture",
+            "summary": _SEEDED_ARCHITECTURE_SUMMARY,
+            "stability": "experimental",
+            "applies_to": [umbrella],
+            "last_updated": today,
+        },
+        architecture_body,
+    )
+    return [
+        {"path": "product/overview.md", "content": product_content},
+        {"path": "architecture/overview.md", "content": architecture_content},
+    ]
+
+
+def _seed_foundational_articles(project_root: Path, wiki_root: Path, today: str) -> list[str]:
+    """Create the foundational articles via the validated batch write path."""
+    from brain79.core.frontmatter import clear_schema_cache
+    from brain79.core.wiki import write_many_articles
+
+    clear_schema_cache()
+    articles = _seeded_article_contents(project_root, wiki_root, today)
+    write_many_articles(articles, wiki_root=wiki_root)
+    return [str(article["path"]) for article in articles]
+
+
 def init_project(
     project_root: Path,
     install_git_hooks_flag: bool = True,
@@ -687,6 +828,11 @@ def init_project(
 ) -> None:
     """Bootstrap .brain-79/ in a project directory and register MCP configurations."""
     wiki_root = project_root / ".brain-79"
+    from brain79.config import get_project_context
+
+    active_ctx = get_project_context()
+    if active_ctx is not None and active_ctx.project_root == project_root.resolve():
+        wiki_root = active_ctx.wiki_root
 
     if wiki_root.exists():
         if upgrade:
@@ -760,6 +906,22 @@ def init_project(
     index_content = (pkg_templates / "INDEX.md").read_text(encoding="utf-8")
     index_content = index_content.replace("YYYY-MM-DD", today)
     (wiki_root / "INDEX.md").write_text(index_content, encoding="utf-8", newline="\n")
+
+    # Seed foundational articles on fresh software wikis only (SPEC-202612).
+    if profile_clean == "software":
+        try:
+            seeded_paths = _seed_foundational_articles(project_root, wiki_root, today)
+        except Exception:
+            # Fail closed: remove only the wiki_root this call created so a plain
+            # retry of init re-enters the fresh-create path and seeds both articles
+            # instead of reporting a half-created wiki as already existing.
+            shutil.rmtree(wiki_root, ignore_errors=True)
+            from brain79.core.frontmatter import clear_schema_cache
+
+            clear_schema_cache()
+            raise
+        for seeded_path in seeded_paths:
+            print(f"Seeded foundational article: {seeded_path}")
 
     # Ignore lock, temporary, and derived JSON cache files in wiki_root
     sync_wiki_gitignore(wiki_root)

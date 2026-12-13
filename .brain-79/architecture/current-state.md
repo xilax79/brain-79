@@ -21,7 +21,7 @@ related:
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.20.0.
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.21.0.
 
 ## Active subsystem topology
 
@@ -59,8 +59,19 @@ This document maintains a high-level summary of the repository's current archite
 ## Immediate focus and maintenance
 
 - **Shipped (`v0.20.0`)**: Phase 19 (`SPEC-019`, `ADR-024`) scale-ready on-disk contract, tail-bounded `orient()`, and format freeze—hierarchical bounded routing index (`schema_version: 3`, `index_layout: hierarchical`) with deterministic 1-hex-digit sharding above `effective_shard_threshold`, unified `SchemaConfigError` + `x_*` extension namespace + forward-compatible read-only skew (`assert_schema_writable()` fail-closed across 12 mutators), scoped `handoffs/<scope_slug>/` layout (`schema_version: 2`, `worktree_id`), lossless cross-day idempotent `brain79 migrate --apply`, and Phase 18 format-wall clearance (`H-1` refuted on `S`–`L`, `ADR-024`).
-- **Upcoming (`v0.21.0`–`v0.24.0`)**: Phase 20 PyPI distribution (`v0.21.0`, unblocked by Phase 19 format freeze); Phase 21 product umbrella governance + `BUG-011` (`v0.22.0`) and confirmed Phase 22 hot-path performance engine (`v0.23.0`) follow, with Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand.
+- **Shipped (`v0.21.0`)**: Phase 21 product umbrella governance + `BUG-011` (`SPEC-021`, Capabilities 1-4, two-phase `migrate_wiki()`, sentinel drift tracking, cold-start product anchor in `orient()`).
+- **Later (`v0.22.0`–`v0.24.0`)**: Phase 20 PyPI distribution (`v0.22.0`, unblocked by Phase 19 format freeze), confirmed Phase 22 hot-path performance engine (`v0.23.0`), and Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand follow.
 
 ---
+
+SPEC-021 Stage 1 distillation: this umbrella now reflects the Capabilities 1-2 changes in its governed articles (one canonical product seeding block, standing empty-section wildcards with sentinel drift tracking, and info-default foundational-anchor advisories).
+
+SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
+
+SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
+
+SPEC-021 Stage 2 distillation: updated to reflect Capabilities 3-4 and v0.21.0 governance in governed articles (orient anchor inlining, primary-only unanchored lint, safe migrate anchoring).
+
+SPEC-202612 Stage 1 distillation: governed articles now reflect init-time foundational seeding in `init_project()` (fresh software wikis only, brownfield creation unchanged); scope otherwise unchanged.
 
 [← Back to Index](../INDEX.md)

@@ -457,7 +457,11 @@ def _build_manifest(
     project_type: str,
     warnings: list[str],
     profile: str = "software",
+    wiki_root: Path | None = None,
 ) -> str:
+    from brain79.core.validation import resolve_wiki_rel_posix
+
+    wiki_rel = resolve_wiki_rel_posix(wiki_root or (project_root / ".brain-79"), project_root)
     now_iso = datetime.now(UTC).isoformat()
     scope_label = scope_str if scope_str else "auto"
 
@@ -499,7 +503,7 @@ def _build_manifest(
     ]
 
     if profile == "software":
-        overview_targets = [".brain-79/features/*.md"] + detected_root_docs
+        overview_targets = [f"{wiki_rel}/features/*.md"] + detected_root_docs
         applies_to_block = "\n".join(f"     - {t}" for t in overview_targets)
         overview_applies_to_yaml = f"\n   applies_to:\n{applies_to_block}"
         cross_cutting_note = (
@@ -547,6 +551,29 @@ def _build_manifest(
             )
         conditional_scope_articles = "\n" + "\n".join(scope_article_items)
 
+    if profile == "software":
+        product_example = (
+            "Example for `product/overview.md`:\n"
+            "   ---\n"
+            "   type: product\n"
+            "   summary: Product capability umbrella and domain scope for this project\n"
+            "   applies_to:\n"
+            f'     - "{wiki_rel}/features/*.md"\n'
+            "   bootstrap: true\n"
+            "   generated_by: brain79_bootstrap\n"
+            f"   generated_at: {now_iso}\n"
+            f"   project_type: {project_type}\n"
+            f"   last_updated: {now_iso[:10]}\n"
+            "   ---\n\n"
+        )
+        product_required_line = (
+            f'- `product/overview.md` — Project context, vision, and high-level purpose; '
+            f'governs `"{wiki_rel}/features/*.md"` as the repository\'s product capability umbrella.\n'
+        )
+    else:
+        product_example = ""
+        product_required_line = ""
+
     warnings_section = ""
     if warnings:
         warn_lines = [f"- {w}" for w in warnings]
@@ -587,7 +614,7 @@ You have received a project scan manifest. Follow these steps exactly:
      generated_at: {now_iso}
      project_type: {project_type}
 
-   Example for `architecture/overview.md`:
+   {product_example}   Example for `architecture/overview.md`:
    ---
    type: architecture
    summary: High-level architectural overview and component structure
@@ -606,8 +633,7 @@ You have received a project scan manifest. Follow these steps exactly:
 6. Call `brain79_lint()` to verify structural integrity.
 
 **Required articles:**
-- `product/overview.md` — Project context, vision, and high-level purpose.
-- `architecture/overview.md` — Project structure, components, and design patterns.
+{product_required_line}- `architecture/overview.md` — Project structure, components, and design patterns.
 
 **Conditional articles (write only if evidence exists in this manifest):**
 {stack_guidance}
@@ -672,6 +698,7 @@ def run_bootstrap(
         project_type,
         warnings,
         profile=active_schema.profile,
+        wiki_root=wiki_root,
     )
 
     if effective_auto_map:

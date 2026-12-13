@@ -62,4 +62,8 @@ We introduced the **1-Call Cold Start Protocol (`brain79_orient` / `brain79 orie
 
 ---
 
+SPEC-021 Stage 1 (sweep only): `orient()` git-dirty discovery now resolves `wiki_rel` dynamically via `resolve_wiki_rel_posix`; foundational banners and anchor inlining remain Stage 2.
+
+SPEC-021 Stage 2 (Capability 3): `orient()` renders `missing_foundational_article` banners from the wiki snapshot and inlines the primary product anchor (`## 🧭 Foundational Product Anchor`) within the 64,000-char budget, degrading to a one-line pointer for oversized or budget-saturated cases; `SchemaConfigError` propagates.
+
 [← Back to Index](../INDEX.md)

@@ -52,4 +52,6 @@ During shutdown or client disconnection, `FastMCP` closes associated file descri
 
 ---
 
+SPEC-021 Stage 1: `brain79_session_commit` renders the additive `### Advisories:` receipt section; the 9-tool MCP surface is unchanged.
+
 [← Back to Index](../INDEX.md)

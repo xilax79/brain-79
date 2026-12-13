@@ -75,4 +75,10 @@ brain79 update-project --install-lifecycle-hooks
 
 ---
 
+SPEC-021 Stage 1: `brain79 session-commit` prints `### Advisories:` when the receipt carries non-warning foundational-anchor advisories.
+
+SPEC-021 Stage 2: `brain79 migrate [--apply] [--anchor-product]` anchors the primary product article when newer features exist, leaving it unlocked so drift surfaces; without the flag such articles are skipped with an actionable message.
+
+SPEC-202612 Stage 1: `brain79 init` on a fresh software-profile wiki prints one line per seeded foundational article (`product/overview.md`, `architecture/overview.md`); general-profile and re-init runs name none. No new flags or subcommands.
+
 [← Back to Index](../INDEX.md)

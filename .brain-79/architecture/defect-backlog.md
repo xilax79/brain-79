@@ -112,8 +112,27 @@ The Phase 6.7 core engine performed as designed during live execution: Merkle dr
 
 ## 2. Open live evaluation defects
 
-### BUG-011 (Open, P1): Headless software wiki without foundational product or architecture anchors
-- **Status**: open — scheduled for **Phase 21 (`v0.22.0`) — Product umbrella governance** (`architecture/roadmap-industrial-scale.md`).
+### BUG-013 (Open, deferred): doctor git-hook detection fails in linked worktrees
+- **Status**: open — deferred backlog item, out of scope for `SPEC-021` (recorded by fix-s2-c1 / F-5).
+- **Severity**: minor (diagnostic false failure in linked worktrees only).
+- **Locations**: `src/brain79/core/doctor.py` (`git_hooks` check resolves `p_root/.git/hooks/pre-commit`).
+- **Symptom**: `brain79 doctor` exits 2 in linked worktrees with only `[!] git_hooks` failing, because `.git` is a file there and `p_root/.git/hooks` does not exist.
+- **Deferred remediation**: resolve the common git directory (for example `git rev-parse --git-common-dir`) for hook detection; until then, consumers should tolerate only the `git_hooks` failure line in linked worktrees.
+
+---
+
+## 3. Historical remediations (archived)
+
+The following historical issues were fully resolved and verified in prior milestones:
+- **BUG-001 (Resolved)**: root backlink normalization and broken link in `SCHEMA_GENERAL.md`.
+- **BUG-002 (Resolved)**: composite H2 atomicity thresholds and code fence masking in `lint_organizational.py`.
+- **BUG-011 (Resolved in v0.21.0)**: headless software wiki without foundational product/architecture anchors (`missing_foundational_article`, `orient()` banners/anchor inlining, safe `migrate` anchoring).
+- **INEF-001 (Resolved)**: self-documenting tool receipts eliminating redundant `write` $\rightarrow$ `navigate` $\rightarrow$ `index` loops.
+- **INEF-002 (Resolved)**: active schema summary included in cold start `orient`.
+- **INEF-003 (Resolved)**: on-demand handoff policy codification preventing conversational handoff spam.
+
+### BUG-011 (Resolved in v0.21.0, P1): Headless software wiki without foundational product or architecture anchors
+- **Status**: Resolved in v0.21.0 — Phase 21 (`SPEC-021`) Product umbrella governance (`architecture/roadmap-industrial-scale.md`).
 - **Severity**: medium-high (P1 corpus-level governance blind spot; reported from live evaluation on `squad79`).
 - **Locations**: `src/brain79/core/lint_organizational.py`, `src/brain79/core/orient.py`, `src/brain79/core/session_commit.py`.
 - **Symptom**: a software wiki (`profile: software`) initialized empty and populated incrementally with `features/*.md` and `decisions/*.md`—but zero `product/*.md` and zero `architecture/*.md` articles—passed `brain79 lint --strict` with `Status: OK`, 0 errors, and 0 warnings.
@@ -125,15 +144,7 @@ The Phase 6.7 core engine performed as designed during live execution: Merkle dr
   3. **Cold-start visibility banner in `orient`**: render an explicit advisory banner (`Missing foundational article: product/`) during cold start on non-empty software wikis lacking `product/*.md`, matching existing stale-handoff and template-skew banners.
 
 ---
-
-## 3. Historical remediations (archived)
-
-The following historical issues were fully resolved and verified in prior milestones:
-- **BUG-001 (Resolved)**: root backlink normalization and broken link in `SCHEMA_GENERAL.md`.
-- **BUG-002 (Resolved)**: composite H2 atomicity thresholds and code fence masking in `lint_organizational.py`.
-- **INEF-001 (Resolved)**: self-documenting tool receipts eliminating redundant `write` $\rightarrow$ `navigate` $\rightarrow$ `index` loops.
-- **INEF-002 (Resolved)**: active schema summary included in cold start `orient`.
-- **INEF-003 (Resolved)**: on-demand handoff policy codification preventing conversational handoff spam.
+- **Resolution note (v0.21.0)**: shipped in `SPEC-021` (Capabilities 1-4). anchor presence is legacy-tolerant via `RETIRED_STATUSES` (`superseded`, `deprecated`, `rejected`, `archived`): `legacy`, `draft`, `planned`, and `proposed` product/architecture articles satisfy foundational presence, retired ones do not. umbrella anchoring is primary-only: only the primary strictly-active product article is flagged by `unanchored_product_article` and auto-anchored by `migrate_wiki()`; secondary `product/*.md` articles are neither flagged nor force-anchored once the primary is anchored. the lint defaults to info severity (`foundational_anchor_severity: warning` opts into warnings), `orient()` inlines the primary anchor on cold start, and `migrate --apply` anchors safely by default (`--anchor-product` surfaces drift for newer features).
 
 ---
 

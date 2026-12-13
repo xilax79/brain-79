@@ -16,6 +16,7 @@ from brain79.core.navigation import (
     unregister_article,
 )
 from brain79.core.wiki import write_article
+from conftest import strip_seeded_foundational_articles
 
 
 @pytest.fixture
@@ -24,6 +25,8 @@ def setup_wiki_root(tmp_path: Path) -> Path:
     project_dir.mkdir()
     set_project_root(project_dir)
     init_project(project_dir)
+    # Restore the empty-wiki precondition these registry tests were written against.
+    strip_seeded_foundational_articles(project_dir / ".brain-79")
     return project_dir
 
 

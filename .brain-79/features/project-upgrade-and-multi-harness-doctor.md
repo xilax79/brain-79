@@ -96,4 +96,10 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
 
 ---
 
+SPEC-021 Stage 1: `migrate_wiki()` is restructured into two phases (post-Paso-B metas computed in memory, then Paso D lock staging and writes) with byte-identical reports, and Paso D stages the empty-section sentinel; `--anchor-product` remains Stage 2.
+
+SPEC-021 Stage 2: `migrate_wiki(anchor_product=False)` evaluates the primary product candidate over post-Paso-B in-memory metas — safe anchor (sentinel when zero features), skipped when newer features exist, or unlocked anchor with `--anchor-product`; re-runs are cross-day idempotent.
+
+SPEC-202612 Stage 1: `init_project()` seeds `product/overview.md` and `architecture/overview.md` on fresh software-profile wikis only, through the validated batch write path (sentinel lock staging for empty `features/*.md`, dynamic `<wiki_rel>/features/*.md` umbrella), sourcing title/paragraph verbatim from README or project metadata with a generic TODO skeleton otherwise; general profiles, re-init, and brownfield surfaces create nothing, and init output names each seeded article.
+
 [← Back to Index](../INDEX.md)

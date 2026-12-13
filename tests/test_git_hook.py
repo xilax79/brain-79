@@ -9,6 +9,7 @@ import pytest
 from brain79.cli.dispatch import run_cli
 from brain79.config import set_project_root
 from brain79.core.init_project import init_project, install_git_hooks
+from conftest import strip_seeded_foundational_articles
 
 
 def test_install_git_hook_creates_executable_file(tmp_path: Path) -> None:
@@ -59,6 +60,9 @@ def test_pre_commit_script_runs_lint_strict(tmp_path: Path) -> None:
 
     set_project_root(tmp_path)
     init_project(tmp_path, install_git_hooks_flag=True)
+    # Restore the empty-wiki precondition this hook test was written against
+    # (seeded articles would be orphans under the minimal INDEX.md written below).
+    strip_seeded_foundational_articles(tmp_path / ".brain-79")
 
     hook_path = git_dir / "hooks" / "pre-commit"
     assert hook_path.exists()

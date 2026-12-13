@@ -40,4 +40,18 @@ Prior to `v0.18.0`, `brain-79` stored `applies_to_digest` and `applies_to_count`
 
 ---
 
+## Evolution note — SPEC-021 empty-section sentinel (v0.21.0)
+
+### Sentinel persistence and merge semantics
+
+`EMPTY_SECTION_WILDCARD_DIGEST` entries (`count: 0`, `targets: {}`) persist standing intra-wiki section wildcards in `drift.lock` v2.0 across write, session-commit, verified-article, and migration staging sites. `merge_drift_lock_files()` treats them as ordinary values: identical entries merge to the sentinel, one-sided changes win, modify/modify reverts to base, and add/add of sentinel versus non-sentinel yields the conflict sentinel.
+
+### Downgrade asymmetry
+
+Sentinel entries are schema-valid for `<= v0.20.0` readers, but those engines report `missing` drift for a sentinel entry matching zero files, so `ci-check --enforcement strict` on an old binary can fail until the repository is opened with `>= v0.21.0` and re-migrated or refreshed. This asymmetry is accepted; no article or lock data is lost in either direction.
+
+### Umbrella hub cost
+
+An anchored `product/` umbrella over `features/*.md` is a deliberate write hub: feature-manual content edits require a product body update in the same commit or a Guard B rejection. Guard B is intentionally unrelaxed; hub-contention mitigation is deferred to the Phase 23 team-operations work.
+
 [← Back to Index](../INDEX.md)

@@ -1,8 +1,46 @@
 import logging
 import os
+from pathlib import Path
 from typing import Generator
 
 import pytest
+
+
+def strip_seeded_foundational_articles(wiki_root: Path) -> None:
+    """Remove SPEC-202612 init-seeded articles, restoring an empty-wiki fixture state.
+
+    Fixtures that exercise pre-seeding mechanics (navigation registry,
+    session_commit ripple gates, orient budgets, ...) call this after
+    ``init_project`` so their original empty-wiki precondition holds.
+    Seeding behavior itself is covered by ``test_phase21_init_seeding.py``.
+    """
+    seeded_rels = ("product/overview.md", "architecture/overview.md")
+    if not any((wiki_root / rel).is_file() for rel in seeded_rels):
+        return
+    for rel in seeded_rels:
+        (wiki_root / rel).unlink(missing_ok=True)
+    for section in ("product", "architecture"):
+        for index_path in (wiki_root / section).glob("INDEX*.md"):
+            index_path.unlink(missing_ok=True)
+    from brain79.core.drift import DRIFT_LOCK_FILENAME, load_drift_lock, save_drift_lock
+
+    lock = load_drift_lock(wiki_root)
+    if lock is not None:
+        articles = lock.get("articles", {})
+        for rel in seeded_rels:
+            articles.pop(rel, None)
+        if articles:
+            save_drift_lock(wiki_root, lock)
+        else:
+            (wiki_root / DRIFT_LOCK_FILENAME).unlink(missing_ok=True)
+    for derived in (".navigation_registry.json", ".drift_manifest.json"):
+        (wiki_root / derived).unlink(missing_ok=True)
+    from brain79.core.navigation import regenerate_index_navigation
+
+    regenerate_index_navigation(wiki_root, rebuild=True)
+    from brain79.core.frontmatter import clear_schema_cache
+
+    clear_schema_cache()
 
 
 @pytest.fixture(autouse=True)

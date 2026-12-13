@@ -23,6 +23,7 @@ from brain79.core.frontmatter import (
     ActiveSchema,
     LOCATION_TO_TYPE,
     ValidationError,
+    is_strictly_active,
     dump_frontmatter,
     load_active_schema,
     normalize_backlink_footer,
@@ -38,6 +39,10 @@ from brain79.core.validation import (
     MAX_ARTICLE_BYTES,
     MAX_ARTICLE_LINES,
     check_missing_sections,
+    is_intra_wiki_section_wildcard,
+    resolve_wiki_rel_posix,
+    section_wildcard_dir,
+    select_primary_from_metas,
 )
 
 _TYPE_DEFAULTS: dict[str, dict[str, str]] = {
@@ -172,7 +177,7 @@ def _has_index_layout_mismatch(wiki_root: Path, schema: Any) -> bool:
     return False
 
 
-def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
+def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool = False) -> str:
     """Add frontmatter to legacy articles that lack it and upgrade schema/index layout."""
     from brain79.core.frontmatter import assert_schema_writable, clear_schema_cache
     from brain79.core.init_project import (
@@ -221,21 +226,28 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
             del lock_articles[p_art]
             lock_changed = True
 
+    # Phase 1 (A10 two-phase): compute post-Paso-B (rel_str, meta, body) for
+    # every article in memory before any Paso D lock staging or writes.
+    pending: list[dict[str, Any]] = []
+    skipped_indexed: list[tuple[int, str]] = []
+    seq = 0
     for md_file in sorted(wiki_root.rglob("*.md")):
+        cur_seq = seq
+        seq += 1
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
 
         if is_index_path(rel_str) or rel_str == "SCHEMA.md":
-            skipped.append(f"{rel_str}: protected")
+            skipped_indexed.append((cur_seq, f"{rel_str}: protected"))
             continue
         if rel.parts and rel.parts[0] in ("_raw", ".locks"):
-            skipped.append(f"{rel_str}: in _raw/ or .locks/")
+            skipped_indexed.append((cur_seq, f"{rel_str}: in _raw/ or .locks/"))
             continue
 
         try:
             content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
         except UnicodeDecodeError:
-            skipped.append(f"{rel_str}: invalid UTF-8 encoding")
+            skipped_indexed.append((cur_seq, f"{rel_str}: invalid UTF-8 encoding"))
             continue
         today = datetime.now(UTC).strftime("%Y-%m-%d")
         file_mtime = datetime.fromtimestamp(md_file.stat().st_mtime, UTC).strftime("%Y-%m-%d")
@@ -245,7 +257,7 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
             try:
                 meta, body = parse_frontmatter(content)
             except Exception:
-                skipped.append(f"{rel_str}: malformed frontmatter")
+                skipped_indexed.append((cur_seq, f"{rel_str}: malformed frontmatter"))
                 continue
         else:
             meta = {}
@@ -253,7 +265,7 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
 
         target_type = (meta.get("type") if meta else None) or inferred_type
         if target_type is None:
-            skipped.append(f"{rel_str}: cannot infer type from location")
+            skipped_indexed.append((cur_seq, f"{rel_str}: cannot infer type from location"))
             continue
 
         meta = meta or {}
@@ -316,6 +328,86 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
         )
         body = normalize_bullet_colons(body)
 
+        pending.append(
+            {
+                "seq": cur_seq,
+                "md_file": md_file,
+                "rel": rel,
+                "rel_str": rel_str,
+                "content": content,
+                "meta": meta,
+                "body": body,
+            }
+        )
+
+    # R-4.2 primary umbrella evaluation over post-Paso-B in-memory metas.
+    anchor_decisions: dict[str, dict[str, Any]] = {}
+    wiki_rel_mig = resolve_wiki_rel_posix(wiki_root, p_root)
+    umbrella_pat = f"{wiki_rel_mig}/features/*.md"
+
+    def _mig_patterns(meta_m: dict[str, Any]) -> list[str]:
+        applies_m = meta_m.get("applies_to")
+        if isinstance(applies_m, list):
+            return [str(x) for x in applies_m if isinstance(x, str) and x.strip()]
+        if isinstance(applies_m, str) and applies_m.strip():
+            return [applies_m]
+        return []
+
+    if schema.profile == "software":
+        product_entries: list[tuple[str, dict[str, Any]]] = []
+        for _pend in pending:
+            _meta_p = _pend["meta"]
+            _rel_p = str(_pend["rel_str"])
+            _dt_p = str(_meta_p.get("type") or "").strip().lower()
+            if _dt_p == "product" and is_strictly_active(_meta_p):
+                product_entries.append((_rel_p, _meta_p))
+        already_anchored = any(
+            section_wildcard_dir(pat_m, schema, wiki_rel=wiki_rel_mig) == "features"
+            for _r_m, _meta_m in product_entries
+            for pat_m in _mig_patterns(_meta_m)
+        )
+        primary_rel_mig = None if already_anchored else select_primary_from_metas(product_entries, schema)
+        if primary_rel_mig is not None:
+            primary_meta_mig = dict(product_entries)[primary_rel_mig]
+            if not _mig_patterns(primary_meta_mig):
+                curr_dig_m, curr_cnt_m, curr_tgts_m = compute_applies_to_manifest(
+                    [umbrella_pat], p_root, wiki_root, exclude_self_path=primary_rel_mig, workspace_index=ws_index
+                )
+                last_raw_m = primary_meta_mig.get("last_updated")
+                if isinstance(last_raw_m, (date, datetime)):
+                    last_str_m = last_raw_m.strftime("%Y-%m-%d")
+                elif last_raw_m is not None:
+                    last_str_m = str(last_raw_m).strip()[:10]
+                else:
+                    last_str_m = ""
+                has_ts_drift_m = bool(re.match(r"^\d{4}-\d{2}-\d{2}$", last_str_m)) and any(
+                    (f_date_m := get_file_last_modified_date(p_root / ws_rel_m, p_root)) is not None and f_date_m > last_str_m
+                    for ws_rel_m in curr_tgts_m
+                )
+                if not has_ts_drift_m:
+                    kind_m = "safe"
+                elif anchor_product:
+                    kind_m = "force"
+                else:
+                    kind_m = "skip"
+                anchor_decisions[primary_rel_mig] = {
+                    "kind": kind_m,
+                    "digest": curr_dig_m,
+                    "count": curr_cnt_m,
+                    "targets": curr_tgts_m,
+                    "last_updated": last_str_m,
+                }
+
+    # Phase 2 (A10 two-phase): Paso D lock staging + writes per article.
+    for _entry in pending:
+        cur_seq = int(_entry["seq"])
+        md_file = _entry["md_file"]
+        rel = _entry["rel"]
+        rel_str = str(_entry["rel_str"])
+        content = str(_entry["content"])
+        meta = _entry["meta"]
+        body = str(_entry["body"])
+
         # Paso D: Migrate drift state into .brain-79/drift.lock (strictly after Paso B)
         final_status = str(meta.get("status", "")).lower()
         final_stability = str(meta.get("stability", "")).lower()
@@ -329,6 +421,10 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
         stored_digest_raw = meta.pop("applies_to_digest", None)
         stored_count_raw = meta.pop("applies_to_count", None)
 
+        anchor_decision = anchor_decisions.get(rel_str)
+        if anchor_decision is not None and anchor_decision["kind"] in ("safe", "force"):
+            meta["applies_to"] = [umbrella_pat]
+
         applies = meta.get("applies_to")
         patterns = (
             [str(x) for x in applies]
@@ -336,7 +432,31 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
             else ([str(applies)] if applies else [])
         )
 
-        if is_inactive_or_pre or not patterns:
+        if anchor_decision is not None and anchor_decision["kind"] == "skip":
+            pass
+        elif anchor_decision is not None and anchor_decision["kind"] == "safe":
+            if int(anchor_decision["count"]) == 0:
+                from brain79.core.drift import EMPTY_SECTION_WILDCARD_DIGEST
+
+                safe_entry: dict[str, Any] = {
+                    "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                    "count": 0,
+                    "targets": {},
+                }
+            else:
+                safe_entry = {
+                    "digest": anchor_decision["digest"],
+                    "count": anchor_decision["count"],
+                    "targets": anchor_decision["targets"],
+                }
+            if lock_articles.get(rel_str) != safe_entry:
+                lock_articles[rel_str] = safe_entry
+                lock_changed = True
+        elif anchor_decision is not None and anchor_decision["kind"] == "force":
+            if rel_str in lock_articles:
+                del lock_articles[rel_str]
+                lock_changed = True
+        elif is_inactive_or_pre or not patterns:
             if rel_str in lock_articles:
                 del lock_articles[rel_str]
                 lock_changed = True
@@ -397,7 +517,22 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
                 curr_dig, curr_cnt, curr_tgts = compute_applies_to_manifest(
                     patterns, p_root, wiki_root, exclude_self_path=rel_str, workspace_index=ws_index
                 )
-                if curr_dig is not None:
+                wiki_rel_mig = resolve_wiki_rel_posix(wiki_root, p_root)
+                if (
+                    curr_dig is None
+                    and curr_cnt == 0
+                    and patterns
+                    and all(is_intra_wiki_section_wildcard(pat, schema, wiki_rel=wiki_rel_mig) for pat in patterns)
+                ):
+                    from brain79.core.drift import EMPTY_SECTION_WILDCARD_DIGEST
+
+                    lock_articles[rel_str] = {
+                        "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                        "count": 0,
+                        "targets": {},
+                    }
+                    lock_changed = True
+                elif curr_dig is not None:
                     last_updated_raw = meta.get("last_updated")
                     if isinstance(last_updated_raw, (date, datetime)):
                         last_updated = last_updated_raw.strftime("%Y-%m-%d")
@@ -443,9 +578,20 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
                         except OSError:
                             pass
                     raise
-            changes.append(rel_str)
+            if anchor_decision is not None and anchor_decision["kind"] == "force" and dry_run:
+                changes.append(f"{rel_str} (will surface drift against newer features/*.md)")
+            else:
+                changes.append(rel_str)
         else:
-            skipped.append(f"{rel_str}: up-to-date")
+            skipped_indexed.append((cur_seq, f"{rel_str}: up-to-date"))
+
+        if anchor_decision is not None and anchor_decision["kind"] == "skip":
+            skipped_indexed.append((
+                cur_seq,
+                f"{rel_str}: skipped automatic umbrella anchoring (newer features/*.md modified after "
+                f"{anchor_decision['last_updated']}; update '{rel_str}' via session_commit or run "
+                f"'brain79 migrate --apply --anchor-product' to anchor and surface drift)",
+            ))
 
     if lock_changed and f"{DRIFT_LOCK_FILENAME}: updated drift lockfile" not in changes:
         changes.append(f"{DRIFT_LOCK_FILENAME}: updated drift lockfile")
@@ -491,6 +637,8 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False) -> str:
                     raise
             except Exception:
                 pass
+
+    skipped = [msg for _, msg in sorted(skipped_indexed, key=lambda item: item[0])]
 
     report_lines = [
         f"# Migration Report ({'DRY RUN' if dry_run else 'APPLIED'})",

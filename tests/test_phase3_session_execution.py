@@ -18,6 +18,7 @@ import pytest
 from brain79.config import set_project_root
 from brain79.core.frontmatter import ValidationError, clear_schema_cache
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.wiki import (
     extract_sections_from_markdown,
     read_article,
@@ -33,6 +34,8 @@ def clean_project(tmp_path: Path) -> Generator[Path, None, None]:
     set_project_root(tmp_path)
     clear_schema_cache()
     init_project(tmp_path, profile="software")
+    # Restore the empty-wiki precondition these session tests were written against.
+    strip_seeded_foundational_articles(tmp_path / ".brain-79")
     yield tmp_path
     set_project_root(None)
     clear_schema_cache()

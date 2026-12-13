@@ -415,6 +415,30 @@ def generate_workload(
         install_merge_driver=False,
     )
 
+    # SPEC-202612: init_project seeds foundational articles, but scale fixtures
+    # define their own product/architecture articles and exact tier counts.
+    # Remove the seeds so generated corpora keep their controlled composition.
+    _seed_wiki = repo_dir / ".brain-79"
+    for _seed_rel in ("product/overview.md", "architecture/overview.md"):
+        (_seed_wiki / _seed_rel).unlink(missing_ok=True)
+    for _seed_section in ("product", "architecture"):
+        for _seed_index in (_seed_wiki / _seed_section).glob("INDEX*.md"):
+            _seed_index.unlink(missing_ok=True)
+    from brain79.core.drift import DRIFT_LOCK_FILENAME, load_drift_lock, save_drift_lock
+
+    _seed_lock = load_drift_lock(_seed_wiki)
+    if _seed_lock is not None:
+        _seed_articles = _seed_lock.get("articles", {})
+        for _seed_rel in ("product/overview.md", "architecture/overview.md"):
+            _seed_articles.pop(_seed_rel, None)
+        if _seed_articles:
+            save_drift_lock(_seed_wiki, _seed_lock)
+        else:
+            (_seed_wiki / DRIFT_LOCK_FILENAME).unlink(missing_ok=True)
+    (_seed_wiki / ".navigation_registry.json").unlink(missing_ok=True)
+    (_seed_wiki / ".drift_manifest.json").unlink(missing_ok=True)
+    regenerate_index_navigation(_seed_wiki, rebuild=True)
+
     if spec.index_max_lines_override is not None:
         _apply_schema_override(
             repo_dir / ".brain-79" / "SCHEMA.md", spec.index_max_lines_override

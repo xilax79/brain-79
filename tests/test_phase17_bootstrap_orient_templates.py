@@ -21,6 +21,7 @@ from brain79.core.frontmatter import (
     generate_frontmatter_template,
 )
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.orient import MAX_ORIENT_INLINE_CHARS, orient
 from brain79.server import brain79_bootstrap, brain79_orient
 
@@ -332,6 +333,8 @@ class TestAC2OrientContextAndTemplates:
         proj.mkdir()
         init_project(proj, profile="software", auto_git_init=False, install_git_hooks_flag=False)
         wiki_root = proj / ".brain-79"
+        # Restore the exact 25-article corpus this reminder-cap test was written against.
+        strip_seeded_foundational_articles(wiki_root)
         monkeypatch.setattr(config, "_project_root", proj)
 
         # 25 active articles matching pricing

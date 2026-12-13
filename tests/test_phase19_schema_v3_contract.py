@@ -24,6 +24,7 @@ from brain79.core.frontmatter import (
     validate_frontmatter,
 )
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.validation import DEFAULT_INDEX_MAX_LINES, get_index_max_lines
 
 
@@ -191,6 +192,9 @@ def test_navigation_and_handoff_optional_keys(tmp_path: Path) -> None:
 def test_unknown_key_policy_warn_and_advisories(tmp_path: Path) -> None:
     init_project(tmp_path, auto_git_init=False)
     wiki_root = tmp_path / ".brain-79"
+    # Restore the empty-wiki precondition this advisory test was written against
+    # (seeded section indexes are orphans under the v2 flat layout exercised below).
+    strip_seeded_foundational_articles(wiki_root)
 
     # Strict rejects unknown key
     strict_schema = load_active_schema(wiki_root)

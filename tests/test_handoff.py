@@ -6,6 +6,7 @@ from brain79.config import set_project_root
 from brain79.core import handoff as handoff_ops
 from brain79.core.handoff import _normalize_list, read_handoff, write_handoff
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 
 
 
@@ -16,6 +17,8 @@ def setup_wiki_root(tmp_path: Path) -> Path:
     project_dir.mkdir()
     set_project_root(project_dir)
     init_project(project_dir)
+    # Restore the empty-wiki precondition these handoff tests were written against.
+    strip_seeded_foundational_articles(project_dir / ".brain-79")
     return project_dir
 
 

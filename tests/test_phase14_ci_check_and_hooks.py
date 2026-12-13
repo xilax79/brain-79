@@ -23,6 +23,7 @@ from brain79.core.git_ops import (
     git_ls_files,
 )
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -53,6 +54,8 @@ def _setup_governed_repo(repo: Path) -> None:
     init_project(repo, install_git_hooks_flag=False)
 
     w_root = repo / ".brain-79"
+    # Restore the empty-wiki precondition these lifecycle tests were written against.
+    strip_seeded_foundational_articles(w_root)
     with project_context(repo, w_root):
         digest, _, _ = compute_applies_to_manifest(["src/auth.py"], repo, w_root)
 

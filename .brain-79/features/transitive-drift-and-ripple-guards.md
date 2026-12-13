@@ -83,4 +83,12 @@ The Transitive Drift Detection and Ripple Guard subsystem prevents documentation
 
 ---
 
+SPEC-021 Stage 1: zero-target standing section wildcards persist `EMPTY_SECTION_WILDCARD_DIGEST` (`count: 0`); `0 -> 1` emits per-file `added`, `1 -> 0` emits per-file `deleted` without a duplicate `missing`, legacy `count: 0` entries keep the single `added` fallback, and unlocked umbrellas are scanned with `match_applies_to_pattern` so volatile-only edits stay silent.
+
+SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
+
+SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
+
+SPEC-021 Stage 2: the sentinel and unlocked-umbrella ripple semantics from Stage 1 now extend to migration anchoring (safe/sentinel, skipped, or unlocked-with-drift) and primary-only `unanchored_product_article` linting; Guard B remains unrelaxed.
+
 [← Back to Index](../INDEX.md)

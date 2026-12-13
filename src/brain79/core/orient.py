@@ -201,6 +201,29 @@ def orient(
     except Exception:
         pass
 
+    # Foundational anchor banners (R-3.1): reuse the wiki snapshot paths so
+    # no second filesystem walk is added; SchemaConfigError propagates.
+    try:
+        if (w_root / "SCHEMA.md").is_file():
+            from brain79.core.context import get_wiki_snapshot as _get_snapshot_banners
+            from brain79.core.frontmatter import load_active_schema as _load_schema_banners
+            from brain79.core.lint_organizational import check_missing_foundational_articles
+
+            banner_schema = _load_schema_banners(w_root)
+            if banner_schema.profile == "software":
+                banner_issues = check_missing_foundational_articles(
+                    w_root, md_files=_get_snapshot_banners(wiki_root=w_root)
+                )
+                for banner_issue in banner_issues:
+                    sections.extend([
+                        f"> ⚠️ **Missing foundational article (`{banner_issue.path}/`)**: {banner_issue.message} {banner_issue.actionable}",
+                        "",
+                    ])
+    except SchemaConfigError:
+        raise
+    except Exception:
+        pass
+
     # Operation-scoped WorkspaceIndex and shared GitSessionCache (built once per orient invocation)
     from brain79.core.drift import WorkspaceIndex, detect_all_drift
     from brain79.core.git_ops import GitSessionCache
@@ -276,7 +299,9 @@ def orient(
     try:
         from brain79.core.git_ops import GitError, git_dirty_paths
 
-        discovered_paths = git_dirty_paths(p_root, exclude_prefix=".brain-79/", timeout=2.0)[:50]
+        from brain79.core.validation import resolve_wiki_rel_posix
+
+        discovered_paths = git_dirty_paths(p_root, exclude_prefix=f"{resolve_wiki_rel_posix(w_root, p_root)}/", timeout=2.0)[:50]
     except (GitError, OSError):
         discovered_paths = []
 
@@ -327,6 +352,54 @@ def orient(
             "during `brain79_session_commit`.",
         ])
 
+    # Foundational product anchor (R-3.3): resolve the primary anchor and
+    # prepare its bounded section / pointer line before governing articles.
+    anchor_rel: str | None = None
+    anchor_raw: str | None = None
+    anchor_section: str | None = None
+    anchor_pointer_line: str | None = None
+    anchor_eligible = False
+    if (w_root / "SCHEMA.md").is_file():
+        from brain79.core.frontmatter import ValidationError, load_active_schema as _load_schema_anchor
+        from brain79.core.validation import MAX_ARTICLE_BYTES, select_primary_product_anchor
+
+        try:
+            anchor_schema = _load_schema_anchor(w_root)
+        except SchemaConfigError:
+            raise
+        if anchor_schema.profile == "software":
+            anchor_rel = select_primary_product_anchor(w_root, anchor_schema)
+            if anchor_rel is not None:
+                try:
+                    anchor_raw = read_article(anchor_rel, wiki_root=w_root).strip()
+                except SchemaConfigError:
+                    raise
+                except (OSError, UnicodeDecodeError, ValueError, ValidationError):
+                    anchor_raw = None
+                    anchor_rel = None
+            if anchor_rel is not None and anchor_raw is not None:
+                try:
+                    _anchor_meta, _anchor_body = parse_frontmatter(anchor_raw)
+                    anchor_summary = str(_anchor_meta.get("summary") or "").strip()
+                except Exception:
+                    anchor_summary = ""
+                if not anchor_summary:
+                    _, anchor_summary = extract_title_and_summary(anchor_raw)
+                anchor_pointer_line = f"> 🧭 **Foundational product anchor**: `{anchor_rel}` — {anchor_summary}"
+                anchor_eligible = len(anchor_raw.encode("utf-8")) <= MAX_ARTICLE_BYTES
+                if anchor_eligible:
+                    anchor_section = f"## 🧭 Foundational Product Anchor\n\n### Product anchor: {anchor_rel}\n\n{anchor_raw}"
+
+    # Case A — unscoped cold start on a clean working tree (R-3.3.2): the
+    # anchor precedes the governing-articles block (which stays unentered).
+    if not task and not effective_paths:
+        if anchor_pointer_line is not None:
+            current_chars_a = sum(len(s) + 1 for s in sections)
+            if anchor_section is not None and current_chars_a + len(anchor_section) <= MAX_ORIENT_INLINE_CHARS:
+                sections.extend(["", "---", "", anchor_section])
+            elif current_chars_a + len(anchor_pointer_line) + 2 <= MAX_ORIENT_INLINE_CHARS:
+                sections.extend(["", anchor_pointer_line])
+
     if task or effective_paths:
         sections.extend(["", "---", "", "## 📖 Governing Knowledge Articles"])
         effective_max = max(1, max_articles) if max_articles > 0 else 4
@@ -338,11 +411,11 @@ def orient(
         )
 
         surfaced_rels: set[str] = set()
+        manifest_articles: list[tuple[str, str, str, str]] = []
         if not ranked:
             sections.append("No specific governing articles matched the task or paths.")
         else:
             inlined_count = 0
-            manifest_articles: list[tuple[str, str, str, str]] = []
             current_chars = sum(len(s) + 1 for s in sections)
 
             for idx, (score, article_p, reasons) in enumerate(ranked):
@@ -418,6 +491,22 @@ def orient(
                     sections.append(f"- **`{rel_p}`**: {summary}")
                     sections.append(f"  - **Governs (`applies_to`)**: {applies_str}")
                     sections.append(f"  - **Key Sections**: {h2_str}")
+
+        # Case B (R-3.3.3): after governing articles, inline or point to the
+        # anchor unless it was already surfaced as a ranked article.
+        if anchor_rel is not None and anchor_raw is not None and anchor_rel not in surfaced_rels:
+            current_chars_b = sum(len(s) + 1 for s in sections)
+            unread_tail_reserve = _UNREAD_ACTIVE_RESERVE_CHARS if (task and not paths) else 0
+            if (
+                anchor_eligible
+                and anchor_section is not None
+                and not manifest_articles
+                and current_chars_b + len(anchor_section) + unread_tail_reserve <= MAX_ORIENT_INLINE_CHARS
+            ):
+                sections.extend(["", "---", "", anchor_section])
+                surfaced_rels.add(anchor_rel)
+            elif anchor_pointer_line is not None and current_chars_b + len(anchor_pointer_line) + 2 <= MAX_ORIENT_INLINE_CHARS:
+                sections.extend(["", anchor_pointer_line])
 
         if task and not paths:
             from brain79.core.context import get_wiki_snapshot

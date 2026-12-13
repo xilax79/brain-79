@@ -217,15 +217,18 @@ def test_is_index_path_and_16_subsystem_exclusion(tmp_path: Path) -> None:
     digest_after = compute_wiki_digest(wiki_root)
     assert digest_before == digest_after
 
-    # stats.py: total_articles counts only real articles (auth.md + umbrella.md = 2)
+    # stats.py: total_articles counts only real articles (auth.md + umbrella.md)
+    # plus the two SPEC-202612 init-seeded articles (product/overview.md,
+    # architecture/overview.md), which are real articles under this contract.
     stats = compute_stats(wiki_root=wiki_root).to_dict()
-    assert stats["wiki"]["total_articles"] == 2
+    assert stats["wiki"]["total_articles"] == 4
 
     # curate.py: analyze_wiki_state().article_count excludes section/shard indexes
     from brain79.core.curate import analyze_wiki_state
 
     curate_state = analyze_wiki_state(wiki_root)
-    assert curate_state.article_count == 3  # auth.md, umbrella.md, SCHEMA.md (excludes INDEX.md & features/INDEX.md)
+    # auth.md, umbrella.md, SCHEMA.md + 2 seeded articles (excludes INDEX.md & features/INDEX.md)
+    assert curate_state.article_count == 5
 
     # handoff_freshness.py: changed_wiki_articles excludes section/shard indexes
     from brain79.core.handoff import write_handoff

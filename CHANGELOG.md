@@ -6,6 +6,22 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-13
+
+### Added
+- **Product umbrella governance and foundational anchors (`SPEC-021`, Phase 21)**:
+  - Bootstrap seeds exactly one canonical `product/overview.md` block governing `<wiki_rel>/features/*.md`; `type: product` gained the optional `status` enum and dynamic-`wiki_rel` frontmatter templates.
+  - Standing intra-wiki section wildcards may match zero files (empty-section sentinel in `drift.lock`, `0 -> 1`/`1 -> 0` drift semantics, unlocked-umbrella ripple scan), while root-wide `*.md`/`**/*.md` patterns are rejected at every enforcement tier.
+  - `missing_foundational_article` corpus lint and `commit_session()` `advisories` surface headless software wikis at info severity by default (`foundational_anchor_severity: warning` opt-in escalates).
+  - `orient()` renders missing-anchor banners and bounded foundational product-anchor inlining on cold start; `unanchored_product_article` flags only the primary product article.
+  - `brain79 migrate --apply` safely anchors the primary product umbrella (two-phase `migrate_wiki()`), `--anchor-product` surfaces drift for newer features, and cross-day re-runs are idempotent.
+- **Init-time foundational seeding (`SPEC-202612`)**:
+  - `brain79 init` on a fresh software-profile wiki seeds `product/overview.md` and `architecture/overview.md` through the validated write path (dynamic `<wiki_rel>/features/*.md` umbrella, sentinel lock staging at day 0, sentence-case summaries), naming each seeded article in its output.
+  - Seeded bodies source the README title/first paragraph or project metadata name verbatim when present and fall back to a generic TODO skeleton otherwise; general profiles, re-init, and brownfield surfaces (`migrate`, `update-project`, `session_commit`) create nothing.
+
+### Migration notes
+- Additive only: frozen formats unchanged (`schema_version: 3`, handoff `2`, `drift.lock` `"2.0"`); existing repositories need no migration, and `brain79 update-project` preserves `foundational_anchor_severity` when present.
+
 ## [0.20.0] - 2026-12-04
 
 ### Added

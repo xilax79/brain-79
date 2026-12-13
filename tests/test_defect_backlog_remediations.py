@@ -5,6 +5,7 @@ from pathlib import Path
 from brain79.config import set_project_root
 from brain79.core.frontmatter import normalize_backlink_footer
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.lint import lint_wiki
 from brain79.core.lint_organizational import check_article_atomicity
 from brain79.core.orient import orient
@@ -298,6 +299,8 @@ def test_atomicity_checklist_flags_over_15_h2(tmp_path: Path) -> None:
 def test_server_write_receipt_includes_auto_synced(tmp_path: Path) -> None:
     """brain79_session_commit and brain79_edit receipts must report health and INDEX.md sync."""
     init_project(tmp_path)
+    # Restore the empty-wiki precondition this receipt test was written against.
+    strip_seeded_foundational_articles(tmp_path / ".brain-79")
     set_project_root(tmp_path)
 
     commit_res = brain79_session_commit(

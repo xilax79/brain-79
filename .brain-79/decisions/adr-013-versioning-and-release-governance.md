@@ -75,4 +75,8 @@ We implemented **Phase 5: Single-Source Semantic Versioning and Mechanical Relea
 
 ---
 
+SPEC-021 Stage 1: additive schema/receipt contracts only (`foundational_anchor_severity` opt-in, product `status` enum, `advisories`); the `0.21.0` version bump and release governance remain Stage 2.
+
+SPEC-021 Stage 2 distillation: updated to reflect Capabilities 3-4 and v0.21.0 governance in governed articles (orient anchor inlining, primary-only unanchored lint, safe migrate anchoring).
+
 [← Back to Index](../INDEX.md)

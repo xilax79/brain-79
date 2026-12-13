@@ -103,6 +103,12 @@ def prepare_curation_guide(wiki_root: Path, raw_content: str | None = None) -> s
         lines.append(f"> 💡 **Advisory**: {deficit.message} {deficit.actionable}")
         lines.append("")
 
+    for issue in org_issues:
+        if issue.rule == "missing_foundational_article":
+            lines.append(f"> 💡 **Advisory**: {issue.message} {issue.actionable}")
+    if any(i.rule == "missing_foundational_article" for i in org_issues):
+        lines.append("")
+
     if state.issues_summary:
         lines.append("### Specific Violations Needing Remediation")
         lines.extend(state.issues_summary)
@@ -114,7 +120,9 @@ def prepare_curation_guide(wiki_root: Path, raw_content: str | None = None) -> s
     try:
         from brain79.core.git_ops import GitError, git_dirty_paths
 
-        discovered_dirty_paths = git_dirty_paths(p_root, exclude_prefix=".brain-79/", timeout=2.0)[:50]
+        from brain79.core.validation import resolve_wiki_rel_posix
+
+        discovered_dirty_paths = git_dirty_paths(p_root, exclude_prefix=f"{resolve_wiki_rel_posix(wiki_root, p_root)}/", timeout=2.0)[:50]
     except (GitError, OSError):
         discovered_dirty_paths = []
 

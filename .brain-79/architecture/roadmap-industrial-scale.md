@@ -76,9 +76,9 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 +-----------------------------------------------------------------------------------+
 | Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [x] Shipped (v0.20.0)
 +-----------------------------------------------------------------------------------+
-| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.21.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
+| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.22.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
 +-----------------------------------------------------------------------------------+
-| Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.22.0)            | [ ] Planned (high-priority UX gap)
+| Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.21.0)            | [x] Shipped (v0.21.0)
 +-----------------------------------------------------------------------------------+
 | Phase 22 (P2): Hot-path performance engine (v0.23.0)                              | [ ] Confirmed (Phase 18: H-3/H-4/H-5/H-8)
 +-----------------------------------------------------------------------------------+
@@ -95,8 +95,8 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 | Priority | Milestone | Target version | Primary objective |
 |---|---|---|---|
 | **P0** | Phase 19 | `v0.20.0` | Land the hierarchical routing index and forward-compatible schema contract, then freeze the on-disk format before public distribution. |
-| **P1** | Phase 20 | `v0.21.0` | Publish `brain79` to PyPI once Phase 19 clears the format-requiring walls and opens the Phase 18 gate. |
-| **P1** | Phase 21 | `v0.22.0` | Anchor `type: product` articles as umbrella nodes and surface missing foundational anchors (`BUG-011`) without breaking existing strict wikis. |
+| **P1** | Phase 20 | `v0.22.0` | Publish `brain79` to PyPI once Phase 19 clears the format-requiring walls and opens the Phase 18 gate. |
+| **P1** | Phase 21 | `v0.21.0` | Anchor `type: product` articles as umbrella nodes and surface missing foundational anchors (`BUG-011`) without breaking existing strict wikis. |
 | **P2** | Phase 22 | `v0.23.0` | Eliminate the `O(articles x files)` `applies_to` bottleneck, diff-scope `ci-check`, fix silent `handoff_freshness.py` timeouts, and add git-ignored FTS5 + OID caches. |
 | **P2** | Phase 23 | `v0.24.0` | Support merge-queue throughput of 1,000+ PRs per week and parallel agents on the frozen Phase 19 contract (`H-7` hub patterns and adoption demand). |
 
@@ -125,7 +125,7 @@ Goal: every committed artifact of `.brain-79/` scales by layout and is frozen be
 
 ---
 
-## Phase 20 (`v0.21.0`) — PyPI distribution (P1)
+## Phase 20 (`v0.22.0`) — PyPI distribution (P1)
 
 Goal: eliminate raw Git URL installation friction once the on-disk format is frozen.
 
@@ -135,7 +135,7 @@ Goal: eliminate raw Git URL installation friction once the on-disk format is fro
 
 ---
 
-## Phase 21 (`v0.22.0`) — Product umbrella governance (P1)
+## Phase 21 (`v0.21.0`) — Product umbrella governance (P1, shipped)
 
 Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md`, `product/overview.md`) exist in non-empty software wikis and stay current when new features are added, even with smaller models.
 
@@ -189,5 +189,13 @@ Every active milestone is achievable **incrementally on the existing Python code
 - **Distribution fallback**: if non-Python developer adoption stalls after PyPI due to Python/uv prerequisites, a thin wrapper (`npx` over `uvx` or Homebrew formula) solves distribution without rewriting the core engine.
 
 ---
+
+SPEC-021 Stage 1 distillation: this umbrella now reflects the Capabilities 1-2 changes in its governed articles (one canonical product seeding block, standing empty-section wildcards with sentinel drift tracking, and info-default foundational-anchor advisories).
+
+SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
+
+SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
+
+SPEC-202612 Stage 1 distillation: this roadmap's governed articles now reflect init-time foundational seeding on the same unreleased v0.21.0 (create at init only, no brownfield creation); phase scope unchanged.
 
 [← Back to Index](../INDEX.md)

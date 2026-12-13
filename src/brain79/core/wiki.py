@@ -504,8 +504,16 @@ def write_article(
         )
         from brain79.core.validation import check_anti_sprawl_overlap
 
-        enforcement = load_active_schema(w_root).enforcement
+        active_schema_w = load_active_schema(w_root)
+        enforcement = active_schema_w.enforcement
         p_root = (w_root.parent or get_project_root()).resolve()
+        from brain79.core.validation import (
+            is_intra_wiki_section_wildcard,
+            is_root_wide_md_wildcard,
+            resolve_wiki_rel_posix,
+        )
+
+        wiki_rel_w = resolve_wiki_rel_posix(w_root, p_root)
         ws_index = WorkspaceIndex.build(p_root, w_root, overlay_fs={rel_path_str: content})
         meta, _ = parse_frontmatter(content)
 
@@ -529,7 +537,21 @@ def write_article(
             patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
             for pat in patterns:
                 matches = ws_index.find_matching_files([pat])
-                if not matches:
+                if is_root_wide_md_wildcard(pat, wiki_rel=wiki_rel_w):
+                    if enforcement in ("balanced", "advisory"):
+                        downgraded_warnings.append(
+                            f"[applies_to_target_missing] applies_to pattern '{pat}' is a root-wide wildcard and does not govern a scoped section."
+                        )
+                    else:
+                        raise ValidationError(
+                            rule="applies_to_target_missing",
+                            path=rel_path_str,
+                            message=f"applies_to pattern '{pat}' is a root-wide wildcard.",
+                            actionable="Scope the pattern to a section or explicit files.",
+                        )
+                elif not matches:
+                    if is_intra_wiki_section_wildcard(pat, active_schema_w, wiki_rel=wiki_rel_w):
+                        continue
                     if enforcement in ("balanced", "advisory"):
                         downgraded_warnings.append(
                             f"[applies_to_target_missing] applies_to pattern '{pat}' does not match any file in workspace index."
@@ -555,6 +577,20 @@ def write_article(
                         "digest": master_digest,
                         "count": count,
                         "targets": targets_map,
+                    }
+                }
+            elif (
+                count == 0
+                and patterns
+                and all(is_intra_wiki_section_wildcard(pat, active_schema_w, wiki_rel=wiki_rel_w) for pat in patterns)
+            ):
+                from brain79.core.drift import EMPTY_SECTION_WILDCARD_DIGEST
+
+                drift_lock_updates = {
+                    rel_path_str: {
+                        "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                        "count": 0,
+                        "targets": {},
                     }
                 }
             else:
@@ -943,8 +979,14 @@ def write_many_articles(
             is_unanchored_governance_article,
             unanchored_governance_message,
         )
-        from brain79.core.validation import check_anti_sprawl_overlap
+        from brain79.core.validation import (
+            check_anti_sprawl_overlap,
+            is_intra_wiki_section_wildcard,
+            is_root_wide_md_wildcard,
+            resolve_wiki_rel_posix,
+        )
 
+        wiki_rel_m = resolve_wiki_rel_posix(w_root, p_root)
         active_schema = load_active_schema(w_root)
         enforcement = active_schema.enforcement
         batch_downgraded_warnings: list[str] = []
@@ -990,7 +1032,21 @@ def write_many_articles(
                         patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
                         for pat in patterns:
                             matches = ws_index.find_matching_files([pat])
-                            if not matches:
+                            if is_root_wide_md_wildcard(pat, wiki_rel=wiki_rel_m):
+                                if enforcement in ("balanced", "advisory"):
+                                    batch_downgraded_warnings.append(
+                                        f"[applies_to_target_missing] ({rel_p}) applies_to pattern '{pat}' is a root-wide wildcard and does not govern a scoped section."
+                                    )
+                                else:
+                                    raise ValidationError(
+                                        rule="applies_to_target_missing",
+                                        path=rel_p,
+                                        message=f"applies_to pattern '{pat}' is a root-wide wildcard.",
+                                        actionable="Scope the pattern to a section or explicit files.",
+                                    )
+                            elif not matches:
+                                if is_intra_wiki_section_wildcard(pat, active_schema, wiki_rel=wiki_rel_m):
+                                    continue
                                 if enforcement in ("balanced", "advisory"):
                                     batch_downgraded_warnings.append(
                                         f"[applies_to_target_missing] ({rel_p}) applies_to pattern '{pat}' does not match any file in workspace index."
@@ -1043,6 +1099,18 @@ def write_many_articles(
                                 "digest": master_digest,
                                 "count": count,
                                 "targets": targets,
+                            }
+                        elif (
+                            count == 0
+                            and patterns
+                            and all(is_intra_wiki_section_wildcard(pat, active_schema, wiki_rel=wiki_rel_m) for pat in patterns)
+                        ):
+                            from brain79.core.drift import EMPTY_SECTION_WILDCARD_DIGEST
+
+                            lock_staging["articles"][rel_p] = {
+                                "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                                "count": 0,
+                                "targets": {},
                             }
                         else:
                             lock_staging["articles"].pop(rel_p, None)

@@ -49,4 +49,6 @@ In an AI assistant session:
 
 ---
 
+SPEC-021 Stage 1: `brain79_session_commit` prints `### Advisories:` from the additive receipt field; no tool-surface change.
+
 [← Back to Index](../INDEX.md)

@@ -70,4 +70,8 @@ We implemented **Phase 4: Structural Article Quality & Deterministic Drift Detec
 
 ---
 
+SPEC-021 Stage 1: shared predicates (`RETIRED_STATUSES`, `is_non_retired`, `is_corpus_active`, `is_strictly_active`), `section_wildcard_dir`/`is_intra_wiki_section_wildcard`/`is_root_wide_md_wildcard`, the `EMPTY_SECTION_WILDCARD_DIGEST` sentinel drift branch, and the `missing_foundational_article` corpus lint (info by default).
+
+SPEC-021 Stage 2: primary-only `unanchored_product_article` lint (schema severity, secondary product articles never flagged or force-anchored) plus the Stage 1 predicate/wildcard helpers now also drive `orient()` anchor selection and safe `migrate` umbrella anchoring.
+
 [← Back to Index](../INDEX.md)

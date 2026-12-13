@@ -31,6 +31,7 @@ from brain79.core.drift import (
 from brain79.core.frontmatter import ValidationError
 from brain79.core.git_ops import GitSessionCache, GitTimeoutError, NotAGitRepoError
 from brain79.core.init_project import init_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.session_commit import commit_session
 
 
@@ -126,6 +127,8 @@ def _init_git_wiki_repo(tmp_path: Path, enforcement: str = "strict") -> tuple[Pa
         enforcement=enforcement,
     )
     w_root = p_root / ".brain-79"
+    # Restore the empty-wiki precondition these Guard C tests were written against.
+    strip_seeded_foundational_articles(w_root)
 
     src_dir = p_root / "src"
     src_dir.mkdir()
@@ -496,6 +499,8 @@ def test_session_commit_guard_c_git_cache_populated_and_reused(
         enforcement="strict",
     )
     w_root = p_root / ".brain-79"
+    # Restore the empty-wiki precondition this Guard C test was written against.
+    strip_seeded_foundational_articles(w_root)
     src_dir = p_root / "src"
     src_dir.mkdir()
     t1 = src_dir / "payments.custom"
@@ -1206,6 +1211,8 @@ def test_session_commit_polyglot_e2e_guard_c(
 
     init_project(p_root, profile="software", enforcement="strict")
     w_root = p_root / ".brain-79"
+    # Restore the empty-wiki precondition this Guard C test was written against.
+    strip_seeded_foundational_articles(w_root)
     target = p_root / rel_path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(base_code, encoding="utf-8")

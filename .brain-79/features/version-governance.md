@@ -54,4 +54,6 @@ Every test run verifies:
 
 ---
 
+SPEC-021 Stage 2: `__version__` bumped to 0.21.0 with README badge, root and wiki changelogs, and harness template markers synced; smoke version parity now reads the expected version dynamically.
+
 [← Back to Index](../INDEX.md)

@@ -18,11 +18,14 @@ from brain79.core.lint_organizational import check_article_backlinks
 from brain79.core.migration import migrate_wiki
 from brain79.core.session_commit import commit_session
 from brain79.core.wiki import read_article, write_article
+from conftest import strip_seeded_foundational_articles
 
 
 @pytest.fixture
 def clean_project(tmp_path: Path) -> Path:
     init_project(tmp_path)
+    # Restore the empty-wiki precondition these backlink/session tests were written against.
+    strip_seeded_foundational_articles(tmp_path / ".brain-79")
     set_project_root(tmp_path)
     clear_schema_cache()
     return tmp_path

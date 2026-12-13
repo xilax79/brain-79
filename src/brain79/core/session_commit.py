@@ -21,9 +21,11 @@ from brain79.core.ast_guards import get_inspector_for_path, has_public_api_chang
 from brain79.core.drift import (
     DRIFT_LOCK_FILENAME,
     DRIFT_LOCK_VERSION,
+    EMPTY_SECTION_WILDCARD_DIGEST,
     WorkspaceIndex,
     check_article_drift,
     compute_applies_to_manifest,
+    compute_wiki_article_digest,
     detect_all_drift,
     load_drift_lock,
     match_applies_to_pattern,
@@ -33,6 +35,10 @@ from brain79.core.frontmatter import (
     INACTIVE_STATUSES,
     PRE_IMPLEMENTATION_STATUSES,
     ValidationError,
+    infer_type_for_path,
+    is_corpus_active,
+    is_non_retired,
+    is_strictly_active,
     load_active_schema,
     parse_frontmatter,
 )
@@ -52,7 +58,13 @@ from brain79.core.navigation import (
     is_index_path,
     regenerate_index_navigation,
 )
-from brain79.core.validation import check_anti_sprawl_overlap, validate_article_content
+from brain79.core.validation import (
+    check_anti_sprawl_overlap,
+    is_intra_wiki_section_wildcard,
+    is_root_wide_md_wildcard,
+    resolve_wiki_rel_posix,
+    validate_article_content,
+)
 from brain79.core.wiki import (
     _safe_resolve,
     check_file_health,
@@ -331,6 +343,7 @@ def commit_session(
     active_schema = load_active_schema(w_root)
     enforcement = active_schema.enforcement
     downgraded_warnings: list[str] = []
+    advisories: list[str] = []
 
     from brain79.core.lint_organizational import (
         build_unanchored_batch_error,
@@ -369,6 +382,20 @@ def commit_session(
 
         git_cache = GitSessionCache()
         ws_index = WorkspaceIndex.build(p_root, w_root, overlay_fs=virtual_fs, git_cache=git_cache)
+        wiki_rel = resolve_wiki_rel_posix(w_root, p_root)
+        orig_states: dict[str, str | None] = {
+            rel_str: ((w_root / rel_str).read_text(encoding="utf-8") if (w_root / rel_str).is_file() else None)
+            for rel_str in virtual_fs
+        }
+        _touched_union = set(written_article_keys) | set(edited_article_keys)
+
+        def _is_semantically_touched(k: str) -> bool:
+            orig_k = orig_states.get(k)
+            return orig_k is None or compute_wiki_article_digest(virtual_fs[k]) != compute_wiki_article_digest(orig_k)
+
+        semantically_touched = {
+            k for k in _touched_union if not is_index_path(k) and _is_semantically_touched(k)
+        }
 
         # Pass 2a: Target check (applies_to_target_missing) and Anti-Sprawl Guard
         for rel_str in dict.fromkeys(list(written_article_keys) + list(edited_article_keys)):
@@ -383,7 +410,21 @@ def commit_session(
                     patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
                     for pat in patterns:
                         matches = ws_index.find_matching_files([pat])
-                        if not matches:
+                        if is_root_wide_md_wildcard(pat, wiki_rel=wiki_rel):
+                            if enforcement in ("balanced", "advisory"):
+                                downgraded_warnings.append(
+                                    f"[applies_to_target_missing] ({rel_str}) applies_to pattern '{pat}' is a root-wide wildcard and does not govern a scoped section."
+                                )
+                            else:
+                                raise ValidationError(
+                                    rule="applies_to_target_missing",
+                                    path=rel_str,
+                                    message=f"applies_to pattern '{pat}' is a root-wide wildcard.",
+                                    actionable="Scope the pattern to a section or explicit files.",
+                                )
+                        elif not matches:
+                            if is_intra_wiki_section_wildcard(pat, active_schema, wiki_rel=wiki_rel):
+                                continue
                             if enforcement in ("balanced", "advisory"):
                                 downgraded_warnings.append(
                                     f"[applies_to_target_missing] ({rel_str}) applies_to pattern '{pat}' does not match any file in workspace index."
@@ -451,10 +492,46 @@ def commit_session(
                             "count": count,
                             "targets": targets,
                         }
+                    elif (
+                        count == 0
+                        and patterns
+                        and all(is_intra_wiki_section_wildcard(pat, active_schema, wiki_rel=wiki_rel) for pat in patterns)
+                    ):
+                        lock_staging["articles"][rel_str] = {
+                            "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                            "count": 0,
+                            "targets": {},
+                        }
                     else:
                         lock_staging["articles"].pop(rel_str, None)
                 else:
                     lock_staging["articles"].pop(rel_str, None)
+
+        def _unlocked_umbrella_match(art_path: str, meta: dict[str, Any]) -> str | None:
+            if not semantically_touched or art_path in touched_set:
+                return None
+            if art_path in lock_staging["articles"]:
+                return None
+            if meta.get("applies_to_digest"):
+                return None
+            if not is_strictly_active(meta):
+                return None
+            applies_u = meta.get("applies_to")
+            if not applies_u:
+                return None
+            pats_u = [str(x) for x in applies_u] if isinstance(applies_u, list) else [str(applies_u)]
+            for touched_u in sorted(semantically_touched):
+                cand_u = f"{wiki_rel}/{touched_u}"
+                for pat_u in pats_u:
+                    if match_applies_to_pattern(
+                        pat_u,
+                        cand_u,
+                        known_dirs=ws_index.known_dirs,
+                        known_wiki_prefixes=ws_index.known_wiki_prefixes,
+                        wiki_rel_posix=wiki_rel,
+                    ):
+                        return touched_u
+            return None
 
         # Pass 2c: Bottom-up evaluation of verified_articles
         if verified_articles_in:
@@ -469,7 +546,7 @@ def commit_session(
                 v_applies = v_meta.get("applies_to", [])
                 v_patterns = [str(x) for x in v_applies] if isinstance(v_applies, list) else [str(v_applies)]
                 has_intra_wiki = any(
-                    p.startswith(".brain-79/") or p.endswith(".md") or (p.split("/")[0] in ws_index.known_wiki_prefixes)
+                    p.startswith(f"{wiki_rel}/") or p.endswith(".md") or (p.split("/")[0] in ws_index.known_wiki_prefixes)
                     for p in v_patterns
                 )
                 if has_intra_wiki:
@@ -477,11 +554,6 @@ def commit_session(
                 else:
                     leaf_verified.append((v_path, v_reason, v_meta))
 
-            try:
-                from brain79.core.locks import rel_posix
-                wiki_rel = rel_posix(w_root, p_root)
-            except ValueError:
-                wiki_rel = ".brain-79"
 
             def _validate_and_stamp_verified(v_path: str, v_meta: dict[str, Any]) -> None:
                 drifts = check_article_drift(
@@ -511,7 +583,7 @@ def commit_session(
                                 actionable="Review the article against its governed files and update it via writes/edits.",
                             )
                     # Guard B: Umbrella bypass forbidden (strict/balanced=BLOCK, advisory=WARN)
-                    if kind == "transitive" or tgt.startswith(f"{wiki_rel}/") or (tgt.startswith(".brain-79/") and tgt.endswith(".md")):
+                    if kind == "transitive" or tgt.startswith(f"{wiki_rel}/"):
                         msg_b = f"Cannot verify umbrella article '{v_path}': it has unresolved drift targeting intra-wiki articles ({d.get('message', kind)})."
                         if enforcement == "advisory":
                             downgraded_warnings.append(f"[verified_article_umbrella_bypass_forbidden] {msg_b}")
@@ -569,6 +641,19 @@ def commit_session(
                                             actionable="Update the article content in writes or edits to document the public API changes.",
                                         )
 
+                unlocked_match = _unlocked_umbrella_match(v_path, v_meta)
+                if unlocked_match is not None:
+                    msg_u = f"Cannot verify umbrella article '{v_path}': it governs semantically touched article '{unlocked_match}' without a drift.lock entry."
+                    if enforcement == "advisory":
+                        downgraded_warnings.append(f"[verified_article_umbrella_bypass_forbidden] {msg_u}")
+                    else:
+                        raise ValidationError(
+                            rule="verified_article_umbrella_bypass_forbidden",
+                            path=v_path,
+                            message=msg_u,
+                            actionable="Resolve the underlying child article drift first or update the umbrella article in writes/edits.",
+                        )
+
                 # Precedence: if article was also in writes/edits, Pass 2b already owns it
                 if v_path in touched_set:
                     return
@@ -588,6 +673,18 @@ def commit_session(
                 )
                 if m_dig and tgts:
                     lock_staging["articles"][v_path] = {"digest": m_dig, "count": cnt, "targets": tgts}
+                elif (
+                    not force_validation_skip
+                    and is_strictly_active(meta_v)
+                    and cnt == 0
+                    and pats_v
+                    and all(is_intra_wiki_section_wildcard(pat_v, active_schema, wiki_rel=wiki_rel) for pat_v in pats_v)
+                ):
+                    lock_staging["articles"][v_path] = {
+                        "digest": EMPTY_SECTION_WILDCARD_DIGEST,
+                        "count": 0,
+                        "targets": {},
+                    }
 
             # 2c.1 Evaluate leaf verified articles first
             for v_path, v_reason, v_meta in leaf_verified:
@@ -621,7 +718,7 @@ def commit_session(
             if not is_pure_research:
                 try:
                     dirty_git_paths = set(
-                        git_dirty_paths(p_root, exclude_prefix=".brain-79/", timeout=2.0)
+                        git_dirty_paths(p_root, exclude_prefix=f"{wiki_rel}/", timeout=2.0)
                     )
                 except NotAGitRepoError:
                     dirty_git_paths = set()
@@ -670,13 +767,13 @@ def commit_session(
                 governs_touched = False
                 for pat in pats:
                     for touched in touched_wiki_articles:
-                        cand_wiki = f".brain-79/{touched}"
+                        cand_wiki = f"{wiki_rel}/{touched}"
                         if (
                             match_applies_to_pattern(
-                                pat, cand_wiki, known_dirs=ws_index.known_dirs, known_wiki_prefixes=ws_index.known_wiki_prefixes
+                                pat, cand_wiki, known_dirs=ws_index.known_dirs, known_wiki_prefixes=ws_index.known_wiki_prefixes, wiki_rel_posix=wiki_rel
                             )
                             or match_applies_to_pattern(
-                                pat, touched, known_dirs=ws_index.known_dirs, known_wiki_prefixes=ws_index.known_wiki_prefixes
+                                pat, touched, known_dirs=ws_index.known_dirs, known_wiki_prefixes=ws_index.known_wiki_prefixes, wiki_rel_posix=wiki_rel
                             )
                         ):
                             governs_touched = True
@@ -705,6 +802,23 @@ def commit_session(
                             session_ripple_articles.add(art_path)
                             break
 
+            if semantically_touched:
+                for md_u in sorted(w_root.rglob("*.md")):
+                    try:
+                        rel_u = md_u.relative_to(w_root).as_posix()
+                    except ValueError:
+                        continue
+                    if rel_u in touched_set or is_index_path(rel_u) or rel_u == "SCHEMA.md":
+                        continue
+                    if rel_u.startswith("_raw/") or rel_u.startswith(".locks/") or rel_u.startswith("handoffs/"):
+                        continue
+                    try:
+                        meta_u, _ = parse_frontmatter(md_u.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    if _unlocked_umbrella_match(rel_u, meta_u) is not None:
+                        session_ripple_articles.add(rel_u)
+
             if session_ripple_articles:
                 sorted_ripples = sorted(session_ripple_articles)
                 ripple_msg = (
@@ -725,11 +839,6 @@ def commit_session(
         # =========================================================================
         # Pass 3: Disk Persistence (articles, drift.lock, index) with Rollback Safety
         # =========================================================================
-        orig_states: dict[str, str | None] = {}
-        for rel_str in virtual_fs:
-            target_f = w_root / rel_str
-            orig_states[rel_str] = target_f.read_text(encoding="utf-8") if target_f.is_file() else None
-
         drift_lock_file = w_root / DRIFT_LOCK_FILENAME
         orig_drift_lock_bytes: bytes | None = drift_lock_file.read_bytes() if drift_lock_file.is_file() else None
 
@@ -838,6 +947,49 @@ def commit_session(
                     tmp_file.unlink(missing_ok=True)
                 raise
 
+        # Upward foundational advisories (R-2.3), computed after Pass 3 persistence
+        if (w_root / "SCHEMA.md").is_file() and active_schema.profile == "software":
+            newly_created_keys = [k for k in written_article_keys if orig_states.get(k) is None]
+
+            def _post_commit_doc(rel_c: str) -> tuple[str, dict[str, Any]]:
+                try:
+                    meta_c, _ = parse_frontmatter((w_root / rel_c).read_text(encoding="utf-8"))
+                except Exception:
+                    return "", {}
+                doc_c = str(meta_c.get("type") or infer_type_for_path(rel_c, schema=active_schema) or "").strip().lower()
+                return doc_c, meta_c
+
+            _new_types = [_post_commit_doc(k) for k in newly_created_keys]
+            _has_new_feature = any(dt == "feature" and is_corpus_active(m) for dt, m in _new_types)
+            _has_new_feature_or_decision = any(dt in ("feature", "decision") and is_corpus_active(m) for dt, m in _new_types)
+            if _has_new_feature_or_decision:
+                has_product_anchor = False
+                has_architecture_anchor = False
+                for md_c in sorted(w_root.rglob("*.md")):
+                    try:
+                        rel_c = md_c.relative_to(w_root).as_posix()
+                        if md_c.is_symlink() or md_c.stat().st_size <= 0:
+                            continue
+                    except (ValueError, OSError):
+                        continue
+                    if is_index_path(rel_c) or rel_c == "SCHEMA.md" or rel_c.startswith("_raw/") or rel_c.startswith(".locks/") or rel_c.startswith("handoffs/"):
+                        continue
+                    dt_c, meta_c = _post_commit_doc(rel_c)
+                    if dt_c == "product" and is_non_retired(meta_c):
+                        has_product_anchor = True
+                    if dt_c == "architecture" and is_non_retired(meta_c):
+                        has_architecture_anchor = True
+                advisory_msgs: list[str] = []
+                if not has_product_anchor:
+                    advisory_msgs.append(f"[missing_foundational_article] (product) Created software feature/decision documentation without a foundational product anchor. Create 'product/overview.md' with 'applies_to: [\"{wiki_rel}/features/*.md\"]'.")
+                if _has_new_feature and not has_architecture_anchor:
+                    advisory_msgs.append("[missing_foundational_article] (architecture) Created feature documentation without a foundational architecture anchor. Create 'architecture/overview.md'.")
+                if advisory_msgs:
+                    if active_schema.foundational_anchor_severity == "warning":
+                        downgraded_warnings.extend(advisory_msgs)
+                    else:
+                        advisories.extend(advisory_msgs)
+
         # =========================================================================
         # Pass 4: Post-persistence write_handoff() (guarantees fresh handoff)
         # =========================================================================
@@ -883,4 +1035,5 @@ def commit_session(
         "handoff_path": handoff_path,
         "health_status": health_status,
         "warnings": all_warnings,
+        "advisories": advisories,
     }

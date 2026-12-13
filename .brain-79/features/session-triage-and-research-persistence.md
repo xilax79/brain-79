@@ -50,4 +50,14 @@ In `handoff.py` and `session_commit.py`, attempting to finalize a session of typ
 
 ---
 
+SPEC-021 Stage 1: bootstrap emits exactly one canonical `product/overview.md` block (auto-map emits none); `commit_session()` returns `advisories` for newly created feature/decision articles in headless software wikis; `prepare_curation_guide()` renders missing-foundational advisory lines and resolves `wiki_rel` dynamically.
+
+SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
+
+SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
+
+SPEC-021 Stage 2: cold-start `orient()` now surfaces missing foundational anchors and bounded product-anchor inlining, so headless software wikis are visible in turn 1 without disturbing ranked-article parsing.
+
+SPEC-202612 Stage 1 distillation: `init_project()` seeding (fresh software wikis only) is creation-time behavior in governed `init_project.py`; session triage surfaces and brownfield paths are unchanged and create no foundational articles.
+
 [← Back to Index](../INDEX.md)

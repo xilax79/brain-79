@@ -57,4 +57,8 @@ Subcommand execution maps exceptions to deterministic POSIX exit codes:
 
 ---
 
+SPEC-021 Stage 1: the `session-commit` CLI receipt renders the additive `### Advisories:` section from `commit_session()`; no new CLI subcommands.
+
+SPEC-021 Stage 2: `brain79 migrate` gained the additive `--anchor-product` flag (forwarded to `migrate_wiki(anchor_product=...)`); default migrate/update-project behavior stays CI-safe.
+
 [← Back to Index](../INDEX.md)

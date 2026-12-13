@@ -1,11 +1,16 @@
 import os
 from pathlib import Path
+import posixpath
 import re
 import sys
 from typing import Any
 
 from brain79.core.frontmatter import (
     INACTIVE_STATUSES,
+    RETIRED_STATUSES,
+    is_corpus_active,
+    is_non_retired,
+    is_strictly_active,
     FrontmatterError,
     SchemaConfigError,
     ValidationError,
@@ -20,6 +25,153 @@ from brain79.core.frontmatter import (
     validate_frontmatter,
     validate_location_consistency,
 )
+
+def resolve_wiki_rel_posix(wiki_root: Path, project_root: Path) -> str:
+    """Return the POSIX wiki-relative prefix under the project root, or '.brain-79'."""
+    from brain79.core.locks import rel_posix
+
+    w_resolved = wiki_root.resolve()
+    p_resolved = project_root.resolve()
+    if w_resolved != p_resolved and w_resolved.is_relative_to(p_resolved):
+        try:
+            return rel_posix(w_resolved, p_resolved)
+        except ValueError:
+            return ".brain-79"
+    return ".brain-79"
+
+
+def section_wildcard_dir(pattern: str, schema: Any, *, wiki_rel: str = ".brain-79") -> str | None:
+    """Return the managed section dir for a pure intra-wiki section wildcard, else None."""
+    from brain79.core.locks import normalize_posix_input
+
+    cleaned = normalize_posix_input(pattern).strip().lstrip("/")
+    if not cleaned:
+        return None
+    norm = posixpath.normpath(cleaned)
+    if norm in ("", ".", "..") or norm.startswith("../") or ".." in norm.split("/"):
+        return None
+    if norm == "specs" or norm.startswith("specs/") or "/specs/" in norm:
+        return None
+    prefix = wiki_rel.strip("/")
+    rel_pat = norm
+    if prefix:
+        if norm == prefix:
+            return None
+        if norm.startswith(prefix + "/"):
+            rel_pat = norm[len(prefix) + 1 :]
+    parts = rel_pat.split("/")
+    if len(parts) < 2:
+        return None
+    section_dir = parts[0]
+    sub_glob = "/".join(parts[1:])
+    if section_dir in ("INDEX.md", "handoffs", "_raw", "_raw/sessions", "_raw/commits"):
+        return None
+    if section_dir.startswith(".") or section_dir.startswith("_"):
+        return None
+    location_to_type = getattr(schema, "location_to_type", {}) or {}
+    if section_dir not in location_to_type:
+        return None
+    if sub_glob not in ("*", "*.md", "**", "**/*.md"):
+        return None
+    return section_dir
+
+
+def is_intra_wiki_section_wildcard(pattern: str, schema: Any, *, wiki_rel: str = ".brain-79") -> bool:
+    """Return True iff pattern is a pure intra-wiki section wildcard under wiki_rel."""
+    return section_wildcard_dir(pattern, schema, wiki_rel=wiki_rel) is not None
+
+
+def is_root_wide_md_wildcard(pattern: str, *, wiki_rel: str = ".brain-79") -> bool:
+    """Return True iff pattern is exactly '*.md' or '**/*.md' after optional wiki prefix."""
+    from brain79.core.locks import normalize_posix_input
+
+    cleaned = normalize_posix_input(pattern).strip().lstrip("/")
+    if not cleaned:
+        return False
+    norm = posixpath.normpath(cleaned)
+    prefix = wiki_rel.strip("/")
+    if prefix and norm.startswith(prefix + "/"):
+        norm = norm[len(prefix) + 1 :]
+    return norm in ("*.md", "**/*.md")
+
+
+def _has_non_empty_applies_to(applies: Any) -> bool:
+    if applies is None:
+        return False
+    if isinstance(applies, str):
+        stripped = applies.strip()
+        return bool(stripped) and stripped.lower() not in ("none", "null")
+    if isinstance(applies, list):
+        return any(isinstance(item, str) and bool(item.strip()) and item.strip().lower() not in ("none", "null") for item in applies)
+    return bool(applies)
+
+
+def _resolved_doc_type(rel_str: str, meta: dict[str, Any], schema: Any) -> str:
+    return str(meta.get("type") or infer_type_for_path(rel_str, schema=schema) or "").strip().lower()
+
+
+def select_primary_from_metas(entries: list[tuple[str, dict[str, Any]]], schema: Any) -> str | None:
+    """Select the primary product anchor from already-parsed (rel_str, meta) pairs."""
+    if schema is None or getattr(schema, "profile", None) != "software":
+        return None
+    candidates = [
+        (rel_str, meta)
+        for rel_str, meta in entries
+        if _resolved_doc_type(rel_str, meta, schema) == "product"
+    ]
+    preferred = [(r, m) for r, m in candidates if is_strictly_active(m)]
+    fallback = [(r, m) for r, m in candidates if is_non_retired(m) and not is_strictly_active(m)]
+    tier = preferred if preferred else fallback
+    if not tier:
+        return None
+
+    def rank(rel_str: str) -> tuple[int, str]:
+        if rel_str == "product/overview.md":
+            return (0, rel_str)
+        if rel_str == "product/vision.md":
+            return (1, rel_str)
+        if rel_str.startswith("product/"):
+            return (2, rel_str)
+        return (3, rel_str)
+
+    return min((r for r, _m in tier), key=rank)
+
+
+def select_primary_product_anchor(wiki_root: Path, schema: Any) -> str | None:
+    """Select the primary product anchor on disk, delegating to in-memory selection."""
+    if schema is None or getattr(schema, "profile", None) != "software" or not wiki_root.is_dir():
+        return None
+    from brain79.core.navigation import is_index_path
+
+    entries: list[tuple[str, dict[str, Any]]] = []
+    search_paths: list[Path] = []
+    product_dir = wiki_root / "product"
+    if product_dir.is_dir():
+        search_paths.extend(sorted(product_dir.rglob("*.md")))
+    search_paths.extend(sorted(wiki_root.glob("*.md")))
+    seen: set[str] = set()
+    for md_file in search_paths:
+        if md_file.is_symlink():
+            continue
+        try:
+            rel_str = md_file.relative_to(wiki_root).as_posix()
+        except ValueError:
+            continue
+        if rel_str in seen or is_index_path(rel_str) or rel_str == "SCHEMA.md":
+            continue
+        parts = rel_str.split("/")
+        if parts and parts[0] in ("_raw", ".locks", "handoffs"):
+            continue
+        seen.add(rel_str)
+        try:
+            if md_file.stat().st_size <= 0:
+                continue
+            meta, _body = parse_frontmatter(md_file.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        entries.append((rel_str, meta))
+    return select_primary_from_metas(entries, schema)
+
 
 # Limits
 DEFAULT_INDEX_MAX_LINES = 150
@@ -404,7 +556,9 @@ def check_anti_sprawl_overlap(
         raise
     except Exception:
         known_dirs = {"decisions", "features", "architecture", "product", "topics", "context", "log", "changelog"}
-    known_dirs.add(".brain-79")
+    wiki_rel_known = resolve_wiki_rel_posix(w_root, p_root)
+    known_dirs.add(wiki_rel_known)
+    known_dirs.add(wiki_rel_known.split("/")[0])
 
     def _resolve_targets(pats: list[str]) -> set[str]:
         code_pats = [

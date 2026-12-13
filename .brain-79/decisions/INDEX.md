@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: decisions
-last_updated: 2026-12-06
+last_updated: 2026-12-13
 ---
 
 # Decisions index

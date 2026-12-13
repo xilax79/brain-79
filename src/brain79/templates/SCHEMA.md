@@ -20,7 +20,7 @@ Violations will be rejected at write time and reported by the linter.
 |-----------|-----------------|-----------------|---------------|---------|
 | `INDEX.md` | `navigation` | `type`, `last_updated` | — | Automated routing table only (no freeform prose) |
 | `handoffs/` | `handoff` | `type`, `session_type`, `previous_ref`, `last_updated` | `session_type`: feature, bugfix, research, brainstorming, architecture, refactor, maintenance, work, general, writing, analysis | Immutable session handoffs |
-| `product/` | `product` | `type`, `summary`, `last_updated` | — | Vision, domain, personas |
+| `product/` | `product` | `type`, `summary`, `last_updated` | `status`: draft, active, archived, deprecated, superseded, legacy | Vision, domain, personas; primary product article governs `features/*.md` |
 | `architecture/` | `architecture` | `type`, `summary`, `stability`, `last_updated` | `stability`: experimental, stable, archived, legacy | Stack, patterns, topology |
 | `features/` | `feature` | `type`, `summary`, `status`, `version`, `last_updated` | `status`: planned, in_progress, shipped, deprecated, archived, legacy | Feature documentation |
 | `decisions/` | `decision` | `type`, `summary`, `status`, `date`, `deciders`, `last_updated` | `status`: proposed, accepted, superseded, rejected, legacy | Architectural Decision Records |
@@ -69,6 +69,9 @@ last_updated: YYYY-MM-DD
 ---
 type: product
 summary: one-line summary of domain or vision
+status: active  # draft | active | archived | deprecated | superseded | legacy
+applies_to:
+  - ".brain-79/features/*.md"
 last_updated: YYYY-MM-DD
 ---
 
@@ -92,6 +95,8 @@ Articles in subdirectories (`product/`, `architecture/`, `features/`, `decisions
 ```
 
 To customize the backlink label for this repository, declare optional `backlink_label: "← Return to Hub"` in the YAML frontmatter of `SCHEMA.md`.
+
+Root policy keys (`index_layout`, `unknown_key_policy`, `handoff_layout`, `enforcement`, `foundational_anchor_severity`) are declared in the `SCHEMA.md` frontmatter. `foundational_anchor_severity` is an opt-in `info | warning` key that defaults to `info` when omitted; set it to `warning` to escalate `missing_foundational_article` and `unanchored_product_article` lint issues and `session_commit` advisories.
 
 ### Document structural skeletons and required sections
 

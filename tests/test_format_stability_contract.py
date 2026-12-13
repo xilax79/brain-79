@@ -33,6 +33,7 @@ from brain79.core.handoff import (
 )
 from brain79.core.handoff_freshness import compute_handoff_freshness, compute_wiki_digest
 from brain79.core.init_project import init_project, sync_schema_file, update_project
+from conftest import strip_seeded_foundational_articles
 from brain79.core.lint import collect_wiki_lint_results
 from brain79.core.migration import migrate_wiki
 from brain79.core.navigation import merge_index_files, regenerate_index_navigation
@@ -503,6 +504,9 @@ def test_v2_dual_read_and_v3_hierarchical_golden_contract(tmp_path: Path) -> Non
     v2_proj.mkdir()
     init_project(v2_proj, profile="software", auto_git_init=False)
     v2_wiki = v2_proj / ".brain-79"
+    # Restore the empty-wiki precondition this v2-flat contract was written against
+    # (seeded hierarchical section indexes are orphans under the v2 flat layout).
+    strip_seeded_foundational_articles(v2_wiki)
     (v2_wiki / "SCHEMA.md").write_text(
         "---\nprofile: software\nschema_version: 2\nenforcement: strict\nlast_updated: 2026-11-01\n---\n\n# Schema\n",
         encoding="utf-8",

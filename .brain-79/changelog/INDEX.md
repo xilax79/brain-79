@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: changelog
-last_updated: 2026-12-06
+last_updated: 2026-12-13
 ---
 
 # Changelog index
@@ -27,6 +27,7 @@ last_updated: 2026-12-06
 - [Changelog — v0.18.0](v0-18-0.md) — release notes for v0.18.0 (Phase 17 external .brain-79/drift.lock, hash-free Markdown frontmatter, 3-way merge driver, and CI matrix reliability)
 - [Changelog — v0.19.0](v0-19-0.md) — release notes for v0.19.0 (Phase 18 scale stress test harness, empirical H-1 through H-8 baseline diagnosis, and roadmap calibration)
 - [Changelog — v0.20.0](v0-20-0.md) — release notes for v0.20.0 (Phase 19 scale-ready on-disk contract, hierarchical bounded index, unified schema\_version 3, scoped handoffs, and format freeze)
+- [Changelog — v0.21.0](v0-21-0.md) — release notes for v0.21.0 (Phase 21 product umbrella governance, foundational anchors, and cold-start product orientation)
 - [Release v0.11.0 — Core refactoring and hardening](v0-11-0.md) — core architectural refactoring, concurrency hardening, centralized Git layer, security fixes, and modular decomposition
 
 [← Back to Index](../INDEX.md)

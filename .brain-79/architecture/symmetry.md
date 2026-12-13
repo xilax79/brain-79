@@ -68,4 +68,8 @@ To ensure safety in the CLI, destructive administrative actions default to dry-r
 
 ---
 
+SPEC-021 Stage 1: symmetry is preserved (9 MCP tools, 27 CLI subcommands); `advisories` is an additive receipt field rendered on both surfaces.
+
+SPEC-021 Stage 2: symmetry preserved at 9 MCP tools / 27 CLI subcommands; `--anchor-product` is an additive flag on existing `migrate`, and orient anchor sections use `### Product anchor:` so ranked-article parsing stays symmetric with scale benchmarks.
+
 [← Back to Index](../INDEX.md)

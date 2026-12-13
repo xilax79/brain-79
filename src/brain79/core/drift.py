@@ -74,6 +74,7 @@ VOLATILE_FRONTMATTER_FIELDS: frozenset[str] = frozenset({
 DRIFT_LOCK_FILENAME = "drift.lock"
 DRIFT_LOCK_VERSION = "2.0"
 CONFLICT_SENTINEL_DIGEST = "sha256:0000000000000000"
+EMPTY_SECTION_WILDCARD_DIGEST = "sha256:e3b0c44298fc1c14"
 _SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{16}$")
 _TOP_LEVEL_LOCK_KEYS: frozenset[str] = frozenset({"version", "articles"})
 _ENTRY_LOCK_KEYS: frozenset[str] = frozenset({"digest", "count", "targets", "conflict"})
@@ -1257,13 +1258,27 @@ def check_article_drift(
                             "message": f"new file matched applies_to pattern: {new_target}",
                         })
                 if curr_count == 0:
-                    drifts.append({
-                        "article_path": rel_article,
-                        "target_file": patterns[0],
-                        "workspace_file": patterns[0],
-                        "drift_kind": "missing",
-                        "message": "governed files missing: pattern matched 0 files in active article",
-                    })
+                    from brain79.core.frontmatter import SchemaConfigError, load_active_schema
+                    from brain79.core.validation import is_intra_wiki_section_wildcard
+
+                    try:
+                        active_schema_drift = load_active_schema(w_root)
+                    except SchemaConfigError:
+                        raise
+                    except Exception:
+                        active_schema_drift = None
+                    all_section_wildcards = active_schema_drift is not None and bool(patterns) and all(
+                        is_intra_wiki_section_wildcard(pat, active_schema_drift, wiki_rel=wiki_rel)
+                        for pat in patterns
+                    )
+                    if not all_section_wildcards:
+                        drifts.append({
+                            "article_path": rel_article,
+                            "target_file": patterns[0],
+                            "workspace_file": patterns[0],
+                            "drift_kind": "missing",
+                            "message": "governed files missing: pattern matched 0 files in active article",
+                        })
                 if not drifts and curr_digest != lock_stored_digest:
                     sorted_targets = sorted(curr_targets.keys())
                     rep_target = sorted_targets[0] if sorted_targets else patterns[0]
@@ -1276,7 +1291,22 @@ def check_article_drift(
                         "message": f"governed targets digest changed ({lock_stored_digest} -> {curr_digest})",
                     })
             else:
-                if curr_digest != lock_stored_digest or (curr_count == 0 and lock_stored_count > 0):
+                is_empty_sentinel = (
+                    lock_stored_digest == EMPTY_SECTION_WILDCARD_DIGEST
+                    and lock_stored_count == 0
+                    and lock_entry.get("conflict") is not True
+                )
+                if is_empty_sentinel:
+                    if curr_count > 0:
+                        for new_target in sorted(curr_targets.keys()):
+                            drifts.append({
+                                "article_path": rel_article,
+                                "target_file": new_target,
+                                "workspace_file": new_target,
+                                "drift_kind": "added",
+                                "message": f"new file matched applies_to pattern: {new_target}",
+                            })
+                elif curr_digest != lock_stored_digest or (curr_count == 0 and lock_stored_count > 0):
                     if curr_count == 0:
                         fallback_kind = "missing"
                     elif curr_count > lock_stored_count:

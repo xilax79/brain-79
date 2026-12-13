@@ -43,4 +43,14 @@ LLMs maintain wikis that degrade organically:
 
 ---
 
+SPEC-021 Stage 1 distillation: this umbrella now reflects the Capabilities 1-2 changes in its governed articles (one canonical product seeding block, standing empty-section wildcards with sentinel drift tracking, and info-default foundational-anchor advisories).
+
+SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
+
+SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
+
+SPEC-021 shipped in v0.21.0: this umbrella governs `features/*.md` from day 0 (empty-section sentinel included), and `orient()` inlines it as the foundational product anchor on cold start.
+
+SPEC-202612 shipped in v0.21.0: fresh software wikis are seeded with this product article at `brain79 init` time (sourced-or-generic minimum skeleton), so the umbrella exists from day 0 instead of waiting for manual creation.
+
 [← Back to Index](../INDEX.md)

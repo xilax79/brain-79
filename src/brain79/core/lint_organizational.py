@@ -10,6 +10,10 @@ from brain79.core.frontmatter import (
     LEGACY_BACKLINK_MARKERS,
     PRE_IMPLEMENTATION_STATUSES,
     ValidationError,
+    infer_type_for_path,
+    is_corpus_active,
+    is_non_retired,
+    is_strictly_active,
     load_active_schema,
     parse_frontmatter,
     validate_frontmatter,
@@ -28,6 +32,11 @@ from brain79.core.validation import (
     TEMPORAL_MILESTONE_REGEX,
     _mask_code_fences,
     get_index_max_lines,
+    is_intra_wiki_section_wildcard,
+    is_root_wide_md_wildcard,
+    resolve_wiki_rel_posix,
+    section_wildcard_dir,
+    select_primary_product_anchor,
 )
 
 
@@ -949,6 +958,8 @@ def check_applies_to_target_missing(
 
     files = md_files if md_files is not None else _filter_md_files(wiki_root)
     issues: list[OrganizationalIssue] = []
+    active_schema_lint = load_active_schema(wiki_root)
+    wiki_rel_lint = resolve_wiki_rel_posix(wiki_root, wiki_root.parent)
 
     for f in files:
         try:
@@ -974,8 +985,20 @@ def check_applies_to_target_missing(
         if applies:
             patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
             for pat in patterns:
+                if is_root_wide_md_wildcard(pat, wiki_rel=wiki_rel_lint):
+                    issues.append(
+                        OrganizationalIssue(
+                            rule="applies_to_target_missing",
+                            path=rel_str,
+                            line=None,
+                            severity="info",
+                            message=f"applies_to pattern '{pat}' is a root-wide wildcard.",
+                            actionable=f"Scope the pattern to a section or explicit files in '{rel_str}'.",
+                        )
+                    )
+                    continue
                 matches = ws.find_matching_files([pat])
-                if not matches:
+                if not matches and not is_intra_wiki_section_wildcard(pat, active_schema_lint, wiki_rel=wiki_rel_lint):
                     issues.append(
                         OrganizationalIssue(
                             rule="applies_to_target_missing",
@@ -1001,6 +1024,7 @@ def check_shared_leaf_targets(
         return []
 
     p_root = wiki_root.parent
+    wiki_rel_shared = resolve_wiki_rel_posix(wiki_root, p_root)
     ws = workspace_index or WorkspaceIndex.build(p_root, wiki_root)
     files = md_files if md_files is not None else _filter_md_files(wiki_root)
 
@@ -1034,13 +1058,13 @@ def check_shared_leaf_targets(
         patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
 
         # Exclude umbrella articles (those governing intra-wiki articles or .md files)
-        if any(".brain-79/" in p or p.endswith(".md") for p in patterns):
+        if any(f"{wiki_rel_shared}/" in p or p.endswith(".md") for p in patterns):
             continue
 
         for pat in patterns:
             matched = ws.find_matching_files([pat])
             for m in matched:
-                if m.startswith(".brain-79/") or m.startswith(".git/") or m == ".brain-79":
+                if m.startswith(f"{wiki_rel_shared}/") or m.startswith(".git/") or m == wiki_rel_shared:
                     continue
                 target_to_articles.setdefault(m, []).append((rel_str, meta))
 
@@ -1408,6 +1432,127 @@ def check_legacy_frontmatter_digest(
     return issues
 
 
+def check_missing_foundational_articles(
+    wiki_root: Path, md_files: list[Path] | None = None
+) -> list[OrganizationalIssue]:
+    """Flag software wikis with corpus articles but no foundational product/architecture anchor."""
+    if not (wiki_root / "SCHEMA.md").is_file():
+        return []
+    schema = load_active_schema(wiki_root)
+    if schema.profile != "software":
+        return []
+    files = md_files if md_files is not None else _filter_md_files(wiki_root)
+    wiki_rel = resolve_wiki_rel_posix(wiki_root, wiki_root.parent)
+    has_product_anchor = False
+    has_architecture_anchor = False
+    software_corpus_count = 0
+    active_feature_count = 0
+    for md_p in files:
+        try:
+            rel_str = md_p.relative_to(wiki_root).as_posix()
+            if md_p.is_symlink() or md_p.stat().st_size <= 0:
+                continue
+        except (ValueError, OSError):
+            continue
+        rel = md_p.relative_to(wiki_root)
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or (rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs")):
+            continue
+        try:
+            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        doc_type = str(meta.get("type") or infer_type_for_path(rel_str, schema=schema) or "").strip().lower()
+        if doc_type == "product" and is_non_retired(meta):
+            has_product_anchor = True
+        if doc_type == "architecture" and is_non_retired(meta):
+            has_architecture_anchor = True
+        if doc_type in ("feature", "decision", "architecture", "changelog") and is_corpus_active(meta):
+            software_corpus_count += 1
+        if doc_type == "feature" and is_corpus_active(meta):
+            active_feature_count += 1
+    issues: list[OrganizationalIssue] = []
+    severity = schema.foundational_anchor_severity
+    if not has_product_anchor and software_corpus_count >= 1:
+        issues.append(OrganizationalIssue(
+            rule="missing_foundational_article",
+            path="product",
+            line=None,
+            severity=severity,
+            message=f"Software wiki has {software_corpus_count} active software article(s) but zero foundational product articles.",
+            actionable=f"Create 'product/overview.md' (type: product) with 'applies_to: [\"{wiki_rel}/features/*.md\"]' summarizing project vision, domain scope, and capabilities.",
+        ))
+    if not has_architecture_anchor and active_feature_count >= 1:
+        issues.append(OrganizationalIssue(
+            rule="missing_foundational_article",
+            path="architecture",
+            line=None,
+            severity=severity,
+            message=f"Software wiki has {active_feature_count} active feature article(s) but zero foundational architecture articles.",
+            actionable="Create 'architecture/overview.md' (type: architecture) documenting system structure, components, and boundaries.",
+        ))
+    return issues
+
+
+def check_unanchored_product_articles(
+    wiki_root: Path, md_files: list[Path] | None = None
+) -> list[OrganizationalIssue]:
+    """Flag an unanchored primary product article (primary-only, R-4.1)."""
+    if not (wiki_root / "SCHEMA.md").is_file():
+        return []
+    schema = load_active_schema(wiki_root)
+    if schema.profile != "software":
+        return []
+    files = md_files if md_files is not None else _filter_md_files(wiki_root)
+    wiki_rel = resolve_wiki_rel_posix(wiki_root, wiki_root.parent)
+    active_products: list[tuple[str, dict[str, Any]]] = []
+    for md_p in files:
+        try:
+            rel_str = md_p.relative_to(wiki_root).as_posix()
+            if md_p.is_symlink() or md_p.stat().st_size <= 0:
+                continue
+        except (ValueError, OSError):
+            continue
+        rel = md_p.relative_to(wiki_root)
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or (rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs")):
+            continue
+        try:
+            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        doc_type = str(meta.get("type") or infer_type_for_path(rel_str, schema=schema) or "").strip().lower()
+        if doc_type == "product" and is_strictly_active(meta):
+            active_products.append((rel_str, meta))
+    if not active_products:
+        return []
+
+    def _patterns(meta: dict[str, Any]) -> list[str]:
+        applies_val = meta.get("applies_to")
+        if isinstance(applies_val, list):
+            return [str(x) for x in applies_val if isinstance(x, str) and x.strip()]
+        if isinstance(applies_val, str) and applies_val.strip():
+            return [applies_val]
+        return []
+
+    for _rel_p, meta_p in active_products:
+        if any(section_wildcard_dir(pat, schema, wiki_rel=wiki_rel) == "features" for pat in _patterns(meta_p)):
+            return []
+    by_rel = dict(active_products)
+    primary_rel = select_primary_product_anchor(wiki_root, schema)
+    if primary_rel is not None and primary_rel in by_rel and has_non_empty_applies_to(by_rel[primary_rel].get("applies_to")):
+        return []
+    target_rel = primary_rel if (primary_rel is not None and primary_rel in by_rel) else active_products[0][0]
+    return [
+        OrganizationalIssue(
+            rule="unanchored_product_article",
+            path=target_rel,
+            line=None,
+            severity=schema.foundational_anchor_severity,
+            message=f"Primary product article '{target_rel}' lacks an applies_to umbrella governance pattern in frontmatter.",
+            actionable=f"Add 'applies_to: [\"{wiki_rel}/features/*.md\"]' to '{target_rel}' or run 'brain79 migrate --apply' to anchor it safely.",
+        )
+    ]
+
+
 def lint_organizational(
     wiki_root: Path,
     *,
@@ -1438,6 +1583,8 @@ def lint_organizational(
     issues.extend(check_applies_to_target_missing(wiki_root, md_files=md_files, workspace_index=ws))
     issues.extend(check_shared_leaf_targets(wiki_root, md_files=md_files, workspace_index=ws))
     issues.extend(check_architectural_decision_deficit(wiki_root, md_files=md_files))
+    issues.extend(check_missing_foundational_articles(wiki_root, md_files=md_files))
+    issues.extend(check_unanchored_product_articles(wiki_root, md_files=md_files))
     issues.extend(check_uncovered_source_files(wiki_root, md_files=md_files, workspace_index=ws))
     issues.extend(check_temporal_contamination(wiki_root, md_files=md_files))
     issues.extend(check_legacy_frontmatter_digest(wiki_root, md_files=md_files))
