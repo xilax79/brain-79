@@ -299,7 +299,7 @@ def build_archetype_2(ws: Path) -> dict[str, Any]:
         json.dumps({
             "mcpServers": {
                 "brain79": {
-                    "command": "/Users/old/brain79",
+                    "command": "/home/old-user/brain79",
                     "args": ["--project-root", "."],
                 }
             }
@@ -423,7 +423,7 @@ def run_archetype_2_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         # Verify stale path replaced in .mcp.json
         mcp_data = json.loads((ws / ".mcp.json").read_text(encoding="utf-8"))
         cmd = mcp_data.get("mcpServers", {}).get("brain79", {}).get("command", "")
-        assert "/Users/old/brain79" not in cmd, "Stale binary path was not replaced in .mcp.json"
+        assert "/home/old-user/brain79" not in cmd, "Stale binary path was not replaced in .mcp.json"
 
     execute_step(9, "verify_legacy_invariants", step_9)
 

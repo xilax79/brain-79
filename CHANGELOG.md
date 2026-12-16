@@ -6,6 +6,9 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Public-readiness cleanup**: committed `.gitignore` now covers agent run state (`.squad/`, `.swarm/`, `.swarm-worktrees/`, `reports/`), a root MIT `LICENSE` was added, owner absolute paths were scrubbed from tracked files, and legacy `reports/` benchmark artifacts were untracked (benchmark scripts recreate `reports/` on demand).
+
 ## [0.21.0] - 2026-12-13
 
 ### Added

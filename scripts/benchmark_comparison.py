@@ -176,7 +176,13 @@ Content
 
 
 def main():
-    with open("reports/baseline_measurements.json", "r") as f:
+    baseline_path = Path("reports/baseline_measurements.json")
+    if not baseline_path.is_file():
+        raise SystemExit(
+            f"Baseline file not found: {baseline_path}. "
+            "Run scripts/benchmark_baseline.py first to generate it."
+        )
+    with baseline_path.open("r") as f:
         baseline = json.load(f)
 
     print("=== Running Post-Implementation Benchmark ===")
@@ -200,6 +206,7 @@ def main():
         "all_output_schemas_none": all_schemas_none,
     }
 
+    Path("reports").mkdir(parents=True, exist_ok=True)
     with open("reports/post_measurements.json", "w") as f:
         json.dump(post, f, indent=2)
 

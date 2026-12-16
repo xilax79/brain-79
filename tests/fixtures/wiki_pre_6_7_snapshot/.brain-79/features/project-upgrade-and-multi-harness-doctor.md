@@ -45,7 +45,7 @@ Existing `src/brain79/core/migration.py` has 4 architectural gaps when upgrading
 4. **Authority decay and handoff invalidation (ADR-016)**: Mass-migrating articles alters `compute_wiki_digest(wiki_root)`, turning active handoffs `stale`. The upgrader must provide an explicit transition path so authority decay does not leave agents stranded without active context.
 
 ### 3. Multi-harness scope and portability hazards
-- **Portability hazard (absolute machine paths in git)**: Writing machine-specific absolute binary paths (e.g., `/Users/xilax/.local/bin/brain79`) into committed repository files (`.mcp.json`, `.cursor/mcp.json`, `.agents/mcp_config.json`) breaks cross-developer portability. When another developer on Linux (`/home/dev/...`) or Windows clones the repository, their MCP client fails with `ENOENT`.
+- **Portability hazard (absolute machine paths in git)**: Writing machine-specific absolute binary paths (e.g., `~/.local/bin/brain79`) into committed repository files (`.mcp.json`, `.cursor/mcp.json`, `.agents/mcp_config.json`) breaks cross-developer portability. When another developer on Linux (`/home/dev/...`) or Windows clones the repository, their MCP client fails with `ENOENT`.
 - **Harness proliferation and maintenance boundaries**: Attempting to mutate configuration files across all arbitrary desktop GUI apps creates unbounded maintenance debt. Project-level tools must maintain clear scope boundaries: automate project-level files inside the repository, and provide diagnostic guidance for user-level global configurations.
 
 ---

@@ -37,3 +37,9 @@ pytest_tmp/
 
 # Ephemeral prompt manifests
 .pi/
+
+# Agent run state
+.squad/
+.swarm/
+.swarm-worktrees/
+reports/

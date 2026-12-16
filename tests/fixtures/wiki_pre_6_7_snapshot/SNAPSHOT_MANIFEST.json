@@ -189,12 +189,12 @@
       "size": 2718
     },
     "features/project-upgrade-and-multi-harness-doctor.md": {
-      "sha256": "036e360a81a337ed64d79cbb4362a5d543eef14ebb7a855f621fbd58e6771133",
-      "size": 14677
+      "sha256": "e0f5c046759fdf992b38301f7d816cea146bfb90e35785df7835a552241472a2",
+      "size": 14666
     },
     "features/session-triage-and-research-persistence.md": {
-      "sha256": "70dcac5ff233cfd46b4c13b815c884bfcdf2adc7f494fc6c0c0d9e42a54f0248",
-      "size": 28615
+      "sha256": "94c5438bcc95da211aeea3cb422068bb5ce0e21aa58a93dbdfe01205b3607c48",
+      "size": 28593
     },
     "features/transitive-drift-and-ripple-guards.md": {
       "sha256": "8c38c6d36176869209a5eb66620530cbea43659aa803779a425a02b45b017a8a",

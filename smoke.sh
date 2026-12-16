@@ -501,7 +501,7 @@ else
 fi
 
 
-# [NEW S1 AC-1] Bootstrap seeds exactly one canonical product/overview.md block
+# [REG] Bootstrap seeds exactly one canonical product/overview.md block
 S21_AC1_DIR="$TMP_BASE/s21_ac1"
 mkdir -p "$S21_AC1_DIR/src/engine"
 printf '%s\n' "# Demo" "" "A demo application." > "$S21_AC1_DIR/README.md"
@@ -520,12 +520,12 @@ assert ".brain-79/features/*.md" in out
 tail = out.split("### Ready-to-paste frontmatter blocks", 1)[-1] if "### Ready-to-paste frontmatter blocks" in out else ""
 assert "product/overview.md" not in tail
 ' >/dev/null 2>&1; then
-    record_pass "NEW S1 AC-1" "$s21_ac1_desc"
+    record_pass "REG" "$s21_ac1_desc"
 else
-    record_fail "NEW S1 AC-1" "$s21_ac1_desc"
+    record_fail "REG" "$s21_ac1_desc"
 fi
 
-# [NEW S1 AC-2] Day-0 empty features wildcard writes and same-day first feature surfaces drift
+# [REG] Day-0 empty features wildcard writes and same-day first feature surfaces drift
 S21_AC2_DIR="$TMP_BASE/s21_ac2"
 mkdir -p "$S21_AC2_DIR/src"
 printf '%s\n' "def login(user):" "    return bool(user)" > "$S21_AC2_DIR/src/auth.py"
@@ -573,15 +573,15 @@ if run_b79 "$S21_AC2_DIR" write product/overview.md --content-file "$S21_AC2_DIR
     && run_b79 "$S21_AC2_DIR" orient 2>/dev/null | grep -q "product/overview.md"; then
     s21_ac2_out2="$(run_b79 "$S21_AC2_DIR" orient 2>/dev/null)"
     if echo "$s21_ac2_out2" | grep -q "Documentation Drift Suspected"; then
-        record_pass "NEW S1 AC-2" "$s21_ac2_desc"
+        record_pass "REG" "$s21_ac2_desc"
     else
-        record_fail "NEW S1 AC-2" "$s21_ac2_desc"
+        record_fail "REG" "$s21_ac2_desc"
     fi
 else
-    record_fail "NEW S1 AC-2" "$s21_ac2_desc"
+    record_fail "REG" "$s21_ac2_desc"
 fi
 
-# [NEW S1 AC-3] Headless software wiki emits info missing_foundational_article and lint --strict exits 0
+# [REG] Headless software wiki emits info missing_foundational_article and lint --strict exits 0
 S21_AC3_DIR="$TMP_BASE/s21_ac3"
 mkdir -p "$S21_AC3_DIR/src"
 printf '%s\n' "def login(user):" "    return bool(user)" > "$S21_AC3_DIR/src/auth.py"
@@ -619,12 +619,12 @@ issues = [i for i in d["issues"] if i["rule"] == "missing_foundational_article"]
 assert {i["path"] for i in issues} == {"product", "architecture"}, issues
 assert all(i["severity"] == "info" for i in issues), issues
 ' >/dev/null 2>&1; then
-    record_pass "NEW S1 AC-3" "$s21_ac3_desc"
+    record_pass "REG" "$s21_ac3_desc"
 else
-    record_fail "NEW S1 AC-3" "$s21_ac3_desc"
+    record_fail "REG" "$s21_ac3_desc"
 fi
 
-# [NEW S1 AC-4] session-commit CLI renders Advisories for a headless decision write
+# [REG] session-commit CLI renders Advisories for a headless decision write
 S21_AC4_DIR="$TMP_BASE/s21_ac4"
 mkdir -p "$S21_AC4_DIR/src"
 printf '%s\n' "def run_app():" "    return True" > "$S21_AC4_DIR/src/app.py"
@@ -673,12 +673,12 @@ s21_ac4_desc="session-commit on headless wiki succeeds and renders ### Advisorie
 if [ "$s21_ac4_rc" -eq 0 ] \
     && echo "$s21_ac4_out" | grep -q "### Advisories:" \
     && echo "$s21_ac4_out" | grep -q "missing_foundational_article"; then
-    record_pass "NEW S1 AC-4" "$s21_ac4_desc"
+    record_pass "REG" "$s21_ac4_desc"
 else
-    record_fail "NEW S1 AC-4" "$s21_ac4_desc"
+    record_fail "REG" "$s21_ac4_desc"
 fi
 
-# [NEW S2 AC-5] orient inlines the foundational product anchor on a clean cold start
+# [REG] orient inlines the foundational product anchor on a clean cold start
 S21_AC5_DIR="$TMP_BASE/s21_ac5"
 mkdir -p "$S21_AC5_DIR/src"
 printf '%s\n' "def login(user):" "    return bool(user)" > "$S21_AC5_DIR/src/auth.py"
@@ -744,25 +744,26 @@ if run_b79 "$S21_AC5_DIR" write product/overview.md --content-file "$S21_AC5_DIR
     s21_ac5_out="$(run_b79 "$S21_AC5_DIR" orient 2>/dev/null)"
     if echo "$s21_ac5_out" | grep -q "### Product anchor: product/overview.md" \
         && ! echo "$s21_ac5_out" | grep -q "### === Article: product/overview.md ==="; then
-        record_pass "NEW S2 AC-5" "$s21_ac5_desc"
+        record_pass "REG" "$s21_ac5_desc"
     else
-        record_fail "NEW S2 AC-5" "$s21_ac5_desc"
+        record_fail "REG" "$s21_ac5_desc"
     fi
 else
-    record_fail "NEW S2 AC-5" "$s21_ac5_desc"
+    record_fail "REG" "$s21_ac5_desc"
 fi
 
-# [NEW S2 AC-6] migrate --apply anchors the primary product article and clears unanchored lint
+# [REG] migrate --apply anchors the primary product article and clears unanchored lint
+s21_ac6_today="$(date +%F)"
 S21_AC6_DIR="$TMP_BASE/s21_ac6"
 mkdir -p "$S21_AC6_DIR/src"
 printf '%s\n' "def login(user):" "    return bool(user)" > "$S21_AC6_DIR/src/auth.py"
 run_b79 "$S21_AC6_DIR" init --no-git >/dev/null 2>&1
 mkdir -p "$S21_AC6_DIR/.brain-79/product" "$S21_AC6_DIR/.brain-79/features" "$S21_AC6_DIR/.brain-79/architecture"
-cat > "$S21_AC6_DIR/.brain-79/product/overview.md" <<'EOF'
+cat > "$S21_AC6_DIR/.brain-79/product/overview.md" <<EOF
 ---
 type: product
 summary: product capability umbrella
-last_updated: 2026-12-13
+last_updated: $s21_ac6_today
 ---
 
 # Product
@@ -773,13 +774,13 @@ Product vision.
 
 [← Back to Index](../INDEX.md)
 EOF
-cat > "$S21_AC6_DIR/.brain-79/features/auth.md" <<'EOF'
+cat > "$S21_AC6_DIR/.brain-79/features/auth.md" <<EOF
 ---
 type: feature
 summary: auth feature
 status: shipped
 version: 0.1.0
-last_updated: 2026-12-13
+last_updated: $s21_ac6_today
 applies_to:
   - src/auth.py
 ---
@@ -797,15 +798,15 @@ if run_b79 "$S21_AC6_DIR" migrate --apply >/dev/null 2>&1 \
     && grep -q ".brain-79/features/\*.md" "$S21_AC6_DIR/.brain-79/product/overview.md"; then
     s21_ac6_lint="$(run_b79 "$S21_AC6_DIR" lint --strict 2>/dev/null)"
     if ! echo "$s21_ac6_lint" | grep -q "unanchored_product_article"; then
-        record_pass "NEW S2 AC-6" "$s21_ac6_desc"
+        record_pass "REG" "$s21_ac6_desc"
     else
-        record_fail "NEW S2 AC-6" "$s21_ac6_desc"
+        record_fail "REG" "$s21_ac6_desc"
     fi
 else
-    record_fail "NEW S2 AC-6" "$s21_ac6_desc"
+    record_fail "REG" "$s21_ac6_desc"
 fi
 
-# [NEW S2 AC-7] v0.21.0 release parity and doctor OK on the repository
+# [REG] v0.21.0 release parity and doctor OK on the repository
 # doctor tolerates only a linked-worktree git_hooks failure (deferred backlog
 # BUG-013); any other failing check line, a crash, or no output still FAILs.
 s21_ac7_ver_out="$(run_b79 "$REPO_ROOT" --version 2>/dev/null || true)"
@@ -817,9 +818,65 @@ if echo "$s21_ac7_ver_out" | grep -q "0.21.0" \
     && { [ "$s21_ac7_doctor_rc" -eq 0 ] || [ "$s21_ac7_doctor_rc" -eq 2 ]; } \
     && printf '%s' "$s21_ac7_doctor_out" | grep -q '\[✓\]' \
     && [ -z "$s21_ac7_doctor_bad" ]; then
-    record_pass "NEW S2 AC-7" "$s21_ac7_desc"
+    record_pass "REG" "$s21_ac7_desc"
 else
-    record_fail "NEW S2 AC-7" "$s21_ac7_desc"
+    record_fail "REG" "$s21_ac7_desc"
+fi
+
+# [REG] committed .gitignore covers agent run state
+s1_ac1_desc="committed .gitignore covers .squad/, .swarm/, .swarm-worktrees/, and reports/"
+if grep -qx '.squad/' "$REPO_ROOT/.gitignore" \
+    && grep -qx '.swarm/' "$REPO_ROOT/.gitignore" \
+    && grep -qx '.swarm-worktrees/' "$REPO_ROOT/.gitignore" \
+    && grep -qx 'reports/' "$REPO_ROOT/.gitignore"; then
+    record_pass "REG" "$s1_ac1_desc"
+else
+    record_fail "REG" "$s1_ac1_desc"
+fi
+
+# [REG] root LICENSE exists with MIT text
+s1_ac2_desc="root LICENSE exists with MIT text"
+if [ -f "$REPO_ROOT/LICENSE" ] && grep -q "MIT License" "$REPO_ROOT/LICENSE"; then
+    record_pass "REG" "$s1_ac2_desc"
+else
+    record_fail "REG" "$s1_ac2_desc"
+fi
+
+# [REG] zero owner absolute paths in tracked files
+s1_ac3_desc="zero tracked files contain the owner absolute home path"
+s1_owner_home=$(printf '/%s/%s' "Users" "xilax")
+if git -C "$REPO_ROOT" grep -q -F -- "$s1_owner_home"; then
+    record_fail "REG" "$s1_ac3_desc"
+else
+    record_pass "REG" "$s1_ac3_desc"
+fi
+
+# [REG] legacy reports/ artifacts untracked
+s1_ac4_desc="legacy reports/ artifacts are removed from tracking"
+if [ -z "$(git -C "$REPO_ROOT" ls-files reports)" ]; then
+    record_pass "REG" "$s1_ac4_desc"
+else
+    record_fail "REG" "$s1_ac4_desc"
+fi
+
+# [REG] anchor corpus and provenance README are present
+s1_ac5_desc="anchor corpus and provenance README are present"
+if [ -d "$REPO_ROOT/benchmarks/scale/anchor/repo/.brain-79" ] \
+    && [ -f "$REPO_ROOT/benchmarks/scale/anchor/README.md" ] \
+    && python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert isinstance(d, list) and len(d) >= 30' "$REPO_ROOT/benchmarks/scale/anchor/queries.json" >/dev/null 2>&1; then
+    record_pass "REG" "$s1_ac5_desc"
+else
+    record_fail "REG" "$s1_ac5_desc"
+fi
+
+# [REG] public-readiness hygiene tests pass
+s1_ac6_desc="public-readiness hygiene tests pass"
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_public_readiness.py >/dev/null 2>&1)
+s1_ac6_rc=$?
+if [ "$s1_ac6_rc" -eq 0 ]; then
+    record_pass "REG" "$s1_ac6_desc"
+else
+    record_fail "REG" "$s1_ac6_desc"
 fi
 
 echo "pass=$pass fail=$fail"

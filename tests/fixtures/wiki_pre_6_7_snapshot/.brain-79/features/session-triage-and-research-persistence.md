@@ -290,7 +290,7 @@ Load the active schema via `schema = load_active_schema(wiki_root)` inside `prep
 Update **all three** manifest files identically:
 1. `src/brain79/templates/AGENTS.md`
 2. `AGENTS.md` (repository root)
-3. `/Users/xilax/.pi/agent/AGENTS.md` (global user harness manifest)
+3. `~/.pi/agent/AGENTS.md` (global user harness manifest)
 
 #### 4.1 Replace Rule 6 ("No-Op Idempotence") with "Session knowledge triage & persistence protocol (the Amnesia Test)"
 Replace the old `git status`-coupled Rule 6 in `AGENTS.md` and `src/brain79/templates/AGENTS.md` with:
@@ -335,7 +335,7 @@ In the tool table of `AGENTS.md` and `src/brain79/templates/AGENTS.md`:
 5. **`src/brain79/core/curate.py`**:
    - Exclude `.locks` in `analyze_wiki_state()`.
    - Load `load_active_schema(wiki_root)` in `prepare_curation_guide()` to render the active profile (`general` vs `software`), dynamic target directories (`topics/`, `entities/`, `sources/`, `notes/`, `decisions/` for `general`), and the 3-way session knowledge triage rubric (the Amnesia Test).
-6. **Agent manifests (`src/brain79/templates/AGENTS.md`, `AGENTS.md`, `/Users/xilax/.pi/agent/AGENTS.md`)**:
+6. **Agent manifests (`src/brain79/templates/AGENTS.md`, `AGENTS.md`, `~/.pi/agent/AGENTS.md`)**:
    - Replace Rule 6 (*No-Op Idempotence* tied to `git status`) with the **Session knowledge triage & persistence protocol (the Amnesia Test)** covering Type A (ephemeral chat), Type B (zero-code research & discovery), and Type C (code mutation), respecting ADR-015 sentence case policy.
 7. **Tests (`tests/test_session_triage_and_handoff_ergonomics.py`)**:
    - **Exact reproduction test (Copa Libertadores scenario):** simulate a `--profile general` non-Git wiki where the agent calls `brain79_handoff_write` with `session_type="research"`, `decisions=[...]`, `open_questions=["Ninguna."]`, `next_steps=["Atender la próxima tarea técnica o de investigación del usuario."]`, and `boot_instruction="Sesión consultiva finalizada sin modificaciones de código en el repositorio. Continuar según la siguiente solicitud del usuario."`:

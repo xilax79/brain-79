@@ -148,7 +148,7 @@ def test_tier1_mcp_configs_sanitizes_absolute_paths_and_preserves_third_party(tm
             {
                 "mcpServers": {
                     "third_party": {"command": "node", "args": ["app.js"]},
-                    "brain79": {"command": "/Users/xilax/.local/bin/brain79", "args": ["--project-root", "."]},
+                    "brain79": {"command": "/home/example/.local/bin/brain79", "args": ["--project-root", "."]},
                 }
             },
             indent=2,

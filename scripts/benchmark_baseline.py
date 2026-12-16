@@ -1,9 +1,15 @@
 """Benchmark script for brain-79 performance baseline and regression testing."""
 import json
 import shutil
+import sys
 import tempfile
 import time
 from pathlib import Path
+
+# Ensure repository root is importable when invoked as `python scripts/benchmark_baseline.py`
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from brain79.config import get_project_root, get_wiki_root, set_project_root
 from brain79.core.curate import prepare_curation_guide
@@ -260,6 +266,7 @@ def main():
         "synth_300": synth_300,
         "tool_schemas": {k: str(v) for k, v in tool_schemas.items()},
     }
+    Path("reports").mkdir(parents=True, exist_ok=True)
     with open("reports/baseline_measurements.json", "w") as f:
         json.dump(results, f, indent=2)
     print("\nSaved baseline to reports/baseline_measurements.json")
