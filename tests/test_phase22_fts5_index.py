@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ast
+import gc
 import hashlib
 import os
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -119,6 +121,26 @@ def _handoff_only_commit(w_root: Path) -> dict[str, Any]:
 
 def _db_path(w_root: Path) -> Path:
     return w_root / DB_REL
+
+
+def _resilient_rename(src: Path, dst: Path) -> None:
+    """Rename ``src`` to ``dst``, retrying briefly on transient Windows locks.
+
+    A just-closed sqlite handle can keep the file briefly locked on Windows
+    (``PermissionError: [WinError 32]``). Product connections close in
+    ``finally`` blocks; this is test-side flakiness only. Retry for a bounded
+    ~5s with ``gc.collect()`` between attempts, then fail loudly.
+    """
+    deadline = time.monotonic() + 5.0
+    while True:
+        try:
+            src.rename(dst)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            gc.collect()
+            time.sleep(0.05)
 
 
 def _rank_rels(ranked: list[tuple[float, Path, list[str]]], w_root: Path) -> list[str]:
@@ -265,11 +287,11 @@ def test_fts5_fallback_and_session_commit_refresh(tmp_path: Path) -> None:
                 zip(_rank_rels(ranked, w_root), ranked)]
 
     # TF-IDF baseline: ranking with the database absent.
-    _db_path(w_root).rename(w_root / ".cache" / "fts5.saved")
+    _resilient_rename(_db_path(w_root), w_root / ".cache" / "fts5.saved")
     try:
         baseline = _shape(_ranked("quokka handling"))
     finally:
-        (w_root / ".cache" / "fts5.saved").rename(_db_path(w_root))
+        _resilient_rename(w_root / ".cache" / "fts5.saved", _db_path(w_root))
 
     # (a) Corrupt database: same-call TF-IDF fallback, database bytes untouched.
     garbage = b"this is not a sqlite database at all"
@@ -347,11 +369,11 @@ def test_fts5_fallback_and_session_commit_refresh(tmp_path: Path) -> None:
     # Staleness triggers (exact-set freshness): mtime_ns-only change, article
     # added, and article removed must each fall back to TF-IDF on read.
     def _absent_baseline(task: str) -> list[tuple[str, float]]:
-        _db_path(w_root).rename(w_root / ".cache" / "fts5.saved")
+        _resilient_rename(_db_path(w_root), w_root / ".cache" / "fts5.saved")
         try:
             return _shape(_ranked(task))
         finally:
-            (w_root / ".cache" / "fts5.saved").rename(_db_path(w_root))
+            _resilient_rename(w_root / ".cache" / "fts5.saved", _db_path(w_root))
 
     fresh_shape = _shape(_ranked("quokka handling"))
     baseline_shape = _absent_baseline("quokka handling")
@@ -487,9 +509,9 @@ def test_fts5_stdlib_only_and_inactive_excluded(tmp_path: Path) -> None:
     """AC-15: derived stdlib state; inactive/index/SCHEMA excluded at build time."""
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = repo_root / "pyproject.toml"
-    # Frozen pre-Phase-22 baseline: dependency lists must match S3 green aa74d9c.
-    pyproject_baseline = _git(repo_root, "show", "aa74d9c:pyproject.toml").stdout.encode("utf-8")
-    pyproject_before = hashlib.sha256(pyproject_baseline).hexdigest()
+    # Frozen pre-Phase-22 baseline: sha256 of pyproject.toml before Phase 22.
+    # No git-history dependency: shallow CI checkouts may lack that commit.
+    pyproject_before = "d94bf4b68c32eec1dff82871e002c9f9398ba6ae6f8e0327348c93f2cda5ea95"
 
     repo = tmp_path / "repo"
     w_root = _build_wiki(
