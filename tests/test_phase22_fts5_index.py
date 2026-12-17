@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import ast
-import gc
 import hashlib
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
-import time
+import tempfile
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -123,24 +123,42 @@ def _db_path(w_root: Path) -> Path:
     return w_root / DB_REL
 
 
-def _resilient_rename(src: Path, dst: Path) -> None:
-    """Rename ``src`` to ``dst``, retrying briefly on transient Windows locks.
+def _shape_for(
+    ranked: list[tuple[float, Path, list[str]]], root: Path
+) -> list[tuple[str, float]]:
+    return [
+        (p.relative_to(root).as_posix(), round(score, 6)) for score, p, _r in ranked
+    ]
 
-    A just-closed sqlite handle can keep the file briefly locked on Windows
-    (``PermissionError: [WinError 32]``). Product connections close in
-    ``finally`` blocks; this is test-side flakiness only. Retry for a bounded
-    ~5s with ``gc.collect()`` between attempts, then fail loudly.
+
+def _copy_wiki_without_cache(w_root: Path, dest: Path) -> None:
+    """Copy the wiki tree to ``dest``, excluding the root ``.cache/`` prefix."""
+    resolved_root = w_root.resolve()
+
+    def _ignore(directory: str, names: list[str]) -> set[str]:
+        if Path(directory).resolve() == resolved_root:
+            return {n for n in names if n == ".cache"}
+        return set()
+
+    shutil.copytree(w_root, dest, ignore=_ignore)
+
+
+def _tfidf_baseline_shape(repo: Path, w_root: Path, task: str) -> list[tuple[str, float]]:
+    """TF-IDF ranking computed on a cache-less copy of the wiki.
+
+    The baseline must never rename the live FTS5 database away and back:
+    on Windows the just-closed database file can stay locked
+    (``PermissionError: [WinError 32]``) far longer than a short retry
+    budget, even though every product connection closes in ``finally``.
+    Ranking a copy that excludes ``.cache/`` exercises the same TF-IDF
+    fallback (no database present) with identical scores.
     """
-    deadline = time.monotonic() + 5.0
-    while True:
-        try:
-            src.rename(dst)
-            return
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                raise
-            gc.collect()
-            time.sleep(0.05)
+    with tempfile.TemporaryDirectory(prefix="brain79-fts5-baseline-") as tmp_dir:
+        copy_root = (Path(tmp_dir) / "wiki").resolve()
+        _copy_wiki_without_cache(w_root, copy_root)
+        with project_context(repo, copy_root):
+            ranked = rank_context_articles(task=task, top_n=4, wiki_root=copy_root)
+        return _shape_for(ranked, copy_root)
 
 
 def _rank_rels(ranked: list[tuple[float, Path, list[str]]], w_root: Path) -> list[str]:
@@ -286,23 +304,30 @@ def test_fts5_fallback_and_session_commit_refresh(tmp_path: Path) -> None:
         return [(rel, round(score, 6)) for rel, (score, _p, _r) in
                 zip(_rank_rels(ranked, w_root), ranked)]
 
-    # TF-IDF baseline: ranking with the database absent.
-    _resilient_rename(_db_path(w_root), w_root / ".cache" / "fts5.saved")
-    try:
-        baseline = _shape(_ranked("quokka handling"))
-    finally:
-        _resilient_rename(w_root / ".cache" / "fts5.saved", _db_path(w_root))
+    # TF-IDF baseline: ranking on a cache-less copy (database absent),
+    # never by renaming the live database file (Windows WinError 32).
+    baseline = _tfidf_baseline_shape(repo, w_root, "quokka handling")
 
     # (a) Corrupt database: same-call TF-IDF fallback, database bytes untouched.
+    # Exercised on a cache-less copy with garbage written to its database
+    # path, so the live database is never overwritten or renamed.
     garbage = b"this is not a sqlite database at all"
-    _db_path(w_root).write_bytes(garbage)
-    cache_before = sorted(p.name for p in (w_root / ".cache").iterdir())
-    with project_context(repo, w_root):
-        report = get_context("quokka handling", top_n=4, wiki_root=w_root)
-    assert "topics/quokka-title.md" in report or "topics/quokka-body.md" in report
-    assert _shape(_ranked("quokka handling")) == baseline
-    assert _db_path(w_root).read_bytes() == garbage, "read-only fallback must not rewrite the DB"
-    assert sorted(p.name for p in (w_root / ".cache").iterdir()) == cache_before
+    with tempfile.TemporaryDirectory(prefix="brain79-fts5-corrupt-") as tmp_dir:
+        copy_root = (Path(tmp_dir) / "wiki").resolve()
+        _copy_wiki_without_cache(w_root, copy_root)
+        copy_db = _db_path(copy_root)
+        copy_db.parent.mkdir(parents=True, exist_ok=True)
+        copy_db.write_bytes(garbage)
+        cache_before = sorted(p.name for p in copy_db.parent.iterdir())
+        with project_context(repo, copy_root):
+            report = get_context("quokka handling", top_n=4, wiki_root=copy_root)
+            copy_ranked = rank_context_articles(
+                task="quokka handling", top_n=4, wiki_root=copy_root
+            )
+        assert "topics/quokka-title.md" in report or "topics/quokka-body.md" in report
+        assert _shape_for(copy_ranked, copy_root) == baseline
+        assert copy_db.read_bytes() == garbage, "read-only fallback must not rewrite the DB"
+        assert sorted(p.name for p in copy_db.parent.iterdir()) == cache_before
 
     # (b) FTS5 unavailable in the sqlite build: same TF-IDF parity.
     import brain79.core.fts_index as fts_mod
@@ -369,11 +394,7 @@ def test_fts5_fallback_and_session_commit_refresh(tmp_path: Path) -> None:
     # Staleness triggers (exact-set freshness): mtime_ns-only change, article
     # added, and article removed must each fall back to TF-IDF on read.
     def _absent_baseline(task: str) -> list[tuple[str, float]]:
-        _resilient_rename(_db_path(w_root), w_root / ".cache" / "fts5.saved")
-        try:
-            return _shape(_ranked(task))
-        finally:
-            _resilient_rename(w_root / ".cache" / "fts5.saved", _db_path(w_root))
+        return _tfidf_baseline_shape(repo, w_root, task)
 
     fresh_shape = _shape(_ranked("quokka handling"))
     baseline_shape = _absent_baseline("quokka handling")
