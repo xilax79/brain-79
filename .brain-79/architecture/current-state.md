@@ -2,7 +2,7 @@
 type: architecture
 summary: "high-level overview of system architecture, active milestones, runtime invariants, and roadmap"
 stability: stable
-last_updated: 2026-12-01
+last_updated: 2026-12-17
 applies_to:
   - README.md
   - USER_GUIDE.md
@@ -21,7 +21,7 @@ related:
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of version 0.21.0.
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of the Phase 22 closure (hot-path engine slices landed ahead of Phase 20; the release version is `0.22.0`).
 
 ## Active subsystem topology
 
@@ -60,7 +60,8 @@ This document maintains a high-level summary of the repository's current archite
 
 - **Shipped (`v0.20.0`)**: Phase 19 (`SPEC-019`, `ADR-024`) scale-ready on-disk contract, tail-bounded `orient()`, and format freeze—hierarchical bounded routing index (`schema_version: 3`, `index_layout: hierarchical`) with deterministic 1-hex-digit sharding above `effective_shard_threshold`, unified `SchemaConfigError` + `x_*` extension namespace + forward-compatible read-only skew (`assert_schema_writable()` fail-closed across 12 mutators), scoped `handoffs/<scope_slug>/` layout (`schema_version: 2`, `worktree_id`), lossless cross-day idempotent `brain79 migrate --apply`, and Phase 18 format-wall clearance (`H-1` refuted on `S`–`L`, `ADR-024`).
 - **Shipped (`v0.21.0`)**: Phase 21 product umbrella governance + `BUG-011` (`SPEC-021`, Capabilities 1-4, two-phase `migrate_wiki()`, sentinel drift tracking, cold-start product anchor in `orient()`).
-- **Later (`v0.22.0`–`v0.24.0`)**: Phase 20 PyPI distribution (`v0.22.0`, unblocked by Phase 19 format freeze), confirmed Phase 22 hot-path performance engine (`v0.23.0`), and Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand follow.
+- **Shipped (`v0.22.0`)**: Phase 22 hot-path performance engine (prefix-bucketed `applies_to` matching, diff-scoped `ci-check`, single-pass lint, git-OID content-hash cache, visible timeouts with bounded in-process caches, stdlib FTS5 BM25 Signal 2 with TF-IDF fallback; zero committed-format change). Tier `M`/`L` budgets gate via the scoped `phase22_gating` block; the amended-floor rerun recorded 16 of 16 verdicts passing (`L` orient p95 = 3.059839s PASS and `L` lint p95 = 3.194874s PASS in `phase22-scale/results.json`; `L` distractor Recall@4 = 0.5 meets the amended 0.50 floor under `R-6.10`, see `architecture/benchmark-harnesses.md`).
+- **Later (`v0.23.0`–`v0.24.0`)**: Phase 20 PyPI distribution (`v0.23.0`, unblocked by the Phase 19 format freeze) and Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand follow.
 
 ---
 
@@ -73,5 +74,9 @@ SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated fo
 SPEC-021 Stage 2 distillation: updated to reflect Capabilities 3-4 and v0.21.0 governance in governed articles (orient anchor inlining, primary-only unanchored lint, safe migrate anchoring).
 
 SPEC-202612 Stage 1 distillation: governed articles now reflect init-time foundational seeding in `init_project()` (fresh software wikis only, brownfield creation unchanged); scope otherwise unchanged.
+
+Phase 22 S4 distillation: Signal 2 context ranking now uses the derived FTS5 BM25 index (`features/hot-path-performance.md`) when fresh, with TF-IDF fallback on any staleness; scope otherwise unchanged.
+
+Phase 22 fix-s5-c3 (2026-12-17): documentation updated for the wiki `.cache/` enumeration exclusion governed here (it has unresolved drift targeting intra-wiki articles (governed file modified: .brain-79/decisions/adr-010-orient-and-3-signal-context-ranking.md).); digests restamped by this commit. See `features/hot-path-performance.md`.
 
 [← Back to Index](../INDEX.md)

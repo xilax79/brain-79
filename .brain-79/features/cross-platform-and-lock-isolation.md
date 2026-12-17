@@ -50,4 +50,6 @@ Deterministic unit tests simulate foreign OS behaviors without requiring remote 
 
 ---
 
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'class BoundedFifoDict' in src/brain79/core/locks.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+
 [← Back to Index](../INDEX.md)

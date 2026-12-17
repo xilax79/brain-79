@@ -51,8 +51,65 @@ class OrganizationalIssue:
 
 
 def _filter_md_files(wiki_root: Path) -> list[Path]:
-    """Return all markdown files excluding _raw/ and .locks/."""
-    return [f for f in sorted(wiki_root.rglob("*.md")) if "_raw" not in f.parts and ".locks" not in f.parts]
+    """Return all markdown files excluding _raw/, .locks/, and .cache/ derived state."""
+    return [
+        f for f in sorted(wiki_root.rglob("*.md"))
+        if "_raw" not in f.parts and ".locks" not in f.parts and ".cache" not in f.parts
+    ]
+
+
+@dataclass(frozen=True)
+class _LintSnapshotEntry:
+    """Single parsed snapshot for one candidate .md file (R-2.2)."""
+
+    content: str
+    meta: dict[str, Any]
+    body: str
+    parse_error: Exception | None
+    read_error: Exception | None
+
+
+def _build_lint_snapshot(md_files: list[Path]) -> dict[Path, _LintSnapshotEntry]:
+    """Read and parse each candidate .md exactly once for one lint invocation."""
+    snapshot: dict[Path, _LintSnapshotEntry] = {}
+    for md_file in md_files:
+        try:
+            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        except Exception as exc:
+            snapshot[md_file] = _LintSnapshotEntry("", {}, "", None, exc)
+            continue
+        try:
+            meta, body = parse_frontmatter(content)
+            snapshot[md_file] = _LintSnapshotEntry(content, meta or {}, body, None, None)
+        except Exception as exc:
+            snapshot[md_file] = _LintSnapshotEntry(content, {}, content, exc, None)
+    return snapshot
+
+
+def _snapshot_content(
+    snapshot: dict[Path, _LintSnapshotEntry] | None, md_file: Path
+) -> str:
+    """Return snapshot content, raising the stored read error; legacy read when no snapshot."""
+    if snapshot is not None:
+        entry = snapshot.get(md_file)
+        if entry is not None:
+            if entry.read_error is not None:
+                raise entry.read_error
+            return entry.content
+    return md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def _snapshot_parse(
+    snapshot: dict[Path, _LintSnapshotEntry] | None, md_file: Path, content: str
+) -> tuple[dict[str, Any], str]:
+    """Return snapshot meta/body, raising the stored parse error; legacy parse when no snapshot."""
+    if snapshot is not None:
+        entry = snapshot.get(md_file)
+        if entry is not None:
+            if entry.parse_error is not None:
+                raise entry.parse_error
+            return entry.meta, entry.body
+    return parse_frontmatter(content)
 
 
 def check_index_size(wiki_root: Path) -> list[OrganizationalIssue]:
@@ -82,7 +139,9 @@ def check_index_size(wiki_root: Path) -> list[OrganizationalIssue]:
 
 
 def check_frontmatter_consistency(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Every article (except index files, SCHEMA.md, and _raw/) MUST have valid frontmatter."""
     from brain79.core.navigation import is_index_path
@@ -100,7 +159,7 @@ def check_frontmatter_consistency(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+            content = _snapshot_content(snapshot, md_file)
             if not content.startswith("---\n"):
                 issues.append(
                     OrganizationalIssue(
@@ -114,7 +173,7 @@ def check_frontmatter_consistency(
                 )
                 continue
 
-            meta, _ = parse_frontmatter(content)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
             advisories: list[dict[str, str]] = []
             try:
                 validate_frontmatter(meta, rel_str, schema=schema, advisories=advisories)
@@ -156,7 +215,9 @@ def check_frontmatter_consistency(
 
 
 def check_type_location_mismatch(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Validate that article frontmatter type matches file location."""
     issues = []
@@ -169,8 +230,8 @@ def check_type_location_mismatch(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
             if not meta or "type" not in meta:
                 continue
 
@@ -209,7 +270,9 @@ def check_type_location_mismatch(
 
 
 def check_decision_leakage(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Detect structural decision declarations in non-decision directories."""
     issues = []
@@ -220,7 +283,7 @@ def check_decision_leakage(
         if rel.parts[0] in ("decisions", "_raw", ".locks", "handoffs") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
-        content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        content = _snapshot_content(snapshot, md_file)
         masked_content = _mask_code_fences(content)
 
         for line_no, line in enumerate(masked_content.splitlines(), start=1):
@@ -239,7 +302,9 @@ def check_decision_leakage(
 
 
 def check_technical_debt_leakage(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Detect technical debt declarations outside features/ or decisions/ (software profile only)."""
     schema = load_active_schema(wiki_root)
@@ -254,7 +319,7 @@ def check_technical_debt_leakage(
         if rel.parts[0] in ("features", "decisions", "_raw", ".locks", "handoffs") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
-        content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        content = _snapshot_content(snapshot, md_file)
         masked_content = _mask_code_fences(content)
 
         for line_no, line in enumerate(masked_content.splitlines(), start=1):
@@ -273,7 +338,9 @@ def check_technical_debt_leakage(
 
 
 def check_article_atomicity(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Detect non-atomic or overly large articles (>400 lines, >20480 bytes, or >7 H2 headings)."""
     issues = []
@@ -284,9 +351,9 @@ def check_article_atomicity(
         if rel.parts[0] in ("_raw", ".locks", "handoffs", "decisions", "changelog") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
             continue
 
-        content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        content = _snapshot_content(snapshot, md_file)
         try:
-            meta, _ = parse_frontmatter(content)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
         except Exception:
             meta = {}
         status = str(meta.get("status", "")).lower()
@@ -576,7 +643,9 @@ def check_index_desync(wiki_root: Path) -> list[OrganizationalIssue]:
 
 
 def check_legacy_articles(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Report articles with status=legacy or stability=legacy."""
     issues = []
@@ -588,8 +657,8 @@ def check_legacy_articles(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
             if meta.get("status") == "legacy" or meta.get("stability") == "legacy":
                 issues.append(
                     OrganizationalIssue(
@@ -607,7 +676,9 @@ def check_legacy_articles(
 
 
 def check_force_skipped_articles(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Report articles created with validation=force_skip."""
     issues = []
@@ -619,8 +690,8 @@ def check_force_skipped_articles(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
             if (
                 meta.get("validation") == "force_skip"
                 or meta.get("force_validation_skipped") is True
@@ -684,7 +755,9 @@ def check_unfilled_placeholders(wiki_root: Path) -> list[OrganizationalIssue]:
 
 
 def check_article_structural_sections(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Verify that articles contain required structural H2 sections for their type."""
     from brain79.core.validation import check_missing_sections
@@ -700,8 +773,8 @@ def check_article_structural_sections(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
             status = str(meta.get("status", "")).lower()
             stability = str(meta.get("stability", "")).lower()
             if status in ("superseded", "deprecated", "rejected", "archived", "legacy") or stability == "legacy":
@@ -728,7 +801,9 @@ def check_article_structural_sections(
 
 
 def check_article_backlinks(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Verify that all articles in subfolders have a backlink navigation footer to INDEX.md."""
     files = md_files if md_files is not None else _filter_md_files(wiki_root)
@@ -745,8 +820,8 @@ def check_article_backlinks(
             continue
 
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            meta, body = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_file)
+            meta, body = _snapshot_parse(snapshot, md_file, content)
             status = str(meta.get("status", "")).lower()
             stability = str(meta.get("stability", "")).lower()
             if status in ("superseded", "deprecated", "rejected", "archived", "legacy") or stability == "legacy":
@@ -785,14 +860,32 @@ def check_documentation_drift(
     wiki_root: Path,
     md_files: list[Path] | None = None,
     workspace_index: WorkspaceIndex | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Verify that articles with `applies_to` frontmatter have not fallen behind workspace code changes."""
     from brain79.core.drift import detect_all_drift
+
+    parsed_snapshot: dict[str, tuple[dict[str, Any], str] | None] | None = None
+    if snapshot is not None:
+        parsed_snapshot = {}
+        for md_file in md_files if md_files is not None else _filter_md_files(wiki_root):
+            try:
+                rel_str = md_file.relative_to(wiki_root).as_posix()
+            except ValueError:
+                continue
+            entry = snapshot.get(md_file)
+            if entry is None:
+                continue
+            if entry.read_error is not None or entry.parse_error is not None:
+                parsed_snapshot[rel_str] = None
+            else:
+                parsed_snapshot[rel_str] = (entry.meta, entry.body)
 
     drifts = detect_all_drift(
         wiki_root=wiki_root,
         md_files=md_files,
         workspace_index=workspace_index,
+        parsed_snapshot=parsed_snapshot,
     )
     issues: list[OrganizationalIssue] = []
 
@@ -904,7 +997,9 @@ def build_unanchored_batch_error(offenders: list[tuple[str, str]]) -> Any:
 
 
 def check_unanchored_governance(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag strictly active architecture and feature articles missing applies_to in software profile."""
     if not (wiki_root / "SCHEMA.md").is_file():
@@ -925,8 +1020,8 @@ def check_unanchored_governance(
             continue
 
         try:
-            content = f.read_text(encoding="utf-8")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, f)
+            meta, _ = _snapshot_parse(snapshot, f, content)
         except Exception:
             continue
 
@@ -950,6 +1045,7 @@ def check_applies_to_target_missing(
     wiki_root: Path,
     md_files: list[Path] | None = None,
     workspace_index: WorkspaceIndex | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Emit info issue when an active article's applies_to pattern resolves to 0 files in workspace."""
     from brain79.config import get_project_root
@@ -970,8 +1066,8 @@ def check_applies_to_target_missing(
             continue
 
         try:
-            content = f.read_text(encoding="utf-8")
-            meta, _ = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, f)
+            meta, _ = _snapshot_parse(snapshot, f, content)
         except Exception:
             continue
 
@@ -1017,6 +1113,7 @@ def check_shared_leaf_targets(
     wiki_root: Path,
     md_files: list[Path] | None = None,
     workspace_index: WorkspaceIndex | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag overlapping governance targets among active sibling articles without supersedes or allow_overlapping_governance."""
     schema = load_active_schema(wiki_root)
@@ -1041,7 +1138,8 @@ def check_shared_leaf_targets(
         ):
             continue
         try:
-            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+            content = _snapshot_content(snapshot, md_p)
+            meta, _ = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
 
@@ -1131,6 +1229,7 @@ def check_uncovered_source_files(
     wiki_root: Path,
     md_files: list[Path] | None = None,
     workspace_index: WorkspaceIndex | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag source code files in the workspace not covered by any active applies_to frontmatter."""
     schema = load_active_schema(wiki_root)
@@ -1152,7 +1251,8 @@ def check_uncovered_source_files(
         ):
             continue
         try:
-            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+            content = _snapshot_content(snapshot, md_p)
+            meta, _ = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
 
@@ -1216,6 +1316,7 @@ def check_uncovered_source_files(
 def check_architectural_decision_deficit(
     wiki_root: Path,
     md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag software projects with >= 3 feature/architecture articles but zero active ADRs."""
     schema = load_active_schema(wiki_root)
@@ -1235,7 +1336,8 @@ def check_architectural_decision_deficit(
         ):
             continue
         try:
-            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+            content = _snapshot_content(snapshot, md_p)
+            meta, _ = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
 
@@ -1294,6 +1396,7 @@ def check_git_repository(
 def check_temporal_contamination(
     wiki_root: Path,
     md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag temporal project management markers in living manuals (features, architecture, product)."""
     files = md_files if md_files is not None else _filter_md_files(wiki_root)
@@ -1320,8 +1423,8 @@ def check_temporal_contamination(
             continue
 
         try:
-            content = md_p.read_text(encoding="utf-8")
-            meta, body = parse_frontmatter(content)
+            content = _snapshot_content(snapshot, md_p)
+            meta, body = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
 
@@ -1400,6 +1503,7 @@ def check_temporal_contamination(
 def check_legacy_frontmatter_digest(
     wiki_root: Path,
     md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Emit INFO advisory when drift.lock exists alongside legacy frontmatter digest keys."""
     if not (wiki_root / "drift.lock").is_file():
@@ -1412,10 +1516,10 @@ def check_legacy_frontmatter_digest(
         if (is_index_path(rel_str) or rel_str == "SCHEMA.md") or (rel.parts and rel.parts[0] in ("_raw", ".locks")):
             continue
         try:
-            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+            content = _snapshot_content(snapshot, md_file)
             if not content.startswith("---\n"):
                 continue
-            meta, _ = parse_frontmatter(content)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
         except Exception:
             continue
         if meta and ("applies_to_digest" in meta or "applies_to_count" in meta):
@@ -1433,7 +1537,9 @@ def check_legacy_frontmatter_digest(
 
 
 def check_missing_foundational_articles(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag software wikis with corpus articles but no foundational product/architecture anchor."""
     if not (wiki_root / "SCHEMA.md").is_file():
@@ -1458,7 +1564,8 @@ def check_missing_foundational_articles(
         if is_index_path(rel_str) or rel_str == "SCHEMA.md" or (rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs")):
             continue
         try:
-            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+            content = _snapshot_content(snapshot, md_p)
+            meta, _ = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
         doc_type = str(meta.get("type") or infer_type_for_path(rel_str, schema=schema) or "").strip().lower()
@@ -1494,7 +1601,9 @@ def check_missing_foundational_articles(
 
 
 def check_unanchored_product_articles(
-    wiki_root: Path, md_files: list[Path] | None = None
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag an unanchored primary product article (primary-only, R-4.1)."""
     if not (wiki_root / "SCHEMA.md").is_file():
@@ -1516,7 +1625,8 @@ def check_unanchored_product_articles(
         if is_index_path(rel_str) or rel_str == "SCHEMA.md" or (rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs")):
             continue
         try:
-            meta, _ = parse_frontmatter(md_p.read_text(encoding="utf-8"))
+            content = _snapshot_content(snapshot, md_p)
+            meta, _ = _snapshot_parse(snapshot, md_p, content)
         except Exception:
             continue
         doc_type = str(meta.get("type") or infer_type_for_path(rel_str, schema=schema) or "").strip().lower()
@@ -1562,32 +1672,33 @@ def lint_organizational(
     p_root = wiki_root.parent
     ws = workspace_index if workspace_index is not None else WorkspaceIndex.build(p_root, wiki_root)
     md_files = _filter_md_files(wiki_root)
+    snapshot = _build_lint_snapshot(md_files)
     issues: list[OrganizationalIssue] = []
     issues.extend(check_git_repository(wiki_root))
     issues.extend(check_index_size(wiki_root))
-    issues.extend(check_frontmatter_consistency(wiki_root, md_files=md_files))
-    issues.extend(check_type_location_mismatch(wiki_root, md_files=md_files))
-    issues.extend(check_decision_leakage(wiki_root, md_files=md_files))
-    issues.extend(check_technical_debt_leakage(wiki_root, md_files=md_files))
-    issues.extend(check_article_atomicity(wiki_root, md_files=md_files))
+    issues.extend(check_frontmatter_consistency(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_type_location_mismatch(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_decision_leakage(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_technical_debt_leakage(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_article_atomicity(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_prohibited_content(wiki_root))
     issues.extend(check_navigation_freshness(wiki_root))
     issues.extend(check_index_desync(wiki_root))
-    issues.extend(check_legacy_articles(wiki_root, md_files=md_files))
-    issues.extend(check_force_skipped_articles(wiki_root, md_files=md_files))
+    issues.extend(check_legacy_articles(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_force_skipped_articles(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_unfilled_placeholders(wiki_root))
-    issues.extend(check_article_structural_sections(wiki_root, md_files=md_files))
-    issues.extend(check_article_backlinks(wiki_root, md_files=md_files))
-    issues.extend(check_documentation_drift(wiki_root, md_files=md_files, workspace_index=ws))
-    issues.extend(check_unanchored_governance(wiki_root, md_files=md_files))
-    issues.extend(check_applies_to_target_missing(wiki_root, md_files=md_files, workspace_index=ws))
-    issues.extend(check_shared_leaf_targets(wiki_root, md_files=md_files, workspace_index=ws))
-    issues.extend(check_architectural_decision_deficit(wiki_root, md_files=md_files))
-    issues.extend(check_missing_foundational_articles(wiki_root, md_files=md_files))
-    issues.extend(check_unanchored_product_articles(wiki_root, md_files=md_files))
-    issues.extend(check_uncovered_source_files(wiki_root, md_files=md_files, workspace_index=ws))
-    issues.extend(check_temporal_contamination(wiki_root, md_files=md_files))
-    issues.extend(check_legacy_frontmatter_digest(wiki_root, md_files=md_files))
+    issues.extend(check_article_structural_sections(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_article_backlinks(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_documentation_drift(wiki_root, md_files=md_files, workspace_index=ws, snapshot=snapshot))
+    issues.extend(check_unanchored_governance(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_applies_to_target_missing(wiki_root, md_files=md_files, workspace_index=ws, snapshot=snapshot))
+    issues.extend(check_shared_leaf_targets(wiki_root, md_files=md_files, workspace_index=ws, snapshot=snapshot))
+    issues.extend(check_architectural_decision_deficit(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_missing_foundational_articles(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_unanchored_product_articles(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_uncovered_source_files(wiki_root, md_files=md_files, workspace_index=ws, snapshot=snapshot))
+    issues.extend(check_temporal_contamination(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_legacy_frontmatter_digest(wiki_root, md_files=md_files, snapshot=snapshot))
     return issues
 
 

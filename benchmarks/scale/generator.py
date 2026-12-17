@@ -400,6 +400,16 @@ def generate_workload(
     _run_git(["init", "-b", "main"], repo_dir)
     _run_git(["config", "user.name", "Scale Benchmark"], repo_dir)
     _run_git(["config", "user.email", "scale@brain79.local"], repo_dir)
+    # Derived caches stay untracked in generated repos (repo-local exclude;
+    # the committed .brain-79/.gitignore contract is untouched), so generator
+    # commits via `git add -A` never stage .brain-79/.cache/.
+    _exclude_file = repo_dir / ".git" / "info" / "exclude"
+    _exclude_file.parent.mkdir(parents=True, exist_ok=True)
+    _exclude_file.write_text(
+        (_exclude_file.read_text(encoding="utf-8") if _exclude_file.is_file() else "")
+        + ".brain-79/.cache/\n",
+        encoding="utf-8",
+    )
 
     # 2. Initialize .brain-79/ via brain79 init_project
     from brain79.core.init_project import init_project
@@ -907,6 +917,14 @@ def generate_workload(
     ground_truth.write_json(manifest_path)
 
     sha256_manifest = compute_tracked_sha256_manifest(repo_dir)
+    _tracked = _run_git(["ls-files"], repo_dir).splitlines()
+    _cache_tracked = [
+        p for p in _tracked if "/.cache/" in p or p.startswith(".brain-79/.cache/")
+    ] + [p for p in sha256_manifest if "/.cache/" in p]
+    if _cache_tracked:
+        raise GeneratorDefectError(
+            f"Generated {spec.name} workspace tracks derived cache paths: {_cache_tracked[:5]}"
+        )
     return GeneratedWorkload(
         tier=spec,
         workspace_dir=workspace_dir,

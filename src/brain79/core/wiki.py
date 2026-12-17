@@ -24,7 +24,7 @@ from brain79.core.validation import validate_article_content
 
 
 # Directories excluded from article listings (raw sources and locks are not wiki articles)
-_EXCLUDED_DIRS = {"_raw", ".locks"}
+_EXCLUDED_DIRS = {"_raw", ".locks", ".cache"}
 
 _RG_PATH: str | None = shutil.which("rg")
 

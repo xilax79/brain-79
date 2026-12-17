@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: architecture
-last_updated: 2026-12-13
+last_updated: 2026-12-17
 ---
 
 # Architecture index

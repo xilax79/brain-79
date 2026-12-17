@@ -474,6 +474,7 @@ def commit_session(
                     or rel_str == "SCHEMA.md"
                     or rel_str.startswith("_raw/")
                     or rel_str.startswith("handoffs/")
+                    or rel_str.startswith(".cache/")
                 )
                 applies = meta.get("applies_to")
                 if not force_validation_skip and not is_special and is_active and applies:
@@ -810,7 +811,7 @@ def commit_session(
                         continue
                     if rel_u in touched_set or is_index_path(rel_u) or rel_u == "SCHEMA.md":
                         continue
-                    if rel_u.startswith("_raw/") or rel_u.startswith(".locks/") or rel_u.startswith("handoffs/"):
+                    if rel_u.startswith(("_raw/", ".locks/", "handoffs/", ".cache/")):
                         continue
                     try:
                         meta_u, _ = parse_frontmatter(md_u.read_text(encoding="utf-8"))
@@ -877,6 +878,7 @@ def commit_session(
                 has_indexable_changes = any(
                     not p.startswith("_raw/")
                     and not p.startswith("handoffs/")
+                    and not p.startswith(".cache/")
                     and p != "SCHEMA.md"
                     and not is_index_path(p)
                     for p in virtual_fs
@@ -972,7 +974,7 @@ def commit_session(
                             continue
                     except (ValueError, OSError):
                         continue
-                    if is_index_path(rel_c) or rel_c == "SCHEMA.md" or rel_c.startswith("_raw/") or rel_c.startswith(".locks/") or rel_c.startswith("handoffs/"):
+                    if is_index_path(rel_c) or rel_c == "SCHEMA.md" or rel_c.startswith(("_raw/", ".locks/", "handoffs/", ".cache/")):
                         continue
                     dt_c, meta_c = _post_commit_doc(rel_c)
                     if dt_c == "product" and is_non_retired(meta_c):
@@ -1023,6 +1025,33 @@ def commit_session(
             all_warnings.extend(check_file_health(w_root, rel_str, content))
         except Exception:
             pass
+
+    # Persist the git-OID content-hash cache after successful wiki writes
+    # (spec R-3.4). Failure warns in the receipt but never fails the commit;
+    # read-only surfaces never reach this path (spec R-3.7).
+    try:
+        from brain79.core.content_hash_cache import (
+            cache_path_for,
+            load_entries,
+            store_entries,
+        )
+
+        merged_entries = load_entries(w_root)
+        merged_entries.update(ws_index.content_hash_collector)
+        if merged_entries or cache_path_for(w_root).exists():
+            store_entries(w_root, merged_entries)
+    except OSError as exc:
+        all_warnings.append(f"content-hash cache not persisted: {exc}")
+
+    # Refresh the FTS5 Signal 2 index after successful wiki writes (spec
+    # R-5.4). Failure warns in the receipt but never fails the commit;
+    # read-only surfaces never reach this path.
+    try:
+        from brain79.core.context import refresh_fts_index
+
+        refresh_fts_index(w_root)
+    except Exception as exc:
+        all_warnings.append(f"fts5 index not refreshed: {exc}")
 
     health_status = "degraded" if nav_regen_failed else ("warnings" if all_warnings else "ok")
     return {

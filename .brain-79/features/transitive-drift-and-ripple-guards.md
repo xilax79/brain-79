@@ -5,6 +5,7 @@ status: shipped
 version: 0.20.0
 applies_to:
   - src/brain79/core/drift.py
+  - src/brain79/core/content_hash_cache.py
   - src/brain79/core/context.py
   - src/brain79/core/session_commit.py
   - src/brain79/core/orient.py
@@ -90,5 +91,7 @@ SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after t
 SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
 
 SPEC-021 Stage 2: the sentinel and unlocked-umbrella ripple semantics from Stage 1 now extend to migration anchoring (safe/sentinel, skipped, or unlocked-with-drift) and primary-only `unanchored_product_article` linting; Guard B remains unrelaxed.
+
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def refresh_fts_index' in src/brain79/core/context.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
 
 [← Back to Index](../INDEX.md)

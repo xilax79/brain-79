@@ -75,4 +75,6 @@ Declared via `enforcement:` in `.brain-79/SCHEMA.md` (default `strict`), while `
 
 ---
 
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def git_diff_range_changes' in src/brain79/core/git_ops.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+
 [← Back to Index](../INDEX.md)

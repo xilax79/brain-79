@@ -189,7 +189,7 @@ def test_git_diff_range_names_and_option_injection_guard(tmp_path: Path) -> None
         with pytest.raises(GitError):
             git_ls_files(repo)
 
-    with patch("brain79.core.drift.git_ls_files", side_effect=GitError("dubious ownership")):
+    with patch("brain79.core.drift.git_ls_files_with_stage0", side_effect=GitError("dubious ownership")):
         ws = WorkspaceIndex.build(repo, repo / ".brain-79")
         assert "src/app.py" in ws.all_paths
 

@@ -37,6 +37,7 @@ def analyze_wiki_state(
         f for f in wiki_root.rglob("*.md")
         if "_raw" not in f.parts
         and ".locks" not in f.parts
+        and ".cache" not in f.parts
         and not is_index_path(f.relative_to(wiki_root).as_posix())
     ]
     if org_issues is None:

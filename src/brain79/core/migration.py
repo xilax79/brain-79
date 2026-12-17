@@ -103,7 +103,7 @@ def suggest_relocations(wiki_root: Path) -> str:
     for md_file in sorted(wiki_root.rglob("*.md")):
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks"):
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", ".cache"):
             continue
 
         try:
@@ -172,6 +172,8 @@ def _has_index_layout_mismatch(wiki_root: Path, schema: Any) -> bool:
         return True
     for md in wiki_root.rglob("*.md"):
         rel = md.relative_to(wiki_root).as_posix()
+        if rel.startswith(".cache/"):
+            continue
         if rel != "INDEX.md" and is_index_path(rel):
             return True
     return False
@@ -240,7 +242,7 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
         if is_index_path(rel_str) or rel_str == "SCHEMA.md":
             skipped_indexed.append((cur_seq, f"{rel_str}: protected"))
             continue
-        if rel.parts and rel.parts[0] in ("_raw", ".locks"):
+        if rel.parts and rel.parts[0] in ("_raw", ".locks", ".cache"):
             skipped_indexed.append((cur_seq, f"{rel_str}: in _raw/ or .locks/"))
             continue
 

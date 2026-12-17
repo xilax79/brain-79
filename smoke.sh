@@ -879,5 +879,792 @@ else
     record_fail "REG" "$s1_ac6_desc"
 fi
 
+# [REG] directory-prefix patterns resolve through the real CLI
+S1P22_AC1_DIR="$TMP_BASE/s1p22_ac1"
+mkdir -p "$S1P22_AC1_DIR/src/auth" "$S1P22_AC1_DIR/src/billing"
+printf 'x = 1\n' > "$S1P22_AC1_DIR/src/auth/a.py"
+printf 'y = 2\n' > "$S1P22_AC1_DIR/src/billing/b.py"
+run_b79 "$S1P22_AC1_DIR" init --no-git >/dev/null 2>&1
+cat > "$S1P22_AC1_DIR/article.md" <<'EOF'
+---
+type: feature
+summary: auth module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth/**/*.py
+  - src/billing
+  - features/*.md
+last_updated: 2026-12-16
+---
+
+# Auth
+
+## Overview
+
+Auth governance.
+EOF
+s1p22_ac1_desc="prefix patterns src/auth/**/*.py, src/billing, and features/*.md resolve and lint --strict passes"
+if run_b79 "$S1P22_AC1_DIR" write features/auth.md --content-file "$S1P22_AC1_DIR/article.md" >/dev/null 2>&1 \
+    && run_b79 "$S1P22_AC1_DIR" lint --strict >/dev/null 2>&1; then
+    record_pass "REG" "$s1p22_ac1_desc"
+else
+    record_fail "REG" "$s1p22_ac1_desc"
+fi
+
+# [REG] .cache/ paths are invisible to workspace scans
+S1P22_AC2_DIR="$TMP_BASE/s1p22_ac2"
+mkdir -p "$S1P22_AC2_DIR/src" "$S1P22_AC2_DIR/.brain-79/.cache"
+run_b79 "$S1P22_AC2_DIR" init --no-git >/dev/null 2>&1
+mkdir -p "$S1P22_AC2_DIR/.brain-79/.cache"
+printf '{}\n' > "$S1P22_AC2_DIR/.brain-79/.cache/content-hashes.json"
+printf 'derived\n' > "$S1P22_AC2_DIR/.brain-79/.cache/fts5.sqlite3"
+printf '{}\n' > "$S1P22_AC2_DIR/src/x.json"
+cat > "$S1P22_AC2_DIR/cache_article.md" <<'EOF'
+---
+type: feature
+summary: cache governance probe
+status: shipped
+version: 1.0.0
+applies_to:
+  - ".brain-79/.cache/*.json"
+last_updated: 2026-12-16
+---
+
+# Cache probe
+
+## Overview
+
+Cache probe.
+EOF
+cat > "$S1P22_AC2_DIR/json_article.md" <<'EOF'
+---
+type: feature
+summary: json governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - "src/**/*.json"
+last_updated: 2026-12-16
+---
+
+# JSON
+
+## Overview
+
+JSON governance.
+EOF
+run_b79 "$S1P22_AC2_DIR" write features/cacheprobe.md --content-file "$S1P22_AC2_DIR/cache_article.md" >/dev/null 2>&1
+s1p22_cache_rc=$?
+s1p22_ac2_desc=".cache/ files stay invisible (cache-pattern write rejected) while src/**/*.json resolves"
+if [ "$s1p22_cache_rc" -ne 0 ] \
+    && run_b79 "$S1P22_AC2_DIR" write features/json.md --content-file "$S1P22_AC2_DIR/json_article.md" >/dev/null 2>&1; then
+    record_pass "REG" "$s1p22_ac2_desc"
+else
+    record_fail "REG" "$s1p22_ac2_desc"
+fi
+
+# [REG] diff-scoped ci-check ignores unrelated pre-existing drift
+unset GITHUB_BASE_REF
+S2P22_AC3_DIR="$TMP_BASE/s2p22_ac3"
+mkdir -p "$S2P22_AC3_DIR/src"
+printf 'def login() -> bool:\n    return True\n' > "$S2P22_AC3_DIR/src/auth.py"
+printf 'def other() -> int:\n    return 1\n' > "$S2P22_AC3_DIR/src/other.py"
+git -C "$S2P22_AC3_DIR" init -q -b main
+git -C "$S2P22_AC3_DIR" config user.email "smoke@example.com"
+git -C "$S2P22_AC3_DIR" config user.name "Smoke"
+run_b79 "$S2P22_AC3_DIR" init --no-git >/dev/null 2>&1
+cat > "$S2P22_AC3_DIR/a_article.md" <<'EOF'
+---
+type: feature
+summary: auth module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Auth
+
+## Overview
+
+Auth governance.
+
+[← Back to Index](../INDEX.md)
+EOF
+cat > "$S2P22_AC3_DIR/u_article.md" <<'EOF'
+---
+type: feature
+summary: umbrella governing auth article
+status: shipped
+version: 1.0.0
+applies_to:
+  - ".brain-79/features/a.md"
+last_updated: 2026-12-16
+---
+
+# Umbrella
+
+## Overview
+
+Umbrella governance.
+
+[← Back to Index](../INDEX.md)
+EOF
+cat > "$S2P22_AC3_DIR/b_article.md" <<'EOF'
+---
+type: feature
+summary: other module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/other.py
+last_updated: 2026-12-16
+---
+
+# Other
+
+## Overview
+
+Other governance.
+
+[← Back to Index](../INDEX.md)
+EOF
+run_b79 "$S2P22_AC3_DIR" write features/a.md --content-file "$S2P22_AC3_DIR/a_article.md" >/dev/null 2>&1
+run_b79 "$S2P22_AC3_DIR" write features/umbrella.md --content-file "$S2P22_AC3_DIR/u_article.md" >/dev/null 2>&1
+run_b79 "$S2P22_AC3_DIR" write features/b.md --content-file "$S2P22_AC3_DIR/b_article.md" >/dev/null 2>&1
+printf 'def other() -> int:\n    return 2\n' > "$S2P22_AC3_DIR/src/other.py"
+git -C "$S2P22_AC3_DIR" add -A >/dev/null 2>&1
+git -C "$S2P22_AC3_DIR" commit -q -m "baseline with unrelated other drift" >/dev/null 2>&1
+printf 'def login() -> bool:\n    return False\n' > "$S2P22_AC3_DIR/src/auth.py"
+s2p22_ac3_out="$(run_b79 "$S2P22_AC3_DIR" ci-check --enforcement strict --format json 2>/dev/null)"
+s2p22_ac3_desc="diff touching only src/auth.py scopes drift to auth article and ignores unrelated features/b.md drift"
+if printf '%s' "$s2p22_ac3_out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+paths = [item["article_path"] for item in d["drifted_articles"]]
+assert "features/a.md" in paths, paths
+assert "features/b.md" not in paths, paths
+' >/dev/null 2>&1; then
+    record_pass "REG" "$s2p22_ac3_desc"
+else
+    record_fail "REG" "$s2p22_ac3_desc"
+fi
+
+# [REG] clean tree without diff falls back to full-corpus drift (parity-class)
+S2P22_AC4_DIR="$TMP_BASE/s2p22_ac4"
+mkdir -p "$S2P22_AC4_DIR/src"
+printf 'def login() -> bool:\n    return True\n' > "$S2P22_AC4_DIR/src/auth.py"
+printf 'def other() -> int:\n    return 1\n' > "$S2P22_AC4_DIR/src/other.py"
+git -C "$S2P22_AC4_DIR" init -q -b main
+git -C "$S2P22_AC4_DIR" config user.email "smoke@example.com"
+git -C "$S2P22_AC4_DIR" config user.name "Smoke"
+run_b79 "$S2P22_AC4_DIR" init --no-git >/dev/null 2>&1
+run_b79 "$S2P22_AC4_DIR" write features/a.md --content-file "$S2P22_AC3_DIR/a_article.md" >/dev/null 2>&1
+run_b79 "$S2P22_AC4_DIR" write features/b.md --content-file "$S2P22_AC3_DIR/b_article.md" >/dev/null 2>&1
+printf 'def other() -> int:\n    return 2\n' > "$S2P22_AC4_DIR/src/other.py"
+git -C "$S2P22_AC4_DIR" add -A >/dev/null 2>&1
+git -C "$S2P22_AC4_DIR" commit -q -m "baseline with other drift" >/dev/null 2>&1
+s2p22_ac4_out="$(run_b79 "$S2P22_AC4_DIR" ci-check --enforcement strict --format json 2>/dev/null)"
+s2p22_ac4_desc="clean tree with no diff falls back to full-corpus drift and reports features/b.md"
+if printf '%s' "$s2p22_ac4_out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["changed_files"] == [], d["changed_files"]
+paths = [item["article_path"] for item in d["drifted_articles"]]
+assert "features/b.md" in paths, paths
+' >/dev/null 2>&1; then
+    record_pass "REG" "$s2p22_ac4_desc"
+else
+    record_fail "REG" "$s2p22_ac4_desc"
+fi
+
+# [REG] lint over 20 articles reports the error fixture exactly (parity-class)
+S2P22_AC5_DIR="$TMP_BASE/s2p22_ac5"
+mkdir -p "$S2P22_AC5_DIR/src" "$S2P22_AC5_DIR/.brain-79/features"
+printf 'def login() -> bool:\n    return True\n' > "$S2P22_AC5_DIR/src/auth.py"
+run_b79 "$S2P22_AC5_DIR" init --no-git >/dev/null 2>&1
+mkdir -p "$S2P22_AC5_DIR/.brain-79/features"
+s2p22_i=1
+while [ "$s2p22_i" -le 20 ]; do
+    s2p22_num=$(printf "%02d" "$s2p22_i")
+    cat > "$S2P22_AC5_DIR/.brain-79/features/f${s2p22_num}.md" <<EOF
+---
+type: feature
+summary: snapshot smoke feature ${s2p22_i}
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Feature ${s2p22_i}
+
+## Overview
+
+Snapshot smoke article ${s2p22_i}.
+
+[← Back to Index](../INDEX.md)
+EOF
+    s2p22_i=$((s2p22_i + 1))
+done
+printf '# Bad article\n\nNo frontmatter here.\n' > "$S2P22_AC5_DIR/.brain-79/features/bad.md"
+run_b79 "$S2P22_AC5_DIR" navigate --regenerate --rebuild >/dev/null 2>&1
+s2p22_ac5_out="$(run_b79 "$S2P22_AC5_DIR" lint --strict --format json 2>/dev/null)"
+s2p22_ac5_rc=$?
+s2p22_ac5_desc="lint --strict over 20 articles exits 1 with frontmatter_missing error for features/bad.md"
+if [ "$s2p22_ac5_rc" -eq 1 ] \
+    && printf '%s' "$s2p22_ac5_out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert any(i["rule"] == "frontmatter_missing" and i["path"] == "features/bad.md" and i["severity"] == "error" for i in d["issues"]), d["issues"]
+' >/dev/null 2>&1; then
+    record_pass "REG" "$s2p22_ac5_desc"
+else
+    record_fail "REG" "$s2p22_ac5_desc"
+fi
+
+# [REG] OID cache, timeouts, bounded caches (shared fixture)
+s3p22_setup() {
+    local dir="$1"
+    mkdir -p "$dir/src"
+    printf 'def login() -> bool:\n    return True\n' > "$dir/src/auth.py"
+    git -C "$dir" init -q -b main
+    git -C "$dir" config user.email "smoke@example.com"
+    git -C "$dir" config user.name "Smoke"
+    run_b79 "$dir" init --no-git >/dev/null 2>&1
+    cat > "$dir/auth_article.md" <<'EOF'
+---
+type: feature
+summary: auth module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Auth
+
+## Overview
+
+Auth governance.
+
+[← Back to Index](../INDEX.md)
+EOF
+    run_b79 "$dir" write features/auth.md --content-file "$dir/auth_article.md" >/dev/null 2>&1
+    rm -f "$dir/.brain-79/product/overview.md" "$dir/.brain-79/architecture/overview.md"
+    run_b79 "$dir" navigate --regenerate --rebuild >/dev/null 2>&1
+    git -C "$dir" add -A >/dev/null 2>&1
+    git -C "$dir" commit -q -m "s3 fixture" >/dev/null 2>&1
+}
+
+s3p22_payload() {
+    local dir="$1"
+    local suffix="$2"
+    python3 - "$dir" "$suffix" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+content = (d / "auth_article.md").read_text(encoding="utf-8").replace(
+    "Auth governance.", f"Auth governance {sys.argv[2]}."
+)
+(d / "payload.json").write_text(
+    json.dumps({"writes": [{"path": "features/auth.md", "content": content}]}),
+    encoding="utf-8",
+)
+PYEOF
+}
+
+# [REG] OID cache populated by commit; dirty edit bypasses it (REF-failing)
+S3P22_AC6_DIR="$TMP_BASE/s3p22_ac6"
+s3p22_setup "$S3P22_AC6_DIR"
+s3p22_payload "$S3P22_AC6_DIR" "revised"
+run_b79 "$S3P22_AC6_DIR" session-commit --file "$S3P22_AC6_DIR/payload.json" >/dev/null 2>&1
+printf 'def login() -> bool:\n    return False\n' > "$S3P22_AC6_DIR/src/auth.py"
+s3p22_ac6_out="$(run_b79 "$S3P22_AC6_DIR" ci-check --enforcement strict --format json 2>/dev/null)"
+s3p22_ac6_desc="session-commit populates OID cache for src/auth.py and a later dirty edit still reports features/auth.md drift"
+if [ -f "$S3P22_AC6_DIR/.brain-79/.cache/content-hashes.json" ] \
+    && printf '%s' "$s3p22_ac6_out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+paths = [item["article_path"] for item in d["drifted_articles"]]
+assert "features/auth.md" in paths, paths
+' >/dev/null 2>&1; then
+    record_pass "REG" "$s3p22_ac6_desc"
+else
+    record_fail "REG" "$s3p22_ac6_desc"
+fi
+
+# [REG] pinned cache format; drift.lock digest equals independent hash (REF-failing)
+S3P22_AC7_DIR="$TMP_BASE/s3p22_ac7"
+s3p22_setup "$S3P22_AC7_DIR"
+s3p22_payload "$S3P22_AC7_DIR" "revised"
+run_b79 "$S3P22_AC7_DIR" session-commit --file "$S3P22_AC7_DIR/payload.json" >/dev/null 2>&1
+s3p22_ac7_desc="content-hashes.json is pinned v1 (sorted keys, sha256 digests) and drift.lock carries the same auth digest"
+if python3 - "$S3P22_AC7_DIR" <<'PYEOF' >/dev/null 2>&1
+import hashlib, json, re, subprocess, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+raw = (d / ".brain-79" / ".cache" / "content-hashes.json").read_text(encoding="utf-8")
+assert raw.endswith("\n") and not raw.endswith("\n\n") and "\r" not in raw
+cache = json.loads(raw)
+assert list(cache.keys()) == sorted(cache.keys())
+assert cache["version"] == 1
+oid = subprocess.run(["git", "ls-files", "-s", "--", "src/auth.py"], cwd=d, check=True, capture_output=True, text=True).stdout.split()[1]
+assert oid in cache["entries"]
+assert re.fullmatch(r"sha256:[0-9a-f]{16}", cache["entries"][oid])
+data = (d / "src" / "auth.py").read_bytes()
+if data.startswith(b"\xef\xbb\xbf"):
+    data = data[3:]
+digest = "sha256:" + hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()[:16]
+assert cache["entries"][oid] == digest
+assert digest in (d / ".brain-79" / "drift.lock").read_text(encoding="utf-8")
+PYEOF
+then
+    record_pass "REG" "$s3p22_ac7_desc"
+else
+    record_fail "REG" "$s3p22_ac7_desc"
+fi
+
+# [REG] corrupt cache is repaired by the next session-commit (REF-failing)
+S3P22_AC8_DIR="$TMP_BASE/s3p22_ac8"
+s3p22_setup "$S3P22_AC8_DIR"
+s3p22_payload "$S3P22_AC8_DIR" "revised"
+run_b79 "$S3P22_AC8_DIR" session-commit --file "$S3P22_AC8_DIR/payload.json" >/dev/null 2>&1
+printf '{corrupt json' > "$S3P22_AC8_DIR/.brain-79/.cache/content-hashes.json"
+run_b79 "$S3P22_AC8_DIR" lint --strict >/dev/null 2>&1
+s3p22_ac8_lint_rc=$?
+s3p22_payload "$S3P22_AC8_DIR" "revised again"
+run_b79 "$S3P22_AC8_DIR" session-commit --file "$S3P22_AC8_DIR/payload.json" >/dev/null 2>&1
+s3p22_ac8_desc="corrupt content-hashes.json does not crash lint and is replaced with valid v1 by session-commit"
+if [ "$s3p22_ac8_lint_rc" -le 1 ] \
+    && python3 -c '
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert d["version"] == 1 and d["entries"], d
+' "$S3P22_AC8_DIR/.brain-79/.cache/content-hashes.json" >/dev/null 2>&1; then
+    record_pass "REG" "$s3p22_ac8_desc"
+else
+    record_fail "REG" "$s3p22_ac8_desc"
+fi
+
+# [REG] read-only surfaces never write caches; unwritable cache warns (REF-failing half)
+S3P22_AC9_DIR="$TMP_BASE/s3p22_ac9"
+s3p22_setup "$S3P22_AC9_DIR"
+run_b79 "$S3P22_AC9_DIR" lint --strict >/dev/null 2>&1
+run_b79 "$S3P22_AC9_DIR" orient >/dev/null 2>&1
+run_b79 "$S3P22_AC9_DIR" ci-check --enforcement strict >/dev/null 2>&1
+S3P22_AC9_DIR2="$TMP_BASE/s3p22_ac9b"
+s3p22_setup "$S3P22_AC9_DIR2"
+printf 'not a directory' > "$S3P22_AC9_DIR2/.brain-79/.cache"
+s3p22_payload "$S3P22_AC9_DIR2" "revised"
+s3p22_ac9_out="$(run_b79 "$S3P22_AC9_DIR2" session-commit --file "$S3P22_AC9_DIR2/payload.json" 2>/dev/null)"
+s3p22_ac9_rc=$?
+s3p22_ac9_desc="lint/orient/ci-check create no .cache (parity half); commit with .cache as file warns content-hash cache not persisted and exits 0"
+if [ ! -e "$S3P22_AC9_DIR/.brain-79/.cache" ] && [ "$s3p22_ac9_rc" -eq 0 ] \
+    && printf '%s' "$s3p22_ac9_out" | grep -q "content-hash cache not persisted"; then
+    record_pass "REG" "$s3p22_ac9_desc"
+else
+    record_fail "REG" "$s3p22_ac9_desc"
+fi
+
+# [REG] handoff code_digest equals pre-change hash-object algorithm (parity-class)
+S3P22_AC10_DIR="$TMP_BASE/s3p22_ac10"
+s3p22_setup "$S3P22_AC10_DIR"
+python3 - "$S3P22_AC10_DIR" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+content = (d / "auth_article.md").read_text(encoding="utf-8")
+payload = {
+    "writes": [{"path": "features/auth.md", "content": content.replace("Auth governance.", "Auth governance noted.")}],
+    "handoff": {
+        "session_type": "feature",
+        "summary": "smoke handoff",
+        "completed_work": ["smoke setup"],
+        "pending_work": ["next smoke step"],
+        "boot_instruction": "continue smoke",
+    },
+}
+(d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
+PYEOF
+run_b79 "$S3P22_AC10_DIR" session-commit --file "$S3P22_AC10_DIR/payload.json" >/dev/null 2>&1
+s3p22_ac10_desc="handoff code_digest equals independent git hash-object stdin-paths recomputation over the same tree"
+if python3 - "$S3P22_AC10_DIR" <<'PYEOF' >/dev/null 2>&1
+import hashlib, os, subprocess, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+handoffs = sorted((d / ".brain-79" / "handoffs").rglob("*.md"))
+recorded = None
+for h in handoffs:
+    for line in h.read_text(encoding="utf-8").splitlines():
+        if line.startswith("code_digest:"):
+            recorded = line.split(":", 1)[1].strip()
+assert recorded and recorded not in ("none", "unknown"), recorded
+out = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=d, check=True, capture_output=True, text=True).stdout
+files = []
+for f in out.splitlines():
+    norm = f.strip().strip('"').strip("'").replace("\\", "/")
+    if norm and not norm.startswith(".brain-79/") and not norm.startswith(".git/") and norm not in (".brain-79", ".git"):
+        files.append(norm)
+existing, tokens = [], []
+for f in sorted(set(files)):
+    p = d / f
+    if p.is_symlink():
+        tokens.append((f, f"symlink:{os.readlink(p)}"))
+    elif not p.exists():
+        tokens.append((f, "deleted"))
+    elif p.is_dir():
+        tokens.append((f, "submodule:unknown"))
+    elif p.is_file():
+        existing.append(f)
+entries = []
+if existing:
+    proc = subprocess.run(["git", "hash-object", "--stdin-paths"], cwd=d, input="\n".join(existing) + "\n", check=True, capture_output=True, text=True)
+    entries.extend(zip(existing, [h.strip() for h in proc.stdout.splitlines() if h.strip()]))
+entries.extend(tokens)
+h = hashlib.sha256()
+for f, tok in sorted(entries, key=lambda x: x[0]):
+    h.update(f"{f}:{tok}\n".encode("utf-8"))
+assert h.hexdigest() == recorded, (h.hexdigest(), recorded)
+PYEOF
+then
+    record_pass "REG" "$s3p22_ac10_desc"
+else
+    record_fail "REG" "$s3p22_ac10_desc"
+fi
+
+# [REG] slow git ls-files surfaces the pinned 2.0s degraded reason in orient (REF-failing)
+S3P22_AC11_DIR="$TMP_BASE/s3p22_ac11"
+s3p22_setup "$S3P22_AC11_DIR"
+S3P22_SHIM_DIR="$TMP_BASE/s3p22_shim"
+mkdir -p "$S3P22_SHIM_DIR"
+S3P22_REAL_GIT="$(command -v git)"
+cat > "$S3P22_SHIM_DIR/git" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+    if [ "\$a" = "ls-files" ]; then sleep 3; break; fi
+done
+exec "$S3P22_REAL_GIT" "\$@"
+EOF
+chmod +x "$S3P22_SHIM_DIR/git"
+s3p22_ac11_out="$(cd "$S3P22_AC11_DIR" && PATH="$S3P22_SHIM_DIR:$PATH" uv run --project "$REPO_ROOT" brain79 orient 2>/dev/null)"
+s3p22_ac11_rc=$?
+s3p22_ac11_desc="orient with ls-files slower than 2.0s prints the pinned degraded reason and exits 0"
+if [ "$s3p22_ac11_rc" -eq 0 ] && printf '%s' "$s3p22_ac11_out" | grep -q "git ls-files timed out after 2.0s"; then
+    record_pass "REG" "$s3p22_ac11_desc"
+else
+    record_fail "REG" "$s3p22_ac11_desc"
+fi
+
+# [REG] repeated orient runs are stable (parity-class; FIFO bounds are unit evidence)
+S3P22_AC12_DIR="$TMP_BASE/s3p22_ac12"
+s3p22_setup "$S3P22_AC12_DIR"
+s3p22_ac12_out1="$(run_b79 "$S3P22_AC12_DIR" orient 2>/dev/null)"
+s3p22_ac12_rc1=$?
+s3p22_ac12_out2="$(run_b79 "$S3P22_AC12_DIR" orient 2>/dev/null)"
+s3p22_ac12_rc2=$?
+s3p22_ac12_desc="two consecutive orient runs exit 0 with identical output (in-process caches stay bounded and invisible across processes)"
+if [ "$s3p22_ac12_rc1" -eq 0 ] && [ "$s3p22_ac12_rc2" -eq 0 ] && [ "$s3p22_ac12_out1" = "$s3p22_ac12_out2" ]; then
+    record_pass "REG" "$s3p22_ac12_desc"
+else
+    record_fail "REG" "$s3p22_ac12_desc"
+fi
+
+# [REG] FTS5 BM25 Signal 2, fallback refresh, exclusions (shared fixture)
+s4p22_setup() {
+    local dir="$1"
+    mkdir -p "$dir/src"
+    printf 'def login() -> bool:\n    return True\n' > "$dir/src/auth.py"
+    git -C "$dir" init -q -b main
+    git -C "$dir" config user.email "smoke@example.com"
+    git -C "$dir" config user.name "Smoke"
+    run_b79 "$dir" init --no-git >/dev/null 2>&1
+    cat > "$dir/auth_article.md" <<'EOF'
+---
+type: feature
+summary: auth module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Auth
+
+## Overview
+
+Auth governance for the authentication module.
+
+[← Back to Index](../INDEX.md)
+EOF
+    cat > "$dir/title_article.md" <<'EOF'
+---
+type: topic
+summary: small marsupial notes
+status: active
+last_updated: 2026-12-16
+---
+
+# Quokka quokka quokka
+
+## Overview
+
+A short note about quokka behavior and habitat.
+
+[← Back to Index](../INDEX.md)
+EOF
+    cat > "$dir/body_article.md" <<'EOF'
+---
+type: topic
+summary: field observation log
+status: active
+last_updated: 2026-12-16
+---
+
+# Marsupial field notes
+
+## Overview
+
+quokka quokka quokka quokka quokka quokka quokka quokka quokka quokka quokka quokka marsupial observations.
+
+[← Back to Index](../INDEX.md)
+EOF
+    run_b79 "$dir" write features/auth.md --content-file "$dir/auth_article.md" >/dev/null 2>&1
+    run_b79 "$dir" write topics/quokka-title.md --content-file "$dir/title_article.md" >/dev/null 2>&1
+    run_b79 "$dir" write topics/quokka-body.md --content-file "$dir/body_article.md" >/dev/null 2>&1
+    rm -f "$dir/.brain-79/product/overview.md" "$dir/.brain-79/architecture/overview.md"
+    run_b79 "$dir" navigate --regenerate --rebuild >/dev/null 2>&1
+    git -C "$dir" add -A >/dev/null 2>&1
+    git -C "$dir" commit -q -m "s4 fixture" >/dev/null 2>&1
+}
+
+s4p22_payload() {
+    local dir="$1"
+    local suffix="$2"
+    python3 - "$dir" "$suffix" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+content = (d / "auth_article.md").read_text(encoding="utf-8").replace(
+    "Auth governance for the authentication module.", f"Auth governance {sys.argv[2]} for the authentication module."
+)
+(d / "payload.json").write_text(
+    json.dumps({"writes": [{"path": "features/auth.md", "content": content}]}),
+    encoding="utf-8",
+)
+PYEOF
+}
+
+# [REG] session-commit builds FTS5; context keeps Signal 1 first (REF-failing)
+S4P22_AC13_DIR="$TMP_BASE/s4p22_ac13"
+s4p22_setup "$S4P22_AC13_DIR"
+s4p22_payload "$S4P22_AC13_DIR" "revised"
+run_b79 "$S4P22_AC13_DIR" session-commit --file "$S4P22_AC13_DIR/payload.json" >/dev/null 2>&1
+s4p22_ac13_out="$(run_b79 "$S4P22_AC13_DIR" context "quokka handling" --top-n 4 --paths src/auth.py 2>/dev/null)"
+s4p22_ac13_rc=$?
+s4p22_ac13_desc="session-commit builds .cache/fts5.sqlite3 and context ranks the applies_to path article first over keyword-only articles"
+if [ -f "$S4P22_AC13_DIR/.brain-79/.cache/fts5.sqlite3" ] && [ "$s4p22_ac13_rc" -eq 0 ] \
+    && printf '%s' "$s4p22_ac13_out" | grep -q "1\. \`features/auth.md\`"; then
+    record_pass "REG" "$s4p22_ac13_desc"
+else
+    record_fail "REG" "$s4p22_ac13_desc"
+fi
+
+# [REG] corrupt index falls back read-only; session-commit repairs it (REF-failing)
+S4P22_AC14_DIR="$TMP_BASE/s4p22_ac14"
+s4p22_setup "$S4P22_AC14_DIR"
+s4p22_payload "$S4P22_AC14_DIR" "revised"
+run_b79 "$S4P22_AC14_DIR" session-commit --file "$S4P22_AC14_DIR/payload.json" >/dev/null 2>&1
+printf 'garbage not sqlite' > "$S4P22_AC14_DIR/.brain-79/.cache/fts5.sqlite3"
+s4p22_ac14_out="$(run_b79 "$S4P22_AC14_DIR" context "quokka handling" --top-n 4 2>/dev/null)"
+s4p22_ac14_rc=$?
+s4p22_payload "$S4P22_AC14_DIR" "refreshed"
+run_b79 "$S4P22_AC14_DIR" session-commit --file "$S4P22_AC14_DIR/payload.json" >/dev/null 2>&1
+s4p22_ac14_desc="context over a corrupt fts5 index still ranks via fallback and exits 0; the next session-commit rebuilds a valid v1 index"
+if [ "$s4p22_ac14_rc" -eq 0 ] && printf '%s' "$s4p22_ac14_out" | grep -q "topics/quokka-" \
+    && python3 - "$S4P22_AC14_DIR/.brain-79/.cache/fts5.sqlite3" <<'PYEOF' >/dev/null 2>&1
+import sqlite3, sys
+from pathlib import Path
+db = Path(sys.argv[1])
+conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+ver = conn.execute("SELECT value FROM meta WHERE key = 'index_version'").fetchone()
+assert ver is not None and ver[0] == "1", ver
+rows = conn.execute("SELECT path FROM articles WHERE articles MATCH '\"quokka\"'").fetchall()
+assert rows, rows
+PYEOF
+then
+    record_pass "REG" "$s4p22_ac14_desc"
+else
+    record_fail "REG" "$s4p22_ac14_desc"
+fi
+
+# [REG] inactive/SCHEMA/index articles excluded from the FTS5 index (REF-failing)
+S4P22_AC15_DIR="$TMP_BASE/s4p22_ac15"
+s4p22_setup "$S4P22_AC15_DIR"
+cat > "$S4P22_AC15_DIR/.brain-79/features/old.md" <<'EOF'
+---
+type: feature
+summary: retired governance
+status: deprecated
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Old
+
+## Overview
+
+Deprecated article mentioning zqxwvplugh repeatedly.
+
+[← Back to Index](../INDEX.md)
+EOF
+printf '\nSchema body mentioning zqxwvplugh.\n' >> "$S4P22_AC15_DIR/.brain-79/SCHEMA.md"
+cat > "$S4P22_AC15_DIR/.brain-79/topics/INDEX.md" <<'EOF'
+# Topics index
+
+Index mentioning zqxwvplugh.
+EOF
+cat >> "$S4P22_AC15_DIR/.brain-79/features/auth.md" <<'EOF'
+
+Active body mentioning zqxwvplugh once.
+EOF
+git -C "$S4P22_AC15_DIR" add -A >/dev/null 2>&1
+git -C "$S4P22_AC15_DIR" commit -q -m "s4 ac15 fixture" >/dev/null 2>&1
+python3 - "$S4P22_AC15_DIR" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+payload = {
+    "handoff": {
+        "session_type": "feature",
+        "summary": "smoke fts5 build",
+        "completed_work": ["smoke setup"],
+        "pending_work": ["next smoke step"],
+        "boot_instruction": "continue smoke",
+    }
+}
+(d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
+PYEOF
+run_b79 "$S4P22_AC15_DIR" session-commit --file "$S4P22_AC15_DIR/payload.json" >/dev/null 2>&1
+s4p22_ac15_desc="fts5 index excludes the deprecated article, SCHEMA.md, and topics/INDEX.md while indexing the active article"
+if python3 - "$S4P22_AC15_DIR/.brain-79/.cache/fts5.sqlite3" <<'PYEOF' >/dev/null 2>&1
+import sqlite3, sys
+from pathlib import Path
+db = Path(sys.argv[1])
+conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+paths = [r[0] for r in conn.execute("SELECT path FROM articles WHERE articles MATCH '\"zqxwvplugh\"'").fetchall()]
+assert paths == ["features/auth.md"], paths
+all_paths = [r[0] for r in conn.execute("SELECT path FROM articles").fetchall()]
+for excluded in ("features/old.md", "SCHEMA.md", "topics/INDEX.md"):
+    assert excluded not in all_paths, all_paths
+PYEOF
+then
+    record_pass "REG" "$s4p22_ac15_desc"
+else
+    record_fail "REG" "$s4p22_ac15_desc"
+fi
+
+# [REG] recorded phase22-scale gating block: latency budgets PASS (REF-failing)
+s5p22_ac16_desc="phase22-scale evaluation phase22_gating records all R-6.1..R-6.4 latency budgets PASS"
+if python3 - "$REPO_ROOT/phase22-scale/results.json" <<'PYEOF' >/dev/null 2>&1
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+gating = d["evaluation"]["phase22_gating"]
+budgets = gating["budgets"]
+assert len(budgets) == 16, budgets
+latency = [b for b in budgets if b["r_id"] in {"R-6.1", "R-6.2", "R-6.3", "R-6.4"}]
+assert len(latency) == 6, latency
+for b in latency:
+    assert b["status"] == "PASS", b
+    assert b["observed"] <= b["budget"], b
+PYEOF
+then
+    record_pass "REG" "$s5p22_ac16_desc"
+else
+    record_fail "REG" "$s5p22_ac16_desc"
+fi
+
+# [REG] recorded gating block: RSS/soak budgets PASS, concurrency NON_GATING (REF-failing)
+s5p22_ac17_desc="phase22-scale R-6.5..R-6.8 RSS/soak budgets PASS and M/L concurrency verdicts are NON_GATING"
+if python3 - "$REPO_ROOT/phase22-scale/results.json" <<'PYEOF' >/dev/null 2>&1
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+evaluation = d["evaluation"]
+assert len(evaluation["phase22_gating"]["budgets"]) == 16, evaluation["phase22_gating"]
+rss = [b for b in evaluation["phase22_gating"]["budgets"] if b["r_id"] in {"R-6.5", "R-6.6", "R-6.7", "R-6.8"}]
+assert len(rss) == 4, rss
+for b in rss:
+    assert b["status"] == "PASS", b
+    assert b["observed"] <= b["budget"], b
+for tier in ("M", "L"):
+    for metric in ("throughput_pr_per_h", "unresolved_index_or_lock_conflicts", "silent_drift_articles", "re_verified_share"):
+        assert evaluation["verdicts"][tier][metric]["status"] == "NON_GATING", (tier, metric)
+PYEOF
+then
+    record_pass "REG" "$s5p22_ac17_desc"
+else
+    record_fail "REG" "$s5p22_ac17_desc"
+fi
+
+# [REG] recorded gating block: silent degradations 0 and recall gates PASS (REF-failing)
+s5p22_ac18_desc="phase22-scale R-6.9..R-6.11 silent_degradations=0 and recall budgets PASS"
+if python3 - "$REPO_ROOT/phase22-scale/results.json" <<'PYEOF' >/dev/null 2>&1
+import json, sys
+from pathlib import Path
+d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+gating = d["evaluation"]["phase22_gating"]
+assert gating["passed"] is True, gating
+tail = [b for b in gating["budgets"] if b["r_id"] in {"R-6.9", "R-6.10", "R-6.11"}]
+assert len(tail) == 6, tail
+for b in tail:
+    assert b["status"] == "PASS", b
+silent = [b for b in tail if b["r_id"] == "R-6.9"]
+assert all(b["observed"] == 0 for b in silent), silent
+PYEOF
+then
+    record_pass "REG" "$s5p22_ac18_desc"
+else
+    record_fail "REG" "$s5p22_ac18_desc"
+fi
+
+# [REG] CLI cache ops leave tracked tree clean (parity-class: PASS at REF by construction, R-6.12 behavior landed in S3/S4; the S5 delta is gating/evidence, not AC-19 behavior)
+S5P22_AC19_DIR="$TMP_BASE/s5p22_ac19"
+s3p22_setup "$S5P22_AC19_DIR"
+python3 - "$S5P22_AC19_DIR" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+payload = {
+    "handoff": {
+        "session_type": "feature",
+        "summary": "smoke cache clean-tree check",
+        "completed_work": ["smoke setup"],
+        "pending_work": ["next cache step"],
+        "boot_instruction": "continue smoke",
+    }
+}
+(d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
+PYEOF
+run_b79 "$S5P22_AC19_DIR" session-commit --file "$S5P22_AC19_DIR/payload.json" >/dev/null 2>&1
+s5p22_ac19_tracked="$(git -C "$S5P22_AC19_DIR" status --porcelain --untracked-files=no)"
+s5p22_ac19_desc="session-commit populates both caches and git status --porcelain --untracked-files=no stays empty"
+if [ -f "$S5P22_AC19_DIR/.brain-79/.cache/content-hashes.json" ] \
+    && [ -f "$S5P22_AC19_DIR/.brain-79/.cache/fts5.sqlite3" ] \
+    && [ -z "$s5p22_ac19_tracked" ]; then
+    record_pass "REG" "$s5p22_ac19_desc"
+else
+    record_fail "REG" "$s5p22_ac19_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

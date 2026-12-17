@@ -115,6 +115,49 @@ def _build_environment(seed: int, fixed_date: str, tiers: list[str]) -> dict[str
     }
 
 
+def _warm_up_workload(workload: GeneratedWorkload, *, timeout_s: float) -> None:
+    """Run one persisting warm-up so measured tiers start with populated caches (Q-2).
+
+    ``session_commit`` remains the sole automatic writer of both derived caches;
+    this harness-owned invocation is a handoff-only commit in the generated repo.
+    Raises ``RuntimeError`` when the commit fails or a cache is still absent.
+    """
+    payload = {
+        "handoff": {
+            "session_type": "feature",
+            "summary": "Scale benchmark warm-up.",
+            "completed_work": ["benchmark warm-up"],
+            "pending_work": ["benchmark measurement"],
+            "boot_instruction": "run benchmark measurement",
+        }
+    }
+    cmd = [
+        sys.executable, "-m", "brain79",
+        "--project-root", str(workload.repo_dir),
+        "session-commit", "--stdin",
+    ]
+    proc = subprocess.run(
+        cmd,
+        cwd=workload.repo_dir,
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"benchmark warm-up session-commit exited {proc.returncode}: "
+            f"{(proc.stderr or proc.stdout).strip()[:500]}"
+        )
+    cache_dir = workload.repo_dir / ".brain-79" / ".cache"
+    missing = [
+        name for name in ("content-hashes.json", "fts5.sqlite3")
+        if not (cache_dir / name).is_file()
+    ]
+    if missing:
+        raise RuntimeError(f"benchmark warm-up did not populate caches: {missing}")
+
+
 def _write_partial(out_dir: Path, results: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results.json").write_text(
@@ -156,6 +199,12 @@ def main(argv: list[str] | None = None) -> int:
 
     signal.signal(signal.SIGINT, _handle_sigint)
 
+    phase22_gating_active = bool(
+        args.fail_on_breach
+        and args.mode in {"measure", "evaluate"}
+        and set(tiers) == {"M", "L"}
+    )
+
     try:
         waivers = None
         if args.waivers_file:
@@ -168,7 +217,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             try:
                 results = json.loads(results_path.read_text(encoding="utf-8"))
-                evaluation = evaluate_results(results, waivers=waivers, project_root=_REPO_ROOT)
+                evaluation = evaluate_results(
+                    results, waivers=waivers, project_root=_REPO_ROOT,
+                    phase22_budget_gating=phase22_gating_active,
+                )
             except (json.JSONDecodeError, ValueError) as exc:
                 sys.stderr.write(f"Error evaluating results: {exc}\n")
                 return 1
@@ -183,6 +235,13 @@ def main(argv: list[str] | None = None) -> int:
                     out_dir=ws_dir,
                 )
                 active_workloads.append(workload)
+                if args.mode in {"measure", "all"} and tier_name in {"M", "L"}:
+                    try:
+                        _warm_up_workload(workload, timeout_s=args.timeout_s)
+                    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+                        sys.stderr.write(f"Benchmark warm-up failed for tier {tier_name}: {exc}\n")
+                        _write_partial(out_dir, results, evaluation)
+                        return 1
                 tier_entry: dict[str, Any] = {
                     "articles": workload.tier.articles,
                     "source_files": workload.tier.source_files,
@@ -278,19 +337,30 @@ def main(argv: list[str] | None = None) -> int:
                         "context": {k: asdict(v) for k, v in anchor_ret.context_by_class.items()},
                         "orient": {k: asdict(v) for k, v in anchor_ret.orient_by_class.items()},
                     }
-                evaluation = evaluate_results(results, waivers=waivers, project_root=_REPO_ROOT)
+                evaluation = evaluate_results(
+                    results, waivers=waivers, project_root=_REPO_ROOT,
+                    phase22_budget_gating=phase22_gating_active,
+                )
                 results["evaluation"] = evaluation
                 _write_partial(out_dir, results, evaluation)
 
         if args.fail_on_breach and evaluation is not None:
-            for gating_tier in ("S", "M"):
-                for v in evaluation.get("verdicts", {}).get(gating_tier, {}).values():
-                    if v.get("status") in {"BREACH", "UNSTABLE", "MISSING"}:
-                        return 1
-            for td in results.get("tiers", {}).values():
-                for op in td.get("hotpath", {}).values():
-                    if op.get("status") == "timeout":
-                        return 1
+            if phase22_gating_active:
+                if not evaluation.get("phase22_gating", {}).get("passed"):
+                    return 1
+                for tier_name in ("M", "L"):
+                    for op in results.get("tiers", {}).get(tier_name, {}).get("hotpath", {}).values():
+                        if op.get("status") == "timeout":
+                            return 1
+            else:
+                for gating_tier in ("S", "M"):
+                    for v in evaluation.get("verdicts", {}).get(gating_tier, {}).values():
+                        if v.get("status") in {"BREACH", "UNSTABLE", "MISSING"}:
+                            return 1
+                for td in results.get("tiers", {}).values():
+                    for op in td.get("hotpath", {}).values():
+                        if op.get("status") == "timeout":
+                            return 1
 
         return 0
     except GeneratorDefectError as exc:

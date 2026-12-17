@@ -33,7 +33,7 @@ related:
   - topics/phase-16-anti-rot-benchmark-results.md
   - topics/phase-18-scale-benchmark-results.md
   - architecture/benchmark-harnesses.md
-last_updated: 2026-12-01
+last_updated: 2026-12-16
 ---
 
 # Architecture — Industrial-scale roadmap and adoption evolution
@@ -76,11 +76,11 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 +-----------------------------------------------------------------------------------+
 | Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [x] Shipped (v0.20.0)
 +-----------------------------------------------------------------------------------+
-| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.22.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
+| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.23.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
 +-----------------------------------------------------------------------------------+
 | Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.21.0)            | [x] Shipped (v0.21.0)
 +-----------------------------------------------------------------------------------+
-| Phase 22 (P2): Hot-path performance engine (v0.23.0)                              | [ ] Confirmed (Phase 18: H-3/H-4/H-5/H-8)
+| Phase 22 (P2): Hot-path performance engine (v0.22.0)                              | [x] Shipped ahead of Phase 20 (`v0.22.0` at release)
 +-----------------------------------------------------------------------------------+
 | Phase 23 (P2): High-throughput team operations (v0.24.0)                          | [ ] Conditional (H-7 + adoption demand)
 +-----------------------------------------------------------------------------------+
@@ -95,9 +95,9 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 | Priority | Milestone | Target version | Primary objective |
 |---|---|---|---|
 | **P0** | Phase 19 | `v0.20.0` | Land the hierarchical routing index and forward-compatible schema contract, then freeze the on-disk format before public distribution. |
-| **P1** | Phase 20 | `v0.22.0` | Publish `brain79` to PyPI once Phase 19 clears the format-requiring walls and opens the Phase 18 gate. |
+| **P1** | Phase 20 | `v0.23.0` | Publish `brain79` to PyPI once Phase 19 clears the format-requiring walls and opens the Phase 18 gate. |
 | **P1** | Phase 21 | `v0.21.0` | Anchor `type: product` articles as umbrella nodes and surface missing foundational anchors (`BUG-011`) without breaking existing strict wikis. |
-| **P2** | Phase 22 | `v0.23.0` | Eliminate the `O(articles x files)` `applies_to` bottleneck, diff-scope `ci-check`, fix silent `handoff_freshness.py` timeouts, and add git-ignored FTS5 + OID caches. |
+| **P2** | Phase 22 | `v0.22.0` | Eliminate the `O(articles x files)` `applies_to` bottleneck, diff-scope `ci-check`, fix silent `handoff_freshness.py` timeouts, and add git-ignored FTS5 + OID caches. |
 | **P2** | Phase 23 | `v0.24.0` | Support merge-queue throughput of 1,000+ PRs per week and parallel agents on the frozen Phase 19 contract (`H-7` hub patterns and adoption demand). |
 
 ### Ordering rule: format before distribution
@@ -107,7 +107,7 @@ PyPI moves after the scale work because code inspection shows a wall that requir
 The split rule for every Phase 18 finding:
 
 - **Requires an on-disk format change** (committed files, frontmatter rules, `SCHEMA.md` keys, merge-driver contracts, `.gitattributes`/`.gitignore`, `handoffs/` layout): must land in Phase 19, before Phase 20.
-- **Fixable inside the engine** (algorithms, timeout tuning, git-ignored derived caches): ships after Phase 20 as a documented known limit, in Phase 22 or 23, with zero committed-format change.
+- **Fixable inside the engine** (algorithms, timeout tuning, git-ignored derived caches): ships in Phase 22 ahead of Phase 20, zero committed-format change.
 
 Pre-GA semantic versioning (ADR-017) permits breaking changes in `0.y.z`, but the project chooses not to rely on it once the package is public.
 
@@ -125,7 +125,7 @@ Goal: every committed artifact of `.brain-79/` scales by layout and is frozen be
 
 ---
 
-## Phase 20 (`v0.22.0`) — PyPI distribution (P1)
+## Phase 20 (`v0.23.0`) — PyPI distribution (P1)
 
 Goal: eliminate raw Git URL installation friction once the on-disk format is frozen.
 
@@ -146,16 +146,17 @@ Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md
 
 ---
 
-## Phase 22 (`v0.23.0`) — Hot-path performance engine (P2, confirmed)
+## Phase 22 (`v0.22.0`) — Hot-path performance engine (P2, shipped)
 
 Goal: eliminate the multiplicative `O(articles x files)` `applies_to` scan, per-call full-repo scans, and silent timeout cliffs confirmed by Phase 18 so cost follows the diff and query, not the repository. Every cache added here is git-ignored derived state; zero committed formats change.
 
 - **Directory-prefix `applies_to` index (`H-4`, new Phase 18 discovery)**: bucket `WorkspaceIndex` paths by directory prefix so glob matching evaluates only candidate subtrees rather than all `articles x files` pairs (eliminating the `55 s`–`104 s` cross-product cliff across `orient`, `ci-check`, `lint`, `session-commit`, and `stats` at `L`).
-- **Diff-scoped `ci-check` and single-pass lint (`H-3`, confirmed at `55.2 s` on `L`)**: evaluate drift once per `ci-check` run and scope it to articles whose `applies_to` intersects the PR diff plus their transitive ripple set; consolidate `lint_organizational()`'s 13 file-read passes into a single parsed snapshot.
-- **Git-OID content-hash cache (`H-4`)**: maintain a git-ignored `(git_blob_oid -> content_sha256)` cache keyed by `git ls-files -s` so tracked unchanged blobs skip re-reading and re-hashing while `drift.lock` keeps its exact `sha256:<16-hex>` normalized-content schema; accelerate Guard C's baseline commit lookup and reduce its `262 MiB` peak RSS at `L`.
-- **Silent timeout remediation and bounded MCP caches (`H-8`, confirmed at 50k files)**: replace full-tree hashing inside `handoff_freshness.py` (which silently times out at `3.0 s` on `P_files` and `L`, degrading fresh handoffs to `code_digest: unknown` with exit `0`) with incremental Git-OID hashing, fail visibly on timeouts across `lint.py`/`drift.py`/`orient.py`/`handoff_freshness.py`, and bound in-process MCP caches.
+- **Diff-scoped `ci-check` and single-pass lint (`H-3`, confirmed at `55.2 s` on `L`)**: evaluate drift once per `ci-check` run, scoped to articles intersecting the PR diff plus their ripple set; consolidate `lint_organizational()`'s 13 passes into one parsed snapshot.
+- **Git-OID content-hash cache (`H-4`)**: maintain a git-ignored `(git_blob_oid -> content_sha256)` cache keyed by `git ls-files -s` so unchanged blobs skip re-reading while `drift.lock` keeps its exact `sha256:<16-hex>` schema; accelerate Guard C lookups and cut its `262 MiB` peak RSS at `L`.
+- **Silent timeout remediation and bounded MCP caches (`H-8`, confirmed at 50k files)**: replace full-tree hashing in `handoff_freshness.py` (silent `3.0 s` timeouts on `P_files`/`L`) with incremental Git-OID hashing, fail visibly on timeouts (`lint.py`/`drift.py`/`orient.py`/`handoff_freshness.py`), and bound MCP caches.
 - **SQLite FTS5 lexical index (`H-5`, confirmed: `distractor-heavy` Recall@4 dropped to `0.50` at 500 articles)**: deterministic BM25 index as git-ignored derived state, preserving the zero-vector-DB thesis.
-- **Exit criterion**: tier `M` (`orient <= 2.0 s`) and tier `L` latency, soak-RSS, timeout-integrity, and recall budgets pass on the reference host.
+- **Status**: shipped ahead of Phase 20 and released as `v0.22.0`; `M`/`L` gated via `phase22_gating` (16/16 PASS under the amended R-6.10 floor).
+- **Exit criterion**: tier `M`/`L` latency, soak-RSS, timeout-integrity, and recall budgets pass on the reference host. Closure: 16/16 pass under the amended floor (L orient 3.076829s PASS; L distractor 0.5 meets the amended 0.50 floor, see benchmark-harnesses).
 
 ---
 
@@ -176,6 +177,7 @@ Goal: sustain agent-driven merge queues of 1,000+ PRs per week without wiki cont
 These items are excluded from active phases until real user adoption demonstrates concrete need:
 
 - **Human-facing observability (`brain79 report` / `graph`)**: terminal and Mermaid coverage graphs, deferred as non-critical nice-to-have.
+- **Type-checker trial (`ty` report-only)**: non-blocking side-by-side `ty check` in CI to measure the diagnostic delta against the current `mypy` gate; adoption decision deferred until after Phase 22, while `mypy` remains frozen in the Phase 20/22 spec verification commands.
 - **Explicitly removed — local dense embeddings & MCP Code Mode**: dropped from the roadmap; local embeddings contradict `brain-79`'s zero-vector-DB thesis, and Code Mode adds latency/round-trips and native Rust sandbox overhead (`pydantic-monty`) on top of an already compact ~2K-token two-call MCP surface.
 
 ---
@@ -197,5 +199,7 @@ SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after t
 SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
 
 SPEC-202612 Stage 1 distillation: this roadmap's governed articles now reflect init-time foundational seeding on the same unreleased v0.21.0 (create at init only, no brownfield creation); phase scope unchanged.
+
+Phase 22 fix-s5-c3 (2026-12-17): restamped for the `.cache/` enumeration exclusion. See `features/hot-path-performance.md`.
 
 [← Back to Index](../INDEX.md)

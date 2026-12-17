@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 import posixpath
 import re
+import stat
 import subprocess
 from typing import Any
 import uuid
@@ -32,13 +33,18 @@ from brain79.core.git_ops import (
     GitError,
     GitTimeoutError,
     NotAGitRepoError,
+    git_dirty_paths,
     git_last_commit_for_path,
     git_ls_files,
+    git_ls_files_stage0,
+    git_ls_files_with_stage0,
     git_rev_parse_head,
     git_show_blob,
     git_status_porcelain,
 )
+from brain79.core.content_hash_cache import load_entries as _load_content_hash_entries
 from brain79.core.locks import (
+    BoundedFifoDict,
     acquire_wiki_lock,
     atomic_replace_with_retry,
     has_exact_case_path,
@@ -61,7 +67,7 @@ _IGNORED_DIRS: frozenset[str] = frozenset({
     "pytest_tmp",
 })
 
-_FILE_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+_FILE_HASH_CACHE: BoundedFifoDict[tuple[str, int, int], str] = BoundedFifoDict(4096)
 _GIT_DATE_CACHE: dict[str, str] = {}
 MAX_DRIFT_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
@@ -85,7 +91,7 @@ def _is_ignored(path: Path, project_root: Path, allow_brain79: bool = False) -> 
         rel = path.relative_to(project_root)
         if allow_brain79:
             if rel.parts and rel.parts[0] == ".brain-79":
-                if len(rel.parts) > 1 and rel.parts[1] in (".locks", "_raw", "handoffs"):
+                if len(rel.parts) > 1 and rel.parts[1] in (".locks", "_raw", "handoffs", ".cache"):
                     return True
                 return False
         return any(part in _IGNORED_DIRS for part in rel.parts)
@@ -240,6 +246,9 @@ class WorkspaceIndex:
         known_wiki_prefixes: set[str],
         overlay_fs: dict[str, str] | None = None,
         git_cache: Any = None,
+        git_ls_files_degraded: bool = False,
+        degraded_reason: str = "",
+        stage0_oid_map: dict[str, str] | None = None,
     ) -> None:
         self.project_root = project_root
         self.wiki_root = wiki_root
@@ -248,12 +257,51 @@ class WorkspaceIndex:
         self.known_wiki_prefixes = known_wiki_prefixes
         self.overlay_fs = overlay_fs or {}
         self.git_cache = git_cache
+        # Visible git ls-files timeout degradation (spec R-4.5).
+        self.git_ls_files_degraded = git_ls_files_degraded
+        self.degraded_reason = degraded_reason
+        # Stage-0 OID map captured by build()'s single ls-files call; None
+        # for manually constructed indexes (context then calls ls-files -s).
+        self._preset_stage0_oid_map = stage0_oid_map
+        # Lazy OID-cache context (spec Capability 3), loaded on first use.
+        self._oid_context_loaded: bool = False
+        self._oid_map: dict[str, str] = {}
+        self._oid_dirty_paths: set[str] = set()
+        self._content_hash_entries: dict[str, str] = {}
+        self.content_hash_collector: dict[str, str] = {}
+        # Directory-prefix buckets (phase 22 S1, R-1.1): built once here, which
+        # build() reaches after overlay paths are merged into all_paths (R-1.4).
+        self.paths_by_prefix: dict[str, set[str]] = {}
+        for _path in all_paths:
+            _parts = _path.split("/")
+            for _i in range(1, len(_parts)):
+                self.paths_by_prefix.setdefault("/".join(_parts[:_i]), set()).add(_path)
         self.drift_cache: dict[str, list[dict[str, Any]]] = {}
         self._pattern_cache: dict[str, list[str]] = {}
         self._contained_path_cache: dict[str, Path | None] = {}
+        self._contained_dir_cache: dict[str, Path | None] = {}
         self._drift_lock_loaded: bool = False
         self._drift_lock_data: dict[str, Any] | None = None
         self._manifest_data: dict[str, Any] | None = None
+
+    @property
+    def preset_stage0_oid_map(self) -> dict[str, str] | None:
+        """Stage-0 OID map captured by build()'s single ls-files call.
+
+        ``None`` only for manually constructed indexes that never went
+        through ``build()``; callers needing the map fall back to their own
+        ``git_ls_files_stage0`` call in that case.
+        """
+        return self._preset_stage0_oid_map
+
+    def _resolve_contained_dir(self, parent_rel: str) -> Path | None:
+        """Memoized resolved parent directory, or None when it escapes the root."""
+        if parent_rel in self._contained_dir_cache:
+            return self._contained_dir_cache[parent_rel]
+        resolved_dir = (self.project_root / parent_rel).resolve() if parent_rel else self.project_root.resolve()
+        result = resolved_dir if resolved_dir.is_relative_to(self.project_root) else None
+        self._contained_dir_cache[parent_rel] = result
+        return result
 
     def resolve_contained_path(self, rel_posix_path: str) -> Path:
         """Resolve and memoize a contained workspace path, rejecting escapes outside project_root."""
@@ -264,6 +312,31 @@ class WorkspaceIndex:
                     f"Path '{rel_posix_path}' resolves outside project root '{self.project_root}'."
                 )
             return cached
+        # Fast path: when the final component is not a symlink and the
+        # relative path carries no dot components, resolving the parent
+        # directory (memoized per directory) and joining the final name
+        # yields exactly the path full resolution would return, without a
+        # per-file realpath walk. Anything else falls through to the
+        # original full-resolution semantics below.
+        parent_rel, sep, name = rel_posix_path.rpartition("/")
+        if (
+            sep
+            and name not in ("", ".", "..")
+            and "\\" not in rel_posix_path
+            and ".." not in rel_posix_path.split("/")
+            and "." not in rel_posix_path.split("/")
+        ):
+            try:
+                final_mode = (self.project_root / rel_posix_path).lstat().st_mode
+                is_link = stat.S_ISLNK(final_mode)
+            except OSError:
+                is_link = False
+            if not is_link:
+                resolved_parent = self._resolve_contained_dir(parent_rel)
+                if resolved_parent is not None:
+                    resolved = resolved_parent / name
+                    self._contained_path_cache[rel_posix_path] = resolved
+                    return resolved
         try:
             resolved = _resolve_contained_path(
                 self.project_root,
@@ -295,10 +368,16 @@ class WorkspaceIndex:
         all_paths: set[str] = set()
 
         is_git_ok = False
+        git_ls_files_degraded = False
+        degraded_reason = ""
+        # Single ls-files invocation feeds both all_paths and the stage-0 OID
+        # map ({} when git-backed but degraded/failed, so the OID context
+        # never spends a second ls-files call; fallback scan below still runs).
+        stage0_oid_map: dict[str, str] = {}
         from brain79.core.handoff_freshness import is_git_workspace
         if is_git_workspace(p_root, git_cache=git_cache):
             try:
-                ls_paths = git_ls_files(p_root, timeout=2.0)
+                ls_paths, stage0_oid_map = git_ls_files_with_stage0(p_root, timeout=2.0)
                 is_git_ok = True
                 for p_str in ls_paths:
                     disk_target = p_root / p_str
@@ -311,7 +390,11 @@ class WorkspaceIndex:
                                     pass
                     else:
                         all_paths.add(p_str)
-            except (NotAGitRepoError, GitTimeoutError, GitError, OSError):
+            except GitTimeoutError:
+                is_git_ok = False
+                git_ls_files_degraded = True
+                degraded_reason = "git ls-files timed out after 2.0s"
+            except (NotAGitRepoError, GitError, OSError):
                 is_git_ok = False
 
         if not is_git_ok:
@@ -337,6 +420,7 @@ class WorkspaceIndex:
             f"{wiki_rel}/_raw/",
             f"{wiki_rel}/.locks/",
             f"{wiki_rel}/handoffs/",
+            f"{wiki_rel}/.cache/",
         )
         ephemeral_files = {
             f"{wiki_rel}/INDEX.md",
@@ -347,12 +431,20 @@ class WorkspaceIndex:
 
         from brain79.core.navigation import is_index_path
 
+        def _ignored_posix(p: str) -> bool:
+            # String twin of _is_ignored(..., allow_brain79=True) for the
+            # normalized relative POSIX paths held in all_paths.
+            parts = p.split("/")
+            if parts and parts[0] == ".brain-79":
+                return len(parts) > 1 and parts[1] in (".locks", "_raw", "handoffs", ".cache")
+            return any(part in _IGNORED_DIRS for part in parts)
+
         all_paths = {
             p for p in all_paths
             if p not in ephemeral_files
             and not (p.startswith(f"{wiki_rel}/") and is_index_path(p[len(wiki_rel) + 1:]))
             and not any(p.startswith(pref) for pref in ephemeral_prefixes)
-            and not _is_ignored(p_root / p, p_root, allow_brain79=True)
+            and not _ignored_posix(p)
         }
 
         known_wiki_prefixes: set[str] = set()
@@ -387,7 +479,57 @@ class WorkspaceIndex:
             known_wiki_prefixes=known_wiki_prefixes,
             overlay_fs=overlay_fs,
             git_cache=git_cache,
+            git_ls_files_degraded=git_ls_files_degraded,
+            degraded_reason=degraded_reason,
+            stage0_oid_map=stage0_oid_map,
         )
+
+    @staticmethod
+    def _literal_dir_prefix(pat_clean: str) -> str:
+        """Literal directory segments before the first wildcard segment ('' if none)."""
+        norm = posixpath.normpath(pat_clean)
+        if norm == ".":
+            return ""
+        literal: list[str] = []
+        for seg in norm.split("/"):
+            if any(c in seg for c in "*?["):
+                break
+            literal.append(seg)
+        return "/".join(literal)
+
+    def _candidate_prefixes(self, literal: str, wiki_rel: str) -> list[str]:
+        """Prefix forms whose buckets are a superset of matcher hits for `literal`.
+
+        Mirrors match_applies_to_pattern normalization: the raw form, the
+        wiki-normalized form (`features` -> `.brain-79/features`), and the
+        wiki-stripped form (`.brain-79/features` -> `features`)."""
+        forms: list[str] = []
+
+        def _add(form: str) -> None:
+            if form and form not in forms:
+                forms.append(form)
+
+        _add(literal)
+        first = literal.split("/")[0] if literal else ""
+        if first in self.known_wiki_prefixes and not literal.startswith(f"{wiki_rel}/"):
+            _add(f"{wiki_rel}/{literal}")
+        if literal.startswith(f"{wiki_rel}/"):
+            _add(literal[len(wiki_rel) + 1:])
+        return forms
+
+    def _bucket_candidates(self, prefixes: list[str]) -> tuple[set[str], bool]:
+        """Union of buckets (plus exact files) for prefixes; reports bucket existence."""
+        candidates: set[str] = set()
+        exists = False
+        for pref in prefixes:
+            bucket = self.paths_by_prefix.get(pref)
+            if bucket:
+                exists = True
+                candidates.update(bucket)
+            if pref in self.all_paths:
+                exists = True
+                candidates.add(pref)
+        return candidates, exists
 
     def find_matching_files(self, patterns: list[str]) -> list[str]:
         matched: set[str] = set()
@@ -409,14 +551,23 @@ class WorkspaceIndex:
             if pat_clean in self.all_paths:
                 cur_matched.append(pat_clean)
             elif "*" not in pat_clean:
-                # Fast-path 2: Directory prefix
-                dir_pref = pat_clean if pat_clean.endswith("/") else f"{pat_clean}/"
-                for cand in self.all_paths:
-                    if cand.startswith(dir_pref):
-                        cur_matched.append(cand)
-                # Also check intra-wiki normalization
-                if not cur_matched:
-                    for cand in self.all_paths:
+                # Fast-path 2: Directory prefix via bucket lookup (parity with the
+                # pre-change startswith scan over all_paths).
+                pat_norm = posixpath.normpath(pat_clean)
+                raw_bucket = self.paths_by_prefix.get(pat_norm) if pat_norm != "." else None
+                if raw_bucket:
+                    cur_matched.extend(raw_bucket)
+                else:
+                    # Intra-wiki normalization fallback over bucket candidates;
+                    # all paths when no normalized bucket exists (R-1.2).
+                    pool: set[str] = self.all_paths
+                    if pat_norm != ".":
+                        cands, exists = self._bucket_candidates(
+                            self._candidate_prefixes(pat_norm, wiki_rel)
+                        )
+                        if exists:
+                            pool = cands
+                    for cand in pool:
                         if match_applies_to_pattern(
                             pat_clean,
                             cand,
@@ -426,7 +577,18 @@ class WorkspaceIndex:
                         ):
                             cur_matched.append(cand)
             else:
-                for cand in self.all_paths:
+                # Wildcard patterns: restrict matcher candidates to buckets under
+                # the literal directory prefix; all buckets for empty prefixes
+                # and for prefixes with no bucket (R-1.2, R-1.3).
+                pool = self.all_paths
+                literal = self._literal_dir_prefix(pat_clean)
+                if literal:
+                    cands, exists = self._bucket_candidates(
+                        self._candidate_prefixes(literal, wiki_rel)
+                    )
+                    if exists:
+                        pool = cands
+                for cand in pool:
                     if match_applies_to_pattern(
                         pat_clean,
                         cand,
@@ -592,6 +754,67 @@ def _resolve_contained_path(
     return candidate
 
 
+def _load_oid_digest_context(index: "WorkspaceIndex") -> tuple[dict[str, str], set[str], dict[str, str], dict[str, str]]:
+    """Load (once per index) stage-0 OID map, dirty set, cache entries, collector.
+
+    Any git failure degrades to bypass-all (empty OID map) so digest
+    computation falls back to the streaming path (spec R-3.3).
+    """
+    if index._oid_context_loaded:
+        return index._oid_map, index._oid_dirty_paths, index._content_hash_entries, index.content_hash_collector
+    index._oid_context_loaded = True
+    oid_map: dict[str, str] = {}
+    dirty_paths: set[str] = set()
+    if index._preset_stage0_oid_map is not None:
+        # build() already captured the map from its single ls-files call.
+        oid_map = index._preset_stage0_oid_map
+    else:
+        try:
+            oid_map = git_ls_files_stage0(index.project_root, timeout=10.0)
+        except (GitError, OSError):
+            oid_map = {}
+    if oid_map:
+        try:
+            dirty_paths = set(git_dirty_paths(index.project_root, exclude_prefix=None, timeout=10.0))
+        except (GitError, OSError):
+            oid_map = {}
+            dirty_paths = set()
+    index._oid_map = oid_map
+    index._oid_dirty_paths = dirty_paths
+    index._content_hash_entries = _load_content_hash_entries(index.wiki_root)
+    return oid_map, dirty_paths, index._content_hash_entries, index.content_hash_collector
+
+
+def _compute_disk_file_digest(index: "WorkspaceIndex", rel_posix: str, disk_path: Path) -> str | None:
+    """Digest a disk file through the OID cache when eligible (spec R-3.2/R-3.3).
+
+    Clean stage-0 paths with a cache hit return without opening the file;
+    misses stream-hash and record ``oid -> digest`` in the index collector
+    for the persisting operation. Dirty, untracked, conflicted, deleted,
+    submodule, and unmapped paths bypass the cache entirely.
+    """
+    oid_map, dirty_paths, entries, collector = _load_oid_digest_context(index)
+    oid = oid_map.get(rel_posix)
+    # Only regular files are OID-cacheable: a symlink's blob OID hashes the
+    # link-target string while streaming follows the link, and non-regular
+    # stage entries (submodule commits, etc.) have no file-content digest.
+    # lstat the unresolved project-relative path: disk_path may already be
+    # symlink-resolved by resolve_contained_path, which would hide a link.
+    try:
+        is_regular = stat.S_ISREG((index.project_root / rel_posix).lstat().st_mode)
+    except OSError:
+        is_regular = False
+    if oid is not None and rel_posix not in dirty_paths and is_regular:
+        cached = entries.get(oid)
+        if cached is not None:
+            return cached
+        digest = compute_file_content_digest(disk_path)
+        if digest is not None:
+            collector[oid] = digest
+        return digest
+    return compute_file_content_digest(disk_path)
+
+
 def compute_applies_to_manifest(
     patterns: list[str],
     project_root: Path,
@@ -646,7 +869,7 @@ def compute_applies_to_manifest(
                 except Exception:
                     d = compute_file_content_digest(disk_p)
             else:
-                d = compute_file_content_digest(disk_p)
+                d = _compute_disk_file_digest(ws_index, p, disk_p)
 
         if d is not None:
             targets[p] = d
@@ -688,7 +911,7 @@ def rebuild_drift_manifest(
 
                 rel = md_file.relative_to(w_root)
                 rel_str = rel.as_posix()
-                if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+                if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs", ".cache"):
                     continue
             except ValueError:
                 continue
@@ -1115,6 +1338,7 @@ def check_article_drift(
     manifest_data: dict[str, Any] | None = None,
     lock_data: dict[str, Any] | None = None,
     _visited: frozenset[str] = frozenset(),
+    parsed_snapshot: dict[str, tuple[dict[str, Any], str] | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Check if a wiki article has direct or transitive drift against governed targets.
 
@@ -1160,23 +1384,29 @@ def check_article_drift(
     if rel_article in _visited:
         return []
 
-    article_disk = w_root / rel_article
+    if parsed_snapshot is not None and rel_article in parsed_snapshot and not (overlay_fs and rel_article in overlay_fs):
+        entry = parsed_snapshot[rel_article]
+        if entry is None:
+            return []
+        meta = entry[0]
+    else:
+        article_disk = w_root / rel_article
 
-    content: str | None = None
-    if overlay_fs and rel_article in overlay_fs:
-        content = overlay_fs[rel_article]
-    elif article_disk.is_file():
+        content: str | None = None
+        if overlay_fs and rel_article in overlay_fs:
+            content = overlay_fs[rel_article]
+        elif article_disk.is_file():
+            try:
+                content = article_disk.read_text(encoding="utf-8")
+            except Exception:
+                return []
+        else:
+            return []
+
         try:
-            content = article_disk.read_text(encoding="utf-8")
+            meta, _ = parse_frontmatter(content)
         except Exception:
             return []
-    else:
-        return []
-
-    try:
-        meta, _ = parse_frontmatter(content)
-    except Exception:
-        return []
 
     status = str(meta.get("status", "")).lower()
     stability = str(meta.get("stability", "")).lower()
@@ -1455,6 +1685,7 @@ def check_article_drift(
                     manifest_data=manifest_data,
                     lock_data=resolved_lock,
                     _visited=_visited | {rel_article},
+                    parsed_snapshot=parsed_snapshot,
                 )
 
             if child_drifts:
@@ -1483,6 +1714,8 @@ def detect_all_drift(
     manifest_data: dict[str, Any] | None = None,
     lock_data: dict[str, Any] | None = None,
     git_cache: Any = None,
+    only_articles: set[str] | None = None,
+    parsed_snapshot: dict[str, tuple[dict[str, Any], str] | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Detect documentation drift across all active articles in the wiki."""
     w_root = (wiki_root or get_wiki_root()).resolve()
@@ -1501,6 +1734,9 @@ def detect_all_drift(
             workspace_index._drift_lock_loaded = True
 
     files = md_files if md_files is not None else sorted(w_root.rglob("*.md"))
+    scoped_articles: set[str] | None = None
+    if only_articles is not None:
+        scoped_articles = {normalize_posix_input(str(p)).lstrip("/") for p in only_articles}
     all_drifts: list[dict[str, Any]] = []
 
     for md_file in files:
@@ -1509,9 +1745,12 @@ def detect_all_drift(
 
             rel = md_file.relative_to(w_root)
             rel_str = rel.as_posix()
-            if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs"):
+            if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", "handoffs", ".cache"):
                 continue
         except ValueError:
+            continue
+
+        if scoped_articles is not None and rel_str not in scoped_articles:
             continue
 
         drifts = check_article_drift(
@@ -1522,6 +1761,7 @@ def detect_all_drift(
             overlay_fs=overlay_fs,
             manifest_data=manifest_data,
             lock_data=lock_data,
+            parsed_snapshot=parsed_snapshot,
         )
         all_drifts.extend(drifts)
 

@@ -3,7 +3,7 @@ type: feature
 summary: "prevent organic wiki degradation through frontmatter schema validation, decision leakage detection, unified lint collection, and navigation indexing"
 status: shipped
 version: 0.20.0
-last_updated: 2026-12-04
+last_updated: 2026-12-17
 applies_to:
   - src/brain79/core/lint.py
   - src/brain79/core/lint_organizational.py
@@ -70,5 +70,9 @@ brain79 lint --suggest-extract
 - Force skip flag (`--force-validation-skip` or `force_validation_skipped: true`) bypasses write-time validation, but surfaces as `force_skipped_article` (and `unanchored_governance_article` when applicable) warning in `brain79 lint` and `check_file_health()`.
 
 ---
+
+Phase 22 closure (2026-12-17): `check_applies_to_target_missing` changed signature in `lint_organizational.py` for the hot-path performance engine; this article was updated and its digests restamped by the closure commit. See `features/hot-path-performance.md`.
+
+Phase 22 fix-s5-c3 (2026-12-17): documentation updated for the wiki `.cache/` enumeration exclusion governed here (added public symbol 'def is_wiki_cache_path' in src/brain79/core/navigation.py.); digests restamped by this commit. See `features/hot-path-performance.md`.
 
 [← Back to Index](../INDEX.md)

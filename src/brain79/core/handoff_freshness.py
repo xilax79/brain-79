@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import hashlib
 import os
 from pathlib import Path
+import stat
 import re
 import subprocess
 from typing import Any
@@ -31,7 +32,7 @@ class HandoffFreshness:
     code_changed: bool | None
 
 
-_EXCLUDED_WIKI_SUBDIRS = ("handoffs", "_raw", ".locks")
+_EXCLUDED_WIKI_SUBDIRS = ("handoffs", "_raw", ".locks", ".cache")
 _EXCLUDED_WIKI_FILES = ("INDEX.md", ".navigation_registry.json", ".drift_manifest.json", "drift.lock")
 
 
@@ -179,6 +180,18 @@ def compute_code_digest(
     workspace_files: list[str] | set[str] | None = None,
     wiki_root: Path | None = None,
 ) -> str:
+    digest, _timed_out = _compute_code_digest_detailed(
+        project_root, workspace_files=workspace_files, wiki_root=wiki_root
+    )
+    return digest
+
+
+def _compute_code_digest_detailed(
+    project_root: Path,
+    workspace_files: list[str] | set[str] | None = None,
+    wiki_root: Path | None = None,
+    stage0_oid_map: dict[str, str] | None = None,
+) -> tuple[str, bool]:
     """Compute sha256 over sorted (path, blob_sha) pairs outside .brain-79.
 
     Uses git index + untracked files to be commit-independent (commit of same tree yields same hash).
@@ -199,7 +212,7 @@ def compute_code_digest(
             is_software = False
 
         if not is_software:
-            return "none"
+            return "none", False
 
         # Software profile fallback: walk files via WorkspaceIndex and stream 64 KB hash
         try:
@@ -228,7 +241,7 @@ def compute_code_digest(
                 cand_files.append(norm)
 
             if not cand_files:
-                return "none"
+                return "none", False
 
             fallback_hashes: list[tuple[str, str]] = []
             for rel in sorted(cand_files):
@@ -239,24 +252,45 @@ def compute_code_digest(
                         fallback_hashes.append((rel, h))
 
             if not fallback_hashes:
-                return hashlib.sha256(b"empty").hexdigest()
+                return hashlib.sha256(b"empty").hexdigest(), False
 
             hasher = hashlib.sha256()
             for f, h in fallback_hashes:
                 hasher.update(f"{f}:{h}\n".encode("utf-8"))
-            return hasher.hexdigest()
+            return hasher.hexdigest(), False
         except Exception:
-            return "unknown"
+            return "unknown", False
 
     try:
+        from brain79.core.git_ops import GitError, GitTimeoutError
+
+        enum_oid_map: dict[str, str] | None = None
         if workspace_files is not None:
             raw_files = [str(f).strip().strip('"').strip("'") for f in workspace_files if str(f).strip()]
         else:
+            # Single ls-files invocation feeds both the candidate list and
+            # the stage-0 OID map (Q-4: one -s call + at most one status).
             out = _run_git(
-                ["-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard"],
+                ["-c", "core.quotepath=false", "ls-files", "-s", "-z", "--cached", "--others", "--exclude-standard"],
                 cwd=project_root,
+                timeout=10.0,
             )
-            raw_files = [f.strip().strip('"').strip("'") for f in out.splitlines() if f.strip()]
+            raw_files = []
+            enum_oid_map = {}
+            for entry in out.split("\x00"):
+                if not entry:
+                    continue
+                meta, sep, path = entry.partition("\t")
+                if sep:
+                    parts = meta.split()
+                    if len(parts) == 3 and path:
+                        raw_files.append(path)
+                        if parts[2] == "0":
+                            enum_oid_map[path.replace("\\", "/")] = parts[1]
+                    continue
+                plain = entry.strip()
+                if plain:
+                    raw_files.append(plain)
         files: list[str] = []
         for f in raw_files:
             norm = f.replace("\\", "/")
@@ -265,7 +299,7 @@ def compute_code_digest(
             files.append(norm)
 
         if not files:
-            return hashlib.sha256(b"empty").hexdigest()
+            return hashlib.sha256(b"empty").hexdigest(), False
 
         existing_files: list[str] = []
         deleted_files: list[str] = []
@@ -273,32 +307,65 @@ def compute_code_digest(
 
         for f in sorted(set(files)):
             f_path = project_root / f
-            if f_path.is_symlink():
+            # Single lstat classification: link first (broken links included),
+            # then missing, directory (submodule), regular file; any other
+            # kind falls through unclassified exactly as the chained
+            # is_symlink/exists/is_dir/is_file probes did.
+            try:
+                mode = f_path.lstat().st_mode
+            except OSError:
+                deleted_files.append(f)
+                continue
+            if stat.S_ISLNK(mode):
                 try:
                     target = str(os.readlink(f_path))
                     special_tokens.append((f, f"symlink:{target}"))
                 except OSError:
                     special_tokens.append((f, "symlink:broken"))
-            elif not f_path.exists():
-                deleted_files.append(f)
-            elif f_path.is_dir():
+            elif stat.S_ISDIR(mode):
                 # Git submodule
                 try:
                     sub_head = _run_git(["rev-parse", "HEAD"], cwd=f_path)
                     special_tokens.append((f, f"submodule:{sub_head}"))
                 except Exception:
                     special_tokens.append((f, "submodule:unknown"))
-            elif f_path.is_file():
+            elif stat.S_ISREG(mode):
                 existing_files.append(f)
 
+        # Incremental sourcing (spec R-4.1): clean stage-0 regular files take
+        # their index OID token (identical to the git hash-object result for
+        # the same bytes); dirty/untracked/unmapped files are hashed per-path.
+        from brain79.core.git_ops import git_dirty_paths, git_ls_files_stage0
+
+        if stage0_oid_map is not None:
+            oid_map = stage0_oid_map
+        elif enum_oid_map is not None:
+            oid_map = enum_oid_map
+        else:
+            oid_map = git_ls_files_stage0(project_root, timeout=10.0)
+        try:
+            dirty_paths = set(git_dirty_paths(project_root, exclude_prefix=None, timeout=10.0))
+        except GitTimeoutError:
+            raise
+        except (GitError, OSError):
+            oid_map = {}
+            dirty_paths = set()
+
         file_hashes: list[tuple[str, str]] = []
-        if existing_files:
+        needs_hash: list[str] = []
+        for f in existing_files:
+            oid = oid_map.get(f)
+            if oid is not None and f not in dirty_paths:
+                file_hashes.append((f, oid))
+            else:
+                needs_hash.append(f)
+        if needs_hash:
             from brain79.core.git_ops import git_hash_object_stdin_paths
 
-            hashes = git_hash_object_stdin_paths(project_root, existing_files, timeout=3.0)
-            if len(hashes) != len(existing_files):
-                return "unknown"
-            for f, h in zip(existing_files, hashes):
+            hashes = git_hash_object_stdin_paths(project_root, needs_hash, timeout=3.0)
+            if len(hashes) != len(needs_hash):
+                return "unknown", False
+            for f, h in zip(needs_hash, hashes):
                 file_hashes.append((f, h))
 
         for d in deleted_files:
@@ -308,9 +375,11 @@ def compute_code_digest(
         hasher = hashlib.sha256()
         for f, h in all_entries:
             hasher.update(f"{f}:{h}\n".encode("utf-8"))
-        return hasher.hexdigest()
+        return hasher.hexdigest(), False
+    except GitTimeoutError:
+        return "unknown", True
     except Exception:
-        return "unknown"
+        return "unknown", False
 
 
 def _parse_created_at(raw_str: str, file_path: Path) -> datetime:
@@ -380,7 +449,10 @@ def compute_handoff_freshness(
     cur_branch = get_git_branch(project_root)
     cur_wiki_digest = compute_wiki_digest(wiki_root)
     ws_files = getattr(workspace_index, "all_paths", None) if workspace_index is not None else None
-    cur_code_digest = compute_code_digest(project_root, workspace_files=ws_files, wiki_root=wiki_root)
+    preset_oid_map = getattr(workspace_index, "preset_stage0_oid_map", None) if workspace_index is not None else None
+    cur_code_digest, code_digest_timed_out = _compute_code_digest_detailed(
+        project_root, workspace_files=ws_files, wiki_root=wiki_root, stage0_oid_map=preset_oid_map
+    )
 
     reasons: list[str] = []
     commits_since: int | None = None
@@ -462,6 +534,20 @@ def compute_handoff_freshness(
 
     # Determine State according to Precedence
     state: str = "fresh"
+
+    # Timeout classification (spec R-4.2): a git timeout feeding the code
+    # digest is unverified, never fresh/stale, with the pinned reason.
+    if code_digest_timed_out:
+        return HandoffFreshness(
+            state="unverified",
+            reasons=["code digest unavailable: timeout"],
+            age_seconds=age_seconds,
+            commits_since=commits_since,
+            handoff_branch=h_branch or "none",
+            current_branch=cur_branch,
+            changed_wiki_articles=changed_wiki_articles,
+            code_changed=None,
+        )
 
     # Precedence 1: foreign_branch
     if (

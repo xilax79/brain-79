@@ -189,7 +189,7 @@ def _iter_governed_article_paths(wiki_root: Path) -> list[Path]:
         rel_str = rel.as_posix()
         if is_index_path(rel_str) or rel_str == "SCHEMA.md":
             continue
-        if rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs"):
+        if rel.parts and rel.parts[0] in ("_raw", ".locks", "handoffs", ".cache"):
             continue
         articles.append(md_path)
     return articles

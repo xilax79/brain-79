@@ -377,7 +377,7 @@ def run_doctor(
             unmigrated = []
             for f in w_root.rglob("*.md"):
                 rel = f.relative_to(w_root).as_posix()
-                if is_index_path(rel) or rel == "SCHEMA.md" or rel.startswith(("_raw/", ".locks/")):
+                if is_index_path(rel) or rel == "SCHEMA.md" or rel.startswith(("_raw/", ".locks/", ".cache/")):
                     continue
                 try:
                     f_meta, _ = parse_frontmatter(f.read_text(encoding="utf-8"))

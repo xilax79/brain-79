@@ -34,6 +34,19 @@ _SECTION_DESCRIPTIONS: dict[str, str] = {
 }
 
 
+def is_wiki_cache_path(rel_path: str | Path) -> bool:
+    """Return True iff a wiki-relative path lives under a `.cache/` derived-state directory.
+
+    The wiki `.cache/` prefix holds derived caches (content-hash JSON, FTS5
+    database, planted QA probes) and is never article content, on any
+    enumeration surface. Project-relative paths outside the wiki (for
+    example `tools/.cache/gen.txt`) are not wiki-relative and stay visible
+    to workspace scans; callers pass wiki-relative paths only.
+    """
+    norm = normalize_wiki_rel_path(str(rel_path)).lstrip("/")
+    return ".cache" in norm.split("/")
+
+
 def is_index_path(rel_path: str | Path) -> bool:
     """Return True iff rel_path is a canonical root, section, or hex-sharded index file."""
     norm = normalize_wiki_rel_path(str(rel_path)).lstrip("/")
@@ -56,7 +69,7 @@ def _get_lock(wiki_root: Path) -> filelock.FileLock:
     return acquire_wiki_lock(wiki_root, REGISTRY_FILENAME, timeout=5.0)
 
 
-_EXCLUDED_SCAN_DIRS: frozenset[str] = frozenset({"_raw", ".locks", "handoffs"})
+_EXCLUDED_SCAN_DIRS: frozenset[str] = frozenset({"_raw", ".locks", "handoffs", ".cache"})
 _EXCLUDED_SCAN_FILES: frozenset[str] = frozenset({"INDEX.md", "SCHEMA.md"})
 
 

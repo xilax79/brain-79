@@ -12,6 +12,7 @@ import unicodedata
 __all__ = ["ThreadPoolExecutor", "as_completed"]
 
 from brain79.config import get_wiki_root
+from brain79.core import fts_index
 
 _EXCLUDED_DIRS = {"_raw", "handoffs"}
 
@@ -121,12 +122,16 @@ def get_wiki_snapshot(wiki_root: Path | None = None) -> list[Path]:
     if not w_root.exists():
         return []
 
+    from brain79.core.navigation import is_wiki_cache_path
+
     snapshot: list[Path] = []
     for p in w_root.rglob("*.md"):
         try:
             abs_path = p.resolve()
             rel = abs_path.relative_to(w_root)
             if any(part in _EXCLUDED_DIRS for part in rel.parts):
+                continue
+            if is_wiki_cache_path(rel.as_posix()):
                 continue
             if not abs_path.is_file():
                 continue
@@ -282,6 +287,85 @@ def _count_keyword_occurrences(kw: str, text: str) -> int:
     return text.lower().count(kw.lower())
 
 
+def _collect_fts_entries(
+    w_root: Path,
+    snapshot: list[Path],
+    registry_by_path: dict[str, Any],
+) -> list[fts_index.FtsEntry]:
+    """Collect build-time-eligible FTS5 entries from ``snapshot`` (R-5.5).
+
+    Mirrors the TF-IDF field extraction exactly (registry title/summary
+    precedence, H2 headings, post-frontmatter body) so BM25 and the TF-IDF
+    fallback rank over the same fields. Articles whose status or stability
+    is in ``INACTIVE_STATUSES`` are excluded at build time; unreadable
+    articles are skipped (the freshness fingerprint set derives from this
+    same collection, so a skipped file reads as stale and falls back).
+    """
+    from brain79.core.frontmatter import INACTIVE_STATUSES, parse_frontmatter
+    from brain79.core.navigation import extract_title_and_summary
+
+    entries: list[fts_index.FtsEntry] = []
+    for p in snapshot:
+        try:
+            rel_str = p.relative_to(w_root).as_posix()
+            content = p.read_text(encoding="utf-8").replace("\r\n", "\n")
+            meta, body = parse_frontmatter(content) if content.startswith("---\n") else ({}, content)
+            status = str((meta or {}).get("status", "")).lower()
+            stability = str((meta or {}).get("stability", "")).lower()
+            if status in INACTIVE_STATUSES or stability in INACTIVE_STATUSES:
+                continue
+            reg_entry = registry_by_path.get(rel_str)
+            if reg_entry and reg_entry.get("title") and reg_entry.get("summary"):
+                title = str(reg_entry["title"])
+                summary = str(reg_entry["summary"])
+            else:
+                title, summary = extract_title_and_summary(content)
+            body_clean = body or ""
+            headings = " ".join(
+                line.removeprefix("## ").strip()
+                for line in body_clean.splitlines()
+                if line.strip().startswith("## ")
+            )
+            stat = p.stat()
+            entries.append(
+                fts_index.FtsEntry(
+                    path=rel_str,
+                    size=stat.st_size,
+                    mtime_ns=stat.st_mtime_ns,
+                    title=title,
+                    headings=headings,
+                    summary=summary,
+                    body=body_clean,
+                )
+            )
+        except Exception:
+            continue
+    return entries
+
+
+def refresh_fts_index(wiki_root: Path | None = None) -> None:
+    """Rebuild the FTS5 index from the current on-disk wiki snapshot.
+
+    Sole-writer entry point called by ``session_commit`` after successful
+    persistence (spec R-5.4, Q-2). Raises ``OSError`` on build failure so
+    the caller can warn in the commit receipt while still succeeding.
+    """
+    from brain79.core.navigation import is_index_path, load_registry
+
+    w_root = (wiki_root or get_wiki_root()).resolve()
+    raw_snapshot = get_wiki_snapshot(wiki_root=w_root)
+    snapshot = [
+        p
+        for p in raw_snapshot
+        if not is_index_path(p.relative_to(w_root).as_posix())
+        and p.relative_to(w_root).as_posix() != "SCHEMA.md"
+    ]
+    registry = load_registry(w_root)
+    registry_by_path = {a.get("path"): a for a in registry.get("articles", [])}
+    entries = _collect_fts_entries(w_root, snapshot, registry_by_path)
+    fts_index.build_index(w_root, entries)
+
+
 def rank_context_articles(
     task: str | None = None,
     paths: list[str] | None = None,
@@ -365,10 +449,27 @@ def rank_context_articles(
                         scored_map[p] = (curr_score + 100.0, curr_reasons)
                         break
 
-    # SIGNAL 2: Field-Weighted TF-IDF (Keywords from task)
+    # SIGNAL 2: FTS5 BM25 when fresh, else Field-Weighted TF-IDF (R-5.2/R-5.3)
     inactive_paths: set[Path] = set()
     keywords = extract_keywords(task or "")
-    if keywords:
+    _fts_applied = False
+    if keywords and fts_index.db_path_for(w_root).is_file():
+        _fts_entries = _collect_fts_entries(w_root, snapshot, registry_by_path)
+        _expected = {(e.path, e.size, e.mtime_ns) for e in _fts_entries}
+        _bm25_hits = fts_index.query_bm25(w_root, keywords, _expected)
+        if _bm25_hits is not None:
+            _by_rel = {p.relative_to(w_root).as_posix(): p for p in snapshot}
+            for _rel, _score, _matched in _bm25_hits:
+                _hit_path = _by_rel.get(_rel)
+                if _hit_path is None:
+                    continue
+                _curr_score, _curr_reasons = scored_map.get(_hit_path, (0.0, []))
+                for _kw in _matched:
+                    if _kw not in _curr_reasons:
+                        _curr_reasons.append(_kw)
+                scored_map[_hit_path] = (_curr_score + _score, _curr_reasons)
+            _fts_applied = True
+    if keywords and not _fts_applied:
         n_docs = len(snapshot)
         # Search title (H1), H2 subheadings, summary, and article body
         doc_contents: dict[Path, tuple[str, str, str, str, dict[str, Any]]] = {}

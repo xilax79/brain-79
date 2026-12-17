@@ -160,7 +160,7 @@ def select_primary_product_anchor(wiki_root: Path, schema: Any) -> str | None:
         if rel_str in seen or is_index_path(rel_str) or rel_str == "SCHEMA.md":
             continue
         parts = rel_str.split("/")
-        if parts and parts[0] in ("_raw", ".locks", "handoffs"):
+        if parts and (parts[0] in ("_raw", ".locks", "handoffs", ".cache") or ".cache" in parts):
             continue
         seen.add(rel_str)
         try:
@@ -286,8 +286,8 @@ def validate_article_content(
             actionable="Ensure content is valid UTF-8 without lone surrogates.",
         )
 
-    # Exempt files: SCHEMA.md and anything under _raw/
-    if rel_path == "SCHEMA.md" or rel_path.startswith("_raw/"):
+    # Exempt files: SCHEMA.md and anything under _raw/ or .cache/
+    if rel_path == "SCHEMA.md" or rel_path.startswith("_raw/") or rel_path.startswith(".cache/"):
         return content
 
     if force_skip:
@@ -614,7 +614,7 @@ def check_anti_sprawl_overlap(
             norm_ov = normalize_wiki_rel_path(ov_path)
             if norm_ov == rel_path_clean or is_index_path(norm_ov) or norm_ov == "SCHEMA.md":
                 continue
-            if norm_ov.startswith("_raw/") or norm_ov.startswith(".locks/"):
+            if norm_ov.startswith(("_raw/", ".locks/", ".cache/")):
                 continue
             try:
                 from brain79.core.frontmatter import parse_frontmatter
@@ -630,7 +630,7 @@ def check_anti_sprawl_overlap(
         rel_e = md_file.relative_to(w_root).as_posix()
         if rel_e == rel_path_clean or is_index_path(rel_e) or rel_e == "SCHEMA.md":
             continue
-        if rel_e.startswith("_raw/") or rel_e.startswith(".locks/"):
+        if rel_e.startswith(("_raw/", ".locks/", ".cache/")):
             continue
         if rel_e in overlay_paths:
             continue

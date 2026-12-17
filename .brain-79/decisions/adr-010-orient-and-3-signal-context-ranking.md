@@ -66,4 +66,8 @@ SPEC-021 Stage 1 (sweep only): `orient()` git-dirty discovery now resolves `wiki
 
 SPEC-021 Stage 2 (Capability 3): `orient()` renders `missing_foundational_article` banners from the wiki snapshot and inlines the primary product anchor (`## 🧭 Foundational Product Anchor`) within the 64,000-char budget, degrading to a one-line pointer for oversized or budget-saturated cases; `SchemaConfigError` propagates.
 
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def refresh_fts_index' in src/brain79/core/context.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+
+Phase 22 fix-s5-c3 (2026-12-17): documentation updated for the wiki `.cache/` enumeration exclusion governed here (added public symbol 'def is_wiki_cache_path' in src/brain79/core/navigation.py.); digests restamped by this commit. See `features/hot-path-performance.md`.
+
 [← Back to Index](../INDEX.md)

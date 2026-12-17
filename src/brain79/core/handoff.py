@@ -222,7 +222,7 @@ def _has_recent_wiki_writes(wiki_root: Path, window_seconds: float = 1800.0) -> 
     now = time.time()
     for p in wiki_root.rglob("*.md"):
         parts = p.parts
-        if "_raw" in parts or "handoffs" in parts or ".locks" in parts:
+        if "_raw" in parts or "handoffs" in parts or ".locks" in parts or ".cache" in parts:
             continue
         rel = p.relative_to(wiki_root).as_posix()
         if rel == "SCHEMA.md" or is_index_path(rel):

@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: features
-last_updated: 2026-12-13
+last_updated: 2026-12-17
 ---
 
 # Features index
@@ -11,6 +11,7 @@ last_updated: 2026-12-13
 
 - [Feature — Cross-platform portability and centralized lock isolation](cross-platform-and-lock-isolation.md) — centralized .locks/ directory isolation, \_drift\_lock.lock hierarchy, POSIX path and CRLF normalization, cross-platform Git hooks, and local Windows/Linux simulation tests
 - [Feature — FastMCP integration](mcp-server.md) — model Context Protocol server exposing 9 focused hot-path tools over stdio JSON-RPC
+- [Feature — Hot-path performance engine (FTS5 Signal 2)](hot-path-performance.md) — hot-path performance engine: FTS5 BM25 Signal 2 ranking, exact-fingerprint freshness, and session\_commit-only index refresh
 - [Feature — Passive lifecycle hooks and CI PR gate](lifecycle-hooks-and-ci-gate.md) — read-only CI governance PR gate, composite GitHub Action, legacy\_frontmatter\_digest lint advisory, and cross-platform passive lifecycle hook runtime
 - [Feature — Polyglot AST guards and context budget telemetry](polyglot-ast-guards-and-stats.md) — optional Tree-sitter polyglot AST Guard C for 10 language parsers, shared two-pass Guard C baseline resolution, and read-only brain79 stats telemetry
 - [Feature — Project upgrade, legacy wiki conditioning, multi-harness setup and doctor diagnostics](project-upgrade-and-multi-harness-doctor.md) — non-destructive project protocol upgrade (managed AGENTS.md blocks, SCHEMA.md sync, legacy wiki reconditioning), multi-harness MCP and lifecycle hook setup, and brain79 doctor diagnostics

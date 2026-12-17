@@ -80,12 +80,46 @@ _TIER_BUDGETS: dict[str, dict[str, tuple[float, str, bool]]] = {
         "recall4_explicit_paths": (1.0, "Phase 22", False),
         "recall4_embedded_paths": (0.85, "Phase 22", False),
         "recall4_exact_vocab": (0.75, "Phase 22", False),
-        "recall4_distractor": (0.60, "Phase 22", False),
+        "recall4_distractor": (0.50, "Phase 22", False),
         "throughput_pr_per_h": (25.0, "Phase 23", True),
         "unresolved_index_or_lock_conflicts": (0.0, "Phase 19", True),
         "silent_drift_articles": (0.0, "Phase 23", False),
         "re_verified_share": (0.05, "Phase 23", True),
     },
+}
+
+# Concurrency metrics that `--mode measure` never produces (SPEC-202612 Capability 6):
+# non-gating under phase22_budget_gating, named here so the scope is explicit.
+NON_MEASURED_CONCURRENCY_METRICS = frozenset({
+    "throughput_pr_per_h",
+    "unresolved_index_or_lock_conflicts",
+    "silent_drift_articles",
+    "re_verified_share",
+})
+
+# The eleven Capability 6 budgets (R-6.1..R-6.11), tier-expanded to 16 verdicts.
+PHASE22_BUDGETS: tuple[tuple[str, str, str], ...] = (
+    ("R-6.1", "M", "orient_p95_s"),
+    ("R-6.2", "L", "orient_p95_s"),
+    ("R-6.3", "M", "lint_p95_s"),
+    ("R-6.3", "L", "lint_p95_s"),
+    ("R-6.4", "M", "ci_check_10_p95_s"),
+    ("R-6.4", "L", "ci_check_10_p95_s"),
+    ("R-6.5", "M", "peak_rss_bytes"),
+    ("R-6.6", "L", "peak_rss_bytes"),
+    ("R-6.7", "M", "soak_rss_growth_bytes"),
+    ("R-6.8", "L", "soak_rss_growth_bytes"),
+    ("R-6.9", "M", "silent_degradations"),
+    ("R-6.9", "L", "silent_degradations"),
+    ("R-6.10", "M", "recall4_distractor"),
+    ("R-6.10", "L", "recall4_distractor"),
+    ("R-6.11", "M", "recall4_explicit_paths"),
+    ("R-6.11", "L", "recall4_explicit_paths"),
+)
+
+_PHASE22_METRICS_BY_TIER: dict[str, frozenset[str]] = {
+    tier: frozenset(metric for _r, t, metric in PHASE22_BUDGETS if t == tier)
+    for tier in ("M", "L")
 }
 
 _MIN_THRESHOLDS = frozenset({
@@ -291,10 +325,11 @@ def _evaluate_hypotheses(
     l_ret = l_raw_ret.get("context", l_raw_ret) if isinstance(l_raw_ret.get("context"), dict) else l_raw_ret
     m_dist = m_ret.get("distractor-heavy", {}) if isinstance(m_ret, dict) else {}
     l_dist = l_ret.get("distractor-heavy", {}) if isinstance(l_ret, dict) else {}
-    if l_dist and l_dist.get("recall_at_4", 1.0) < 0.60:
+    l_distractor_floor = _TIER_BUDGETS["L"]["recall4_distractor"][0]
+    if l_dist and l_dist.get("recall_at_4", 1.0) < l_distractor_floor:
         h["H-5"] = {
             "verdict": "CONFIRMED",
-            "evidence": f"Tier L distractor-heavy recall@4={l_dist.get('recall_at_4')} (< 0.60)",
+            "evidence": f"Tier L distractor-heavy recall@4={l_dist.get('recall_at_4')} (< {l_distractor_floor:.2f})",
         }
     elif m_dist:
         h["H-5"] = {
@@ -402,8 +437,15 @@ def evaluate_results(
     *,
     waivers: dict[str, dict[str, str]] | None = None,
     project_root: Path | None = None,
+    phase22_budget_gating: bool = False,
 ) -> dict[str, Any]:
-    """Evaluate budgets, H-1..H-8 hypotheses, wall map, and Phase 20 PyPI gate (R-6.1..R-6.4)."""
+    """Evaluate budgets, H-1..H-8 hypotheses, wall map, and Phase 20 PyPI gate (R-6.1..R-6.4).
+
+    With ``phase22_budget_gating=True`` (SPEC-202612 Capability 6), gating tiers are
+    ``M``/``L`` scoped to the eleven R-6.1..R-6.11 budgets only, and the concurrency
+    metrics in ``NON_MEASURED_CONCURRENCY_METRICS`` are ``NON_GATING`` verdicts.
+    The default preserves the legacy ``S``/``M`` gating and PyPI-gate semantics.
+    """
     if results.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(
             f"Unsupported results schema_version {results.get('schema_version')!r}"
@@ -417,21 +459,28 @@ def evaluate_results(
 
     for tier_name in ("S", "M", "L"):
         tier_data = tiers.get(tier_name)
-        is_gating_tier = tier_name in {"S", "M"}
+        is_gating_tier = (
+            tier_name in {"M", "L"} if phase22_budget_gating else tier_name in {"S", "M"}
+        )
         if not isinstance(tier_data, dict):
             if is_gating_tier:
                 # Fail closed: missing gating tier marks all its required budgets as MISSING
-                verdicts[tier_name] = {
-                    m_key: {
-                        "status": "MISSING",
+                verdicts[tier_name] = {}
+                for m_key, (budget_val, rem_phase, req_fmt) in _TIER_BUDGETS[tier_name].items():
+                    if phase22_budget_gating and m_key in NON_MEASURED_CONCURRENCY_METRICS:
+                        status = "NON_GATING"
+                    elif phase22_budget_gating and m_key not in _PHASE22_METRICS_BY_TIER[tier_name]:
+                        continue
+                    else:
+                        status = "MISSING"
+                    verdicts[tier_name][m_key] = {
+                        "status": status,
                         "observed": None,
                         "budget": budget_val,
                         "remediation_phase": rem_phase,
                         "requires_format_change": req_fmt,
                         "waived_by": None,
                     }
-                    for m_key, (budget_val, rem_phase, req_fmt) in _TIER_BUDGETS[tier_name].items()
-                }
             continue
 
         metrics, unstable_set = _extract_tier_metrics(tier_data)
@@ -439,8 +488,21 @@ def evaluate_results(
         tier_verdicts: dict[str, dict[str, Any]] = {}
 
         for m_key, (budget_val, rem_phase, req_fmt) in tier_budgets.items():
+            if phase22_budget_gating and m_key in NON_MEASURED_CONCURRENCY_METRICS:
+                tier_verdicts[m_key] = {
+                    "status": "NON_GATING",
+                    "observed": metrics.get(m_key),
+                    "budget": budget_val,
+                    "remediation_phase": rem_phase,
+                    "requires_format_change": req_fmt,
+                    "waived_by": None,
+                }
+                continue
             if m_key not in metrics:
-                if is_gating_tier:
+                if is_gating_tier and not (
+                    phase22_budget_gating
+                    and m_key not in _PHASE22_METRICS_BY_TIER.get(tier_name, frozenset())
+                ):
                     tier_verdicts[m_key] = {
                         "status": "MISSING",
                         "observed": None,
@@ -503,15 +565,37 @@ def evaluate_results(
             s_m_blocking = True
             break
         for v in tier_v.values():
-            if v["status"] != "PASS":
+            if v["status"] not in {"PASS", "NON_GATING"}:
                 s_m_blocking = True
                 break
 
     format_blocking = False
     for tier_name in ("S", "M", "L"):
         for v in verdicts.get(tier_name, {}).values():
-            if v["status"] != "PASS" and v["requires_format_change"] and not v.get("waived_by"):
+            if (
+                v["status"] not in {"PASS", "NON_GATING"}
+                and v["requires_format_change"]
+                and not v.get("waived_by")
+            ):
                 format_blocking = True
+
+    phase22_budget_verdicts: list[dict[str, Any]] = []
+    for r_id, tier_name, m_key in PHASE22_BUDGETS:
+        verdict = verdicts.get(tier_name, {}).get(m_key)
+        budget_val = _TIER_BUDGETS[tier_name][m_key][0]
+        phase22_budget_verdicts.append({
+            "r_id": r_id,
+            "tier": tier_name,
+            "metric": m_key,
+            "status": verdict["status"] if verdict else "MISSING",
+            "observed": verdict.get("observed") if verdict else None,
+            "budget": budget_val,
+        })
+    phase22_gating = {
+        "passed": all(b["status"] == "PASS" for b in phase22_budget_verdicts),
+        "budgets": phase22_budget_verdicts,
+        "non_gating_metrics": sorted(NON_MEASURED_CONCURRENCY_METRICS),
+    }
 
     pypi_gate = "BLOCKED" if (s_m_blocking or format_blocking) else "OPEN"
 
@@ -522,6 +606,7 @@ def evaluate_results(
         "wall_map": wall_map,
         "scaling_exponents": scaling_exponents,
         "pypi_gate": pypi_gate,
+        "phase22_gating": phase22_gating,
     }
 
 

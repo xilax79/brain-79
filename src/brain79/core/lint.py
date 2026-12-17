@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from brain79.core.drift import WorkspaceIndex
 
 # Directories excluded from article listings (raw sources and locks are not wiki articles)
-_EXCLUDED_DIRS = {"_raw", ".locks"}
+_EXCLUDED_DIRS = {"_raw", ".locks", ".cache"}
 
 MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MB
 
@@ -315,12 +315,15 @@ def collect_wiki_lint_results(
             )
         )
 
+    if time.time() - start_time > TIMEOUT_SECONDS:
+        timeout_reached = True
+
     org_errors = [i for i in org_issues if i.severity == "error"]
     org_warnings = [i for i in org_issues if i.severity == "warning"]
 
     status = (
         "CRITICAL"
-        if (broken_links or namespace_violations or org_errors)
+        if (timeout_reached or broken_links or namespace_violations or org_errors)
         else ("WARNING" if (structural_errors or orphans or org_warnings) else "OK")
     )
 

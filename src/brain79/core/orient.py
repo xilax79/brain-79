@@ -294,14 +294,25 @@ def orient(
     else:
         p_root = (w_root.parent if w_root.parent.exists() else get_project_root()).resolve()
 
+    # Surface a degraded WorkspaceIndex build (spec R-4.5).
+    if getattr(ws, "git_ls_files_degraded", False):
+        sections.append(
+            f"Warning: {ws.degraded_reason}; workspace scan used filesystem fallback."
+        )
+
     # Unconditional Git working-tree path discovery (even when task=None, paths=None)
     discovered_paths: list[str] = []
     try:
-        from brain79.core.git_ops import GitError, git_dirty_paths
+        from brain79.core.git_ops import GitError, GitTimeoutError, git_dirty_paths
 
         from brain79.core.validation import resolve_wiki_rel_posix
 
         discovered_paths = git_dirty_paths(p_root, exclude_prefix=f"{resolve_wiki_rel_posix(w_root, p_root)}/", timeout=2.0)[:50]
+    except GitTimeoutError:
+        discovered_paths = []
+        sections.append(
+            "Warning: git dirty-path discovery timed out after 2.0s; path signals may be incomplete."
+        )
     except (GitError, OSError):
         discovered_paths = []
 

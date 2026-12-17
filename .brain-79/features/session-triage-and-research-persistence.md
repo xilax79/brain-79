@@ -60,4 +60,6 @@ SPEC-021 Stage 2: cold-start `orient()` now surfaces missing foundational anchor
 
 SPEC-202612 Stage 1 distillation: `init_project()` seeding (fresh software wikis only) is creation-time behavior in governed `init_project.py`; session triage surfaces and brownfield paths are unchanged and create no foundational articles.
 
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def refresh_fts_index' in src/brain79/core/context.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+
 [← Back to Index](../INDEX.md)

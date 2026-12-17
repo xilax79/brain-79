@@ -79,4 +79,6 @@ SPEC-021 Stage 1: additive schema/receipt contracts only (`foundational_anchor_s
 
 SPEC-021 Stage 2 distillation: updated to reflect Capabilities 3-4 and v0.21.0 governance in governed articles (orient anchor inlining, primary-only unanchored lint, safe migrate anchoring).
 
+SPEC-202612 Phase 22 closure: the hot-path performance engine shipped ahead of Phase 20 and carries the `v0.22.0` placement at release time (Phase 20/PyPI moves to `v0.23.0`, Phase 23 stays `v0.24.0`); no version bump lands in the engine slices, and this article governs `README.md`, so its digest is restamped by the closure `session_commit`.
+
 [← Back to Index](../INDEX.md)

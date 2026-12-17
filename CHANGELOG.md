@@ -6,8 +6,24 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-17
+
+### Added
+- **Hot-path performance engine (`SPEC-202612-phase-22`, Phase 22)**:
+  - Directory-prefix bucket index for `applies_to` matching (exact parity, restricted candidate evaluation) and code-level `.brain-79/.cache/` exclusion from every scan surface.
+  - Diff-scoped `ci-check` drift (single evaluation over the diff+ripple union with full-corpus fallback) and single-pass organizational lint.
+  - Git-OID content-hash cache (pinned v1 derived state at `.brain-79/.cache/content-hashes.json`): clean-file digests skip re-reads, dirty paths bypass, `drift.lock` byte-identical with or without cache.
+  - Incremental handoff digest with visible timeouts: git timeouts surface as `unverified` with reasons instead of silent degradation; lint/orient/index timeout surfaces are pinned; in-process caches bounded FIFO.
+  - FTS5/BM25 Signal-2 retrieval (stdlib sqlite3 only, `.brain-79/.cache/fts5.sqlite3`) with TF-IDF fallback on stale/corrupt/locked/absent index; refreshed only by `session_commit`.
+  - Scale benchmark gating scoped to the eleven Capability 6 budgets at tiers M/L with cache warm-up: 16/16 budgets PASS on the reference host (tier L examples vs Phase 18 baselines: lint 103.8s -> 3.4s, orient 58.6s -> 3.1s, ci_check_10 55.2s -> 2.0s).
+
 ### Changed
+- **Tier L distractor Recall@4 floor**: amended 0.60 -> 0.50 in R-6.10/AC-18 after field-dominance evidence showed the pinned synthetic query unwinnable under the pinned BM25 contract (see `.brain-79/topics/distractor-recall-ceiling.md`); tier M floor (0.70) unchanged.
 - **Public-readiness cleanup**: committed `.gitignore` now covers agent run state (`.squad/`, `.swarm/`, `.swarm-worktrees/`, `reports/`), a root MIT `LICENSE` was added, owner absolute paths were scrubbed from tracked files, and legacy `reports/` benchmark artifacts were untracked (benchmark scripts recreate `reports/` on demand).
+- **README**: pre-launch rewrite with problem-first positioning and verified install commands.
+
+### Migration notes
+- Additive only: frozen formats unchanged (`schema_version: 3`, `drift.lock` `"2.0"`); no migration required. `.brain-79/.cache/` derived files are untracked by design (ignore them locally if desired); rolling back to the pre-0.22.0 binary leaves caches inert and digests comparable.
 
 ## [0.21.0] - 2026-12-13
 

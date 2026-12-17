@@ -29,7 +29,7 @@ from brain79.core.git_ops import (
     GitError,
     NotAGitRepoError,
     _validate_git_range_ref,
-    git_diff_range_names,
+    git_diff_range_changes,
     git_dirty_paths,
 )
 from brain79.core.lint import WikiLintResult, collect_wiki_lint_results
@@ -193,11 +193,15 @@ def _resolve_changed_files(
     *,
     base_ref: str | None,
     head_ref: str,
-) -> tuple[list[str], str]:
-    """Resolve changed workspace paths and a human-readable diff_range descriptor."""
+) -> tuple[list[str], str, list[str]]:
+    """Resolve changed workspace paths, diff_range descriptor, and rename origins.
+
+    Rename origins seed diff-scoped drift only; report surfacing keeps the
+    destination-only changed-file list.
+    """
     if base_ref is not None:
-        files = git_diff_range_names(p_root, base_ref, head_ref)
-        return files, f"{base_ref}...{head_ref}"
+        files, rename_origins = git_diff_range_changes(p_root, base_ref, head_ref)
+        return files, f"{base_ref}...{head_ref}", rename_origins
 
     if head_ref != "HEAD":
         _validate_git_range_ref(head_ref, "head_ref")
@@ -205,29 +209,29 @@ def _resolve_changed_files(
     try:
         dirty = git_dirty_paths(p_root, exclude_prefix=None)
     except NotAGitRepoError:
-        return [], "non_git"
+        return [], "non_git", []
     except GitError:
-        return [], "working_tree"
+        return [], "working_tree", []
 
     if dirty:
-        return dirty, "working_tree"
+        return dirty, "working_tree", []
 
     env_base = os.environ.get("GITHUB_BASE_REF", "").strip()
     if env_base:
         try:
             _validate_git_range_ref(env_base, "GITHUB_BASE_REF")
         except ValueError:
-            return [], "shallow_fallback"
+            return [], "shallow_fallback", []
 
         for candidate_base in (f"origin/{env_base}", env_base):
             try:
-                files = git_diff_range_names(p_root, candidate_base, head_ref)
-                return files, f"{candidate_base}...{head_ref}"
+                files, rename_origins = git_diff_range_changes(p_root, candidate_base, head_ref)
+                return files, f"{candidate_base}...{head_ref}", rename_origins
             except (GitError, ValueError):
                 continue
-        return [], "shallow_fallback"
+        return [], "shallow_fallback", []
 
-    return [], "working_tree"
+    return [], "working_tree", []
 
 
 def _is_ephemeral_wiki_rel(rel_inside_wiki: str) -> bool:
@@ -418,6 +422,109 @@ def _collect_impact_and_adrs(
     return impacted_articles, relevant_adrs
 
 
+def _compute_scoped_drift_articles(
+    w_root: Path,
+    wiki_rel: str,
+    ws: WorkspaceIndex,
+    changed_files: list[str],
+    modified_workspace: list[str],
+    modified_wiki_articles: set[str],
+) -> set[str]:
+    """Return the diff+ripple scoped article set for diff-scoped drift (R-2.1, R-2.4, R-2.5).
+
+    Seeds are the changed wiki articles themselves plus active articles whose
+    ``applies_to`` matches a changed workspace file; the ripple closure then
+    repeatedly adds any active article whose ``applies_to`` matches a scoped
+    article's wiki-relative path until fixpoint. Raw changed-wiki seed paths
+    (including deleted or renamed-away articles) stay ripple roots so their
+    active umbrellas enter the closure, while only active articles enter the
+    evaluated scope. Inactive articles never enter.
+    Directory-form dirty entries (untracked directories collapsed by
+    ``git status``) expand to the workspace files under them.
+    """
+    non_active = INACTIVE_STATUSES | PRE_IMPLEMENTATION_STATUSES
+    active_patterns: dict[str, list[str]] = {}
+    for md_file in sorted(w_root.rglob("*.md")):
+        try:
+            rel_path = md_file.relative_to(w_root).as_posix()
+        except ValueError:
+            continue
+        if _is_ephemeral_wiki_rel(rel_path):
+            continue
+        try:
+            content = md_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        except OSError:
+            continue
+        meta, _ = parse_frontmatter(content) if content.startswith("---\n") else ({}, content)
+        meta = meta or {}
+        status = str(meta.get("status", "")).strip().lower()
+        stability = str(meta.get("stability", "")).strip().lower()
+        if status in non_active or stability in non_active:
+            continue
+        applies_raw = meta.get("applies_to", [])
+        if isinstance(applies_raw, str):
+            patterns = [applies_raw]
+        elif isinstance(applies_raw, list):
+            patterns = [str(p) for p in applies_raw if p]
+        else:
+            patterns = []
+        active_patterns[rel_path] = patterns
+
+    def _matches(patterns: list[str], candidate: str) -> bool:
+        return any(
+            match_applies_to_pattern(
+                pat,
+                candidate,
+                known_dirs=ws.known_dirs,
+                known_wiki_prefixes=ws.known_wiki_prefixes,
+                wiki_rel_posix=wiki_rel,
+            )
+            for pat in patterns
+        )
+
+    workspace_candidates = list(modified_workspace)
+    wiki_seeds = set(modified_wiki_articles)
+    wiki_prefix = f"{wiki_rel}/" if wiki_rel else ""
+    for raw_path in changed_files:
+        norm = normalize_posix_input(raw_path).lstrip("/")
+        if not norm.endswith("/"):
+            continue
+        for candidate in ws.all_paths:
+            if not candidate.startswith(norm):
+                continue
+            if wiki_prefix and candidate.startswith(wiki_prefix):
+                rel_inside = candidate[len(wiki_prefix):]
+                if rel_inside.endswith(".md") and not _is_ephemeral_wiki_rel(rel_inside):
+                    wiki_seeds.add(rel_inside)
+            else:
+                workspace_candidates.append(candidate)
+
+    scoped: set[str] = {rel for rel in wiki_seeds if rel in active_patterns}
+    for rel_path, patterns in active_patterns.items():
+        if rel_path in scoped or not patterns:
+            continue
+        if any(_matches(patterns, cand) for cand in workspace_candidates):
+            scoped.add(rel_path)
+
+    ripple_roots: set[str] = set(wiki_seeds) | scoped
+    changed = True
+    while changed:
+        changed = False
+        for rel_path, patterns in list(active_patterns.items()):
+            if rel_path in scoped or not patterns:
+                continue
+            for scoped_rel in sorted(ripple_roots):
+                candidates = [scoped_rel]
+                if wiki_rel:
+                    candidates.append(f"{wiki_rel}/{scoped_rel}")
+                if any(_matches(patterns, cand) for cand in candidates):
+                    scoped.add(rel_path)
+                    ripple_roots.add(rel_path)
+                    changed = True
+                    break
+    return scoped
+
+
 def _serialize_lint_issues(lint_res: WikiLintResult) -> tuple[list[dict[str, Any]], int, int]:
     """Convert structured lint results into canonical issue dictionaries and counts."""
     issues: list[dict[str, Any]] = []
@@ -530,7 +637,7 @@ def run_ci_check(
         else ((p_root / ".brain-79").resolve() if project_root is not None else get_wiki_root().resolve())
     )
 
-    changed_files, diff_range = _resolve_changed_files(
+    changed_files, diff_range, rename_origins = _resolve_changed_files(
         p_root,
         base_ref=base_ref,
         head_ref=head_ref,
@@ -578,10 +685,16 @@ def run_ci_check(
         except ValueError:
             wiki_rel = ".brain-79"
 
-        _, modified_wiki_articles, non_ephemeral_changed = _partition_changed_files(
+        modified_workspace, modified_wiki_articles, non_ephemeral_changed = _partition_changed_files(
             changed_files,
             wiki_rel,
         )
+        origin_workspace, origin_wiki_articles, _ = _partition_changed_files(
+            rename_origins,
+            wiki_rel,
+        )
+        modified_workspace = [*modified_workspace, *origin_workspace]
+        modified_wiki_articles = modified_wiki_articles | origin_wiki_articles
 
         impacted_articles, relevant_adrs = _collect_impact_and_adrs(
             w_root,
@@ -591,10 +704,21 @@ def run_ci_check(
             modified_wiki_articles,
         )
 
+        only_articles: set[str] | None = None
+        if changed_files:
+            only_articles = _compute_scoped_drift_articles(
+                w_root,
+                wiki_rel,
+                ws,
+                changed_files,
+                modified_workspace,
+                modified_wiki_articles,
+            )
         raw_drifts = detect_all_drift(
             wiki_root=w_root,
             project_root=p_root,
             workspace_index=ws,
+            only_articles=only_articles,
         )
         drifted_articles = [
             {
@@ -609,10 +733,24 @@ def run_ci_check(
         lint_res = collect_wiki_lint_results(w_root, workspace_index=ws)
         issues, lint_errors_count, lint_warnings_count = _serialize_lint_issues(lint_res)
 
+        workspace_index_degraded = bool(getattr(ws, "git_ls_files_degraded", False))
+        if workspace_index_degraded:
+            issues.append(
+                {
+                    "rule": "workspace_index_degraded",
+                    "path": f"{wiki_rel}/",
+                    "line": None,
+                    "severity": "warning",
+                    "message": ws.degraded_reason,
+                    "actionable": "Retry: the git ls-files timeout may be transient; drift coverage used the filesystem fallback scan.",
+                }
+            )
+            lint_warnings_count += 1
+
         if lint_res.status == "CRITICAL":
             status: Literal["ok", "warning", "failed"] = "failed"
             exit_code = 1
-        elif len(drifted_articles) > 0 or lint_res.status == "WARNING":
+        elif len(drifted_articles) > 0 or lint_res.status == "WARNING" or workspace_index_degraded:
             if effective_enforcement == "strict" or fail_on_warnings:
                 status = "failed"
                 exit_code = 1

@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 import threading
 import time
-from typing import Any, Final
+from typing import Any, Final, Generic, TypeVar
 import uuid
 
 import filelock
@@ -36,6 +36,32 @@ LOCK_HIERARCHY: Final[tuple[str, ...]] = (
 _LOCK_RANK: Final[dict[str, int]] = {name: idx for idx, name in enumerate(LOCK_HIERARCHY)}
 _HELD_LOCKS = threading.local()
 _TX_TEMP_FILES: ContextVar[list[Path] | None] = ContextVar("_tx_temp_files", default=None)
+
+
+_K = TypeVar("_K")
+_V = TypeVar("_V")
+
+
+class BoundedFifoDict(dict[_K, _V], Generic[_K, _V]):
+    """Dict capped at ``max_entries`` with first-in-first-out eviction.
+
+    Inserting a new key past the cap evicts the oldest-inserted key.
+    Re-inserting an existing key updates its value without changing its
+    position (FIFO, not LRU), matching spec R-4.6..R-4.8.
+    """
+
+    def __init__(self, max_entries: int) -> None:
+        self.max_entries = max(0, int(max_entries))
+        super().__init__()
+
+    def __setitem__(self, key: _K, value: _V) -> None:
+        if key not in self:
+            while self.max_entries and len(self) >= self.max_entries:
+                oldest = next(iter(self))
+                del self[oldest]
+            if not self.max_entries:
+                return
+        super().__setitem__(key, value)
 
 
 def register_tx_temp_file(path: Path) -> Path:

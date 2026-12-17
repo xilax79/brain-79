@@ -1,47 +1,69 @@
 # brain-79
 
-[![Version](https://img.shields.io/badge/version-0.21.0-blue.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.22.0-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-brightgreen.svg)](https://www.python.org/)
 
-Persistent memory protocol and mechanical guardrails for AI coding assistants.
+**Your AI assistant forgets. brain-79 gives it a project notebook it must keep up to date.**
 
-`brain-79` implements Andrej Karpathy's **LLM-wiki** pattern. Instead of unmaintained `CLAUDE.md` files or vector databases, the assistant maintains a structured Markdown wiki inside `.brain-79/`. Mechanical validators, SHA-256 Merkle drift tracking, and atomic tools prevent documentation rot.
+It stores project knowledge in a Markdown wiki in your repo. Before work, your assistant reads the relevant notes. After work, it must update them.
 
-**Language-agnostic by design**: Merkle SHA-256 drift tracking, `orient()`, lifecycle hooks, and CI governance gates work in any repository regardless of programming language. Built-in **AST Guard C** verifies Python signatures out of the box, supports **10 additional language parsers** (TypeScript, TSX, JavaScript/JSX, Go, Rust, Java, C#, PHP, Ruby, and Bash) via the optional `brain79[polyglot]` extra, and exposes a pluggable `LanguageInspector` registry for custom languages.
+For developers who use AI coding assistants on a real codebase.
 
----
+## Install
 
-## The problem: raw LLM wikis degrade
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
-Language models generate clear documentation in single sessions. Over repeated sessions, unmanaged wikis degrade across four failure modes:
+```bash
+uv tool install git+https://github.com/xilax79/brain-79.git
+brain79 --version
+```
 
-| Failure mode | Without brain-79 (raw wiki / CLAUDE.md) | With brain-79 (mechanical protocol) |
-|:---|:---|:---|
-| **Startup context amnesia** | Agent dumps thousands of lines into prompt context or misses past project rules. | `brain79 orient` bounds startup context to 64 KB, inlining the index, active handoff, and governing docs. |
-| **Silent code-to-doc drift** | Source code changes; documentation remains stale until human review catches it. | Merkle leaf manifest (`.drift_manifest.json`) tracks source SHA-256 digests and propagates drift up the DAG. |
-| **Wiki sprawl & duplication** | Agents generate redundant files with overlapping scopes. | Anti-sprawl validation performs Jaccard overlap and target subsumption checks at write time. |
-| **Obsolete session notes** | Outdated handoffs describe completed or abandoned tasks. | Cryptographic git provenance stamps handoffs as `fresh`, `stale`, or `foreign_branch`. |
+Then initialize your project:
 
----
+```bash
+cd /path/to/project
+brain79 init
+```
 
-## What a session looks like
+**You do not run brain-79 day to day.** Your assistant uses it through MCP. `init` sets that up for Claude Desktop, Cursor, Antigravity, and Pi.
 
-You install brain-79 once per project. After that, you talk to your AI assistant as you always do. The assistant uses brain-79 on its own.
+**No code in the folder?** Use `brain79 init --profile general`. It keeps research notes and decisions in the same wiki. Git is not required.
 
-Say you ask your assistant:
+## Why this exists
 
-> Add a refund endpoint to the payments module.
+AI assistants write good docs in one session. Over many sessions, those docs go stale.
 
-Here is what happens:
+- **The assistant starts cold.** It either reads everything or misses the rules that matter.
+- **Code changes, docs do not.** Nobody notices until a human reviews.
+- **Notes pile up and overlap.** Old handoffs describe work that is already done.
+- **Nobody can tell what is current.** Last session's notes may no longer be true.
 
-1. **The assistant reads the project first.** Before it touches any code, it asks brain-79 for context. brain-79 returns the project index, the notes from the last session, and the docs that cover `src/payments.py`. The assistant starts with the right background, not a blank page.
+brain-79 fixes this with plain rules, checked by software. Not by hoping the assistant remembers.
 
-2. **The assistant writes the code.** You work with it as usual.
+## What you get
 
-3. **The assistant updates the docs.** When it finishes, it sends the documentation changes to brain-79. brain-79 checks them before saving.
+- **A bounded starting briefing.** At the start of a task, the assistant asks for context. brain-79 returns the index, the last handoff, and the docs for the files it will touch. In the code, this is called `orient`. In plain words: it reads the right pages first, not the whole wiki.
+- **Docs that cannot quietly fall behind code.** When public code changes, brain-79 checks that the matching doc changed too. If it did not, the save is rejected. The signature check is called AST Guard C. In plain words: change a function signature, update its doc, or the work does not finish.
+- **Change detection for any language.** brain-79 tracks a fingerprint of each governed file. If the content changes, the affected docs are flagged. The fingerprint tree is a Merkle tree (SHA-256 digests). After that step, this README just calls it drift tracking.
+- **Session notes with an expiry smell test.** When you say "wrap up", the assistant saves a short handoff. If code changed since then, brain-79 marks the handoff stale. The next session knows to verify before trusting it.
+- **No duplicate or overlapping notes.** Writes are checked for overlap with existing articles before saving.
+- **Checks you can run in CI.** `brain79 ci-check` runs the same checks on a pull request. A composite GitHub Action is provided in `action.yml`.
 
-4. **brain-79 blocks lazy documentation.** Suppose the assistant changed the signature of `refund_transaction` but did not update `features/payments.md`. brain-79 rejects the commit:
+Python signature checking works out of the box. Ten more languages are available with the optional extra:
+
+```bash
+uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git"
+```
+
+That adds TypeScript, TSX, JavaScript/JSX, Go, Rust, Java, C#, PHP, Ruby, and Bash.
+
+## A session, in five steps
+
+1. **Your assistant reads the relevant notes.** It does not start from a blank page.
+2. **Your assistant writes code.** You work with it as usual.
+3. **Your assistant updates the docs.** brain-79 checks the update before saving.
+4. **Lazy docs are blocked.** Change `refund_transaction` but not `features/payments.md`, and the save fails:
 
    ```
    Commit Validation Failed:
@@ -49,113 +71,34 @@ Here is what happens:
    update: public function 'refund_transaction' signature changed.
    ```
 
-   The assistant has to fix the docs before it can finish.
+5. **You choose when to save notes.** A handoff is written only when you ask to wrap up.
 
-5. **You choose when to save session notes.** If you say "wrap up", the assistant writes a short handoff. The next session starts from it. brain-79 marks the handoff as `stale` if the code changed since then, so the assistant knows not to trust it blindly.
-
-You never call these tools yourself. They run through the Model Context Protocol (MCP), and `brain79 init` sets that up for Claude Desktop, Cursor, Antigravity, and Pi. For the full details, see the [User and protocol guide](USER_GUIDE.md).
-
-## Where you can use it
-
-**In a code repository.** Architecture notes, feature docs, and decisions stay close to the code. Each time the assistant changes public code, brain-79 requires the matching docs to change too.
-
-**In a folder without code.** Run `brain79 init --profile general` to keep research notes, comparisons, and decisions in an organized wiki. It works in folders that are not git repositories.
-
----
-
-## Quick start
-
-### 1. Install tool globally
-
-Install `brain79` into your user environment with `uv` (requires Python 3.11+):
-
-```bash
-uv tool install git+https://github.com/xilax79/brain-79.git
-```
-
-To enable deep polyglot AST Guard C verification across TypeScript, TSX, JavaScript/JSX, Go, Rust, Java, C#, PHP, Ruby, and Bash, install the optional `polyglot` extra:
-
-```bash
-uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git"
-```
-
-Verify the installation:
-
-```bash
-brain79 --version
-```
-
-### 2. Initialize your repository
-
-Run `init` in your project root:
-
-```bash
-cd /path/to/project
-brain79 init
-```
-
-This command creates:
-- `.brain-79/`: repository wiki with `INDEX.md`, `SCHEMA.md`, and `.drift_manifest.json` (articles default to English `[← Back to Index](../INDEX.md)` footers; customize via `backlink_label:` in `SCHEMA.md`).
-- Native instruction harnesses with non-destructive `<!-- brain79:start vX.Y.Z -->` / `<!-- brain79:end -->` blocks: `AGENTS.md`, `CLAUDE.md` (Claude Code), `.cursor/rules/brain79.mdc` (Cursor MDC), and `.github/copilot-instructions.md` (GitHub Copilot).
-- Tier 1 MCP harnesses: `.mcp.json`, `.agents/plugins/brain79/` (Antigravity plugin with skill), and `.cursor/mcp.json`.
-
-To install only a subset of harnesses, pass `--harnesses` (for example, `brain79 init --harnesses agents,claude`). For non-code research repositories, pass `--profile general`.
-
-### Focused MCP surface and CLI superset
-
-The FastMCP server exposes a single focused surface of **9 hot-path tools** (`brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, `brain79_bootstrap`) to minimize per-turn LLM schema token overhead.
-
-Administrative, CI, telemetry, and operational commands (`ci-check`, `stats`, `migrate`, `doctor`, `update-project`, `navigate`, `handoff-read`, `handoff-purge`, `schema`, `write`, `write-many`, `index`, `list`, `ingest`, `init`, `update`) are exposed through the **26-command `brain79 <command>` CLI**.
-
-### 3. Verify repository health and context budgets
-
-Run operational diagnostics and read-only token budget telemetry:
+## Verify it works
 
 ```bash
 brain79 doctor
 brain79 stats
 ```
 
-To repair missing configurations or template drift safely:
+**Something needs repair?** Run `brain79 doctor --fix`.
 
-```bash
-brain79 doctor --fix
-```
-
-### Tool updates vs project template updates
-
-- **`brain79 update`**: updates the installed CLI binary from upstream Git.
-- **`brain79 update-project`**: synchronizes `AGENTS.md`, `SCHEMA.md`, `.brain-79/.gitignore`, `.brain-79/.gitattributes`, the local `INDEX.md` Git merge driver, and MCP/instruction harnesses inside an existing repository.
-
-### Team-safe Git collaboration and brownfield onboarding
-
-- **Merge-conflict-free derived state**: `.navigation_registry.json`, `.drift_manifest.json`, and `.bootstrap_state.json` are git-ignored via `.brain-79/.gitignore` and reconstructed deterministically on demand (`brain79 navigate --regenerate --rebuild`).
-- **Deterministic `INDEX.md` Git merge driver**: `brain79 init` and `brain79 update-project` configure `.brain-79/.gitattributes` and local `.git/config` with `brain79 navigate --merge-driver %O %A %B` so concurrent PRs touching `INDEX.md` merge cleanly without manual conflict resolution.
-- **Brownfield auto-mapping**: `brain79 bootstrap --auto-map --max-modules N` (and MCP `brain79_bootstrap(auto_map=True)`) detects package manifests (`pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`), ranks modules by Git churn, and emits pairwise zero-overlap `applies_to` governance proposals.
-- **Configurable enforcement tiers and dual-tier CI gate**: set `enforcement: strict | balanced | advisory` in `.brain-79/SCHEMA.md` (or pass `brain79 init --enforcement <tier>`) for low-friction local iteration, and run `brain79 ci-check` (which defaults to `strict` and surfaces PR diff impact + governing ADRs) or the composite GitHub Action (`action.yml`) in pull request workflows.
-- **Opt-in passive lifecycle hooks**: pass `--install-lifecycle-hooks` to `brain79 init` or `brain79 update-project` (or `--harnesses hooks`) to configure native `SessionStart` / `Stop` hooks for Claude Code (`.claude/settings.json`), Antigravity (`.agents/plugins/brain79/hooks.json`), and Cursor (`.cursor/hooks.json`) backed by `brain79 ci-check --lifecycle-hook`.
-
----
+**Updating?** `brain79 update` updates the installed tool. `brain79 update-project` updates the files inside one project.
 
 ## Limitations and trade-offs
 
-`brain-79` is a pre-GA (`0.y.z`) developer tool built around explicit trade-offs:
+- **Python 3.11+ and uv.** There is no standalone binary.
+- **Your assistant must follow the rules.** Enable the opt-in lifecycle hooks or the CI check. Otherwise, compliance depends on the assistant reading its instruction files and calling the tools.
+- **One local setup step per clone.** Each developer runs `brain79 update-project` (or `brain79 doctor --fix`) once so Git merges `INDEX.md` cleanly.
+- **Keyword matching, not meaning matching.** Search ranks relevance with TF-IDF over paths, keywords, and decision links. It does not use embeddings. That keeps it fast and offline, but wording matters.
+- **Pre-release software.** brain-79 is at `0.y.z`. Expect changes.
 
-- **Python 3.11+ and `uv` runtime**: requires Python 3.11+ (typically installed via `uv tool install`) rather than a single standalone native binary.
-- **Language-agnostic core with optional `brain79[polyglot]` AST Guard C**: Merkle drift tracking, `orient()`, hooks, and CI gates work in any language repository. Public signature verification (AST Guard C) includes built-in Python support, optional Tree-sitter parsers for 10 additional languages (`TypeScript`, `TSX`, `JavaScript/JSX`, `Go`, `Rust`, `Java`, `C#`, `PHP`, `Ruby`, `Bash`) via `brain79[polyglot]`, and a pluggable `LanguageInspector` registry for community extensions; unconfigured extensions degrade gracefully to file-level Merkle drift.
-- **Agent protocol adherence**: unless opt-in lifecycle hooks (`--install-lifecycle-hooks`) and the CI PR gate (`brain79 ci-check` / `action.yml`) are enabled, runtime compliance relies on the AI client following instruction files (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/brain79.mdc`, `.github/copilot-instructions.md`) and calling MCP tools.
-- **Local Git merge driver setup per clone**: while `.brain-79/.gitattributes` and `.brain-79/.gitignore` are committed to Git, each developer clone must run `brain79 update-project` (or `brain79 doctor --fix`) once to register the local `merge.brain79-index.driver` in `.git/config`.
-- **Deterministic retrieval vs. semantic embeddings**: `brain79_orient` and `brain79_context` use deterministic path matching, weighted TF-IDF, and 1-hop ADR graph traversal with zero external model calls. This guarantees speed, offline reproducibility, and zero API cost, at the trade-off of not performing dense semantic vector search.
+## Go deeper
 
----
-
-## Documentation and technical reference
-
-- [User and protocol guide](USER_GUIDE.md): how MCP harnesses connect to your assistant, concrete code-verified workflows, and command reference.
-- [Architecture and technical specifications](ARCHITECTURE.md): system layers, 28-file module map, and runtime invariants.
+- [User and protocol guide](USER_GUIDE.md): how assistants connect, worked examples, and the full command reference.
+- [Architecture and technical specifications](ARCHITECTURE.md): how the system is built.
 - [Changelog](CHANGELOG.md): release history and migration notes.
 
----
+Behind the plain words above: 9 hot-path tools (MCP) for your assistant (`brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, `brain79_bootstrap`). For humans and CI, the CLI has a 26-command surface (`brain79 <command>`, including `brain79 stats`). The wiki protocol itself is language-agnostic; Python is only the implementation vehicle. Native harness files ship in the repo root: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/brain79.mdc`, `.github/copilot-instructions.md`, and `.agents/plugins/brain79/`.
 
 ## Contributing
 
@@ -167,8 +110,6 @@ uv run pytest
 uv run mypy src tests
 uv run brain79 lint --strict
 ```
-
----
 
 ## License
 

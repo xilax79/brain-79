@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 import yaml
 
+from brain79.core.locks import BoundedFifoDict
+
 
 class _UniqueKeySafeLoader(yaml.SafeLoader):
     """YAML safe loader that rejects duplicate keys in mappings."""
@@ -466,7 +468,7 @@ class ActiveSchema:
 
 
 # In-memory schema cache: (resolved_wiki_root_str, schema_mtime_ns) -> ActiveSchema
-_SCHEMA_CACHE: dict[tuple[str, int], ActiveSchema] = {}
+_SCHEMA_CACHE: BoundedFifoDict[tuple[str, int], ActiveSchema] = BoundedFifoDict(128)
 
 
 def clear_schema_cache() -> None:

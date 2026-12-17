@@ -74,4 +74,6 @@ SPEC-021 Stage 1: shared predicates (`RETIRED_STATUSES`, `is_non_retired`, `is_c
 
 SPEC-021 Stage 2: primary-only `unanchored_product_article` lint (schema severity, secondary product articles never flagged or force-anchored) plus the Stage 1 predicate/wildcard helpers now also drive `orient()` anchor selection and safe `migrate` umbrella anchoring.
 
+Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (changed public signature for 'class WorkspaceIndex' in src/brain79/core/drift.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+
 [← Back to Index](../INDEX.md)
