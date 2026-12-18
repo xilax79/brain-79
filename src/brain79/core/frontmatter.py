@@ -32,7 +32,7 @@ class FrontmatterError(ValueError):
     pass
 
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 4
 MIN_SUPPORTED_SCHEMA_VERSION = 1
 CURRENT_HANDOFF_SCHEMA_VERSION = 2
 
@@ -585,6 +585,9 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
                         )
                     handoff_layout = "scoped" if raw_hl.strip() == "scoped" else "flat"
                 else:
+                    # Dual-read retention (S2): absent key on v4 wikis keeps
+                    # the scoped default internally; writers/templates no
+                    # longer emit/advertise the key (C-4). Revisited at S4.
                     handoff_layout = "scoped" if schema_version >= 3 else "flat"
 
                 raw_fas = meta.get("foundational_anchor_severity")
@@ -664,6 +667,17 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
             "required_sections": req_sections,
         }
         base_loc[dir_name] = custom_name
+
+    # Dual-read scoping (SPEC-202612 S2, fix-s2-c1 F-4/F-5): the `handoff`
+    # type stays registered so legacy files keep validating, but the
+    # `handoffs` managed location is registered only for schema_version
+    # <= 3 wikis. A v4 wiki therefore shows no handoffs row in orient,
+    # rejects handoffs/ writes as an unknown location, and no longer
+    # requires the directory (doctor exempted separately); an unmigrated
+    # v3 wiki keeps the legacy row and dual-read behavior (C-5). Full
+    # registration removal is revisited at S4/S5.
+    if schema_version >= 4:
+        base_loc.pop("handoffs", None)
 
     active = ActiveSchema(
         profile=profile,
@@ -1194,7 +1208,14 @@ def get_schema_documentation(
 ) -> str:
     """Generate schema documentation and templates directly from active schema."""
     active = schema or load_active_schema()
-    active_types = active.types
+    # Schema introspection scoping (SPEC-202612 Q-1/AC-13): the `handoff`
+    # type stays registered in `active.types` for v3 dual-read validation,
+    # but on schema_version >= 4 wikis it is absent from introspection
+    # (full listing and `--type handoff`, which then mirrors unknown types).
+    if active.schema_version >= 4:
+        active_types = {t: cfg for t, cfg in active.types.items() if t != "handoff"}
+    else:
+        active_types = active.types
     types_to_show = [target_type] if target_type and target_type in active_types else sorted(active_types.keys())
 
     if target_type and target_type not in active_types:

@@ -169,7 +169,7 @@ def test_init_project_with_general_profile(tmp_path: Path) -> None:
     assert (wiki_root / "topics").is_dir()
     assert (wiki_root / "decisions").is_dir()
     assert (wiki_root / "log").is_dir()
-    assert (wiki_root / "handoffs").is_dir()
+    assert not (wiki_root / "handoffs").exists()  # SPEC-202612 S2/C-4: v4 born without handoffs/
     assert (wiki_root / "_raw" / "sessions").is_dir()
 
     # product and features should NOT be created for general profile

@@ -11,7 +11,7 @@ related:
   - architecture/roadmap-industrial-scale.md
   - decisions/adr-013-versioning-and-release-governance.md
   - decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md
-last_updated: 2026-12-04
+last_updated: 2026-12-18
 ---
 
 # Feature — Versioning and release governance
@@ -57,5 +57,7 @@ Every test run verifies:
 SPEC-021 Stage 2: `__version__` bumped to 0.21.0 with README badge, root and wiki changelogs, and harness template markers synced; smoke version parity now reads the expected version dynamically.
 
 SPEC-202612 Phase 22: `__version__` bumped to 0.22.0 at release time with README badge, root and wiki changelogs synced; smoke version parity remains dynamic.
+
+SPEC-202612 release mechanics: `__version__` bumped to 0.23.0 (breaking removal under the ADR-017 pre-GA minor policy) with README badge, root and wiki changelogs, and harness markers synced; smoke version parity remains dynamic.
 
 [← Back to Index](../INDEX.md)

@@ -54,7 +54,7 @@ def _entry(digest: str, targets: dict[str, str] | None = None) -> dict[str, Any]
 
 
 def test_ac5_whitelist_and_mcp_parity() -> None:
-    assert len(WHITELIST) == 27
+    assert len(WHITELIST) == 24  # SPEC-202612 S1/C-3: 3 handoff subcommands removed
     assert "merge-drift-lock" in WHITELIST
     assert len(MCP_TOOLS) == 9
 
@@ -686,7 +686,7 @@ def test_ac7_migrate_invalid_legacy_manifest_target_key_falls_back_to_empty_targ
 
 def test_uat1_broken_dot_git_not_treated_as_git_workspace(tmp_path: Path) -> None:
     """UAT-1: broken .git/ missing HEAD/config must not be treated as a Git workspace."""
-    from brain79.core.handoff_freshness import is_git_workspace
+    from brain79.core.git_workspace import is_git_workspace
 
     proj = tmp_path / "broken_git"
     proj.mkdir()

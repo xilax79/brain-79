@@ -6,7 +6,7 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 
 ## 1. Document ontology and authority model
 
-`brain-79` partitions workspace memory into three distinct document classes with deterministic authority rules:
+`brain-79` partitions workspace memory into two distinct document classes with deterministic authority rules:
 
 ```
 +-----------------------------------------------------------------------------+
@@ -25,20 +25,12 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 | - Temporal markers (Phase X, Sprint Y, WIP) prohibited by write validation. |
 +--------------------------------------^--------------------------------------+
                                        |
-+--------------------------------------|--------------------------------------+
-| Class 3: Ephemeral transition notes                                         |
-| (handoffs/)                                                                 |
-| - Short-term operational bridges between working turns.                     |
-| - Provenance stamping: wiki_digest, code_digest, git_head, git_branch.      |
-| - Authority decay states: fresh, stale, foreign_branch, unverified.         |
-| - Purged on demand via brain79 handoff-purge.                               |
-+-----------------------------------------------------------------------------+
 ```
 
 ### Authority hierarchy
 
-1. **`code and git > wiki > handoff`**: source code is physical reality. The wiki is governed project truth. Handoffs are perishable transition notes.
-2. **Authority decay**: when governed code or wiki files mutate, subsequent handoff evaluations decay from `fresh` to `stale`. In `orient()`, stale handoffs are demoted to historical context, instructing incoming agents to verify current code before executing instructions.
+1. **`code and git > wiki`**: source code is physical reality. The wiki is the governed project truth built on top of it.
+2. **Drift visibility**: when governed code or wiki files mutate, drift detection flags the affected articles, instructing incoming agents to verify current code before trusting recorded guidance.
 3. **Chesterton's Fence for ADRs**: architectural decisions are immutable. When replaced, older ADRs receive `status: superseded` pointing to the successor ADR (`supersedes:` / `superseded_by:`), preserving rationale at zero token cost during orientation.
 4. **Living manual timelessness**: manuals in `features/`, `architecture/`, and `product/` describe current state. Transient project management markers are rejected synchronously at write time.
 
@@ -46,12 +38,11 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 
 ## 2. Interface symmetry (MCP subset and CLI superset)
 
-`brain-79` exposes **9 focused FastMCP server tools** as a strict subset of the **26 CLI subcommands**. Automated test suites (`tests/test_symmetry.py`) enforce `MCP_TOOLS` ⊂ `WHITELIST` and parameter parity across retained interfaces.
+`brain-79` exposes **9 focused FastMCP server tools** as a strict subset of the **23 public CLI subcommands** listed by `--help` (plus the hidden `merge-drift-lock` driver; 24 `WHITELIST` entries). Automated test suites (`tests/test_symmetry.py`) enforce `MCP_TOOLS` ⊂ `WHITELIST` and parameter parity across retained interfaces.
 
-| Category | CLI subcommands (26) | FastMCP server tools (9) |
+| Category | CLI subcommands (23) | FastMCP server tools (9) |
 |:---|:---|:---|
 | **Session & workflow** | `orient`, `session-commit`, `context`, `index`, `ingest` | `brain79_orient`, `brain79_session_commit`, `brain79_context` |
-| **Handoff continuity** | `handoff-write`, `handoff-read`, `handoff-purge` | *Use `brain79_session_commit` / `brain79_orient` or CLI* |
 | **Reading & writing** | `read`, `read-batch`, `write`, `write-many`, `edit`, `list`, `search` | `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_search` |
 | **Governance & health** | `lint`, `ci-check`, `stats`, `schema`, `navigate`, `migrate`, `bootstrap`, `doctor`, `update-project` | `brain79_lint`, `brain79_bootstrap` |
 | **Host CLI only** | `init`, `update` | *N/A (Host setup & self-update operations)* |
@@ -67,7 +58,6 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 ├── .drift_manifest.json      <- Merkle leaf manifest tracking SHA-256 target digests
 ├── .navigation_registry.json <- Thread-safe navigation registry for O(1) lookups
 ├── .locks/                   <- Centralized mutex directory (excluded from git and search)
-├── handoffs/                 <- Cryptographically stamped session handoffs
 ├── product/                  <- Product vision, domain models, and personas
 ├── architecture/             <- Subsystem topologies, current state, and roadmaps
 ├── features/                 <- Detailed functional living manuals
@@ -113,8 +103,7 @@ src/brain79/
     ├── doctor.py               <- 9-Check operational diagnostics with AST guard reporting
     ├── drift.py                <- Merkle leaf manifest, SHA-256 streaming, and DAG ripple
     ├── frontmatter.py          <- YAML frontmatter parsing, validation, and serialization
-    ├── handoff_freshness.py    <- Cryptographic provenance and handoff decay evaluation
-    ├── handoff.py              <- Immutable handoff creation, retrieval, and purging
+    ├── git_workspace.py        <- Shared Git-presence check for doctor, init, drift, and lint
     ├── init_project.py         <- Project initialization, AGENTS.md blocks, and MCP harnesses
     ├── lint_organizational.py  <- Code-fence masked regex linter for decisions and debt
     ├── lint.py                 <- Structural wiki linter (schemas, links, sections, drift)
@@ -122,7 +111,7 @@ src/brain79/
     ├── migration.py            <- Schema v2 transformation and legacy wiki reconditioning
     ├── navigation.py           <- Thread-safe navigation registry and pure INDEX.md routing
     ├── orient.py               <- 1-Call cold-start engine (budgeted context assembly)
-    ├── session_commit.py       <- 4-Phase transactional commit pipeline with ripple gates
+    ├── session_commit.py       <- 3-Phase transactional commit pipeline with ripple gates
     ├── stats.py                <- Read-only context budget telemetry and governance coverage
     ├── update.py               <- Self-update engine (zero-clone Git and editable dev checkouts)
     ├── validation.py           <- Synchronous write validation, size caps, and anti-sprawl
@@ -143,19 +132,15 @@ When an agent executes `brain79_orient(task, paths)` during cold start, executio
    - Appends Active Schema Summary (profile, allowed types, required frontmatter keys) and ADR deficit alerts if decisions lack governing links.
 3. **Filesystem caching (`WorkspaceIndex.build`)**:
    - Executes a single-pass filesystem crawl caching workspace file paths and SHA-256 digests.
-4. **Handoff retrieval and freshness evaluation**:
-   - Resolves latest handoff via `_resolve_handoff_path("latest")`.
-   - Evaluates cryptographic freshness via `compute_handoff_freshness(wiki_digest, code_digest, git_head, git_branch)`.
-   - Marks handoff as `fresh`, `stale` (workspace drift detected), `foreign_branch` (handoff recorded on another branch), or `unverified` (gitless).
-5. **Git path discovery**:
+4. **Git path discovery**:
    - Runs `git status --porcelain=v1 -z` to discover modified or untracked repository files.
-6. **Code-to-wiki drift detection**:
+5. **Code-to-wiki drift detection**:
    - Invokes `detect_all_drift()` to compute `[DIRECT]` code-level drift (via `applies_to` globs in leaf feature articles) and `[TRANSITIVE]` multi-hop drift (propagated up the DAG to architecture and product umbrella articles).
-7. **3-signal context ranking (`rank_context_articles`)**:
+6. **3-signal context ranking (`rank_context_articles`)**:
    - **Signal 1 (Code target binding)**: matches target file paths against `applies_to` frontmatter globs without artificial length truncation.
    - **Signal 2 (Field-weighted BM25)**: ranks title, summary, and article body against the task description using multi-language stop-word filtering.
    - **Signal 3 (1-Hop ADR graph expansion)**: expands matched feature articles to include directly linked Architecture Decision Records via `related` and `supersedes` edges.
-8. **Context budget enforcement (`MAX_ORIENT_INLINE_CHARS = 64_000`)**:
+7. **Context budget enforcement (`MAX_ORIENT_INLINE_CHARS = 64_000`)**:
    - Inlines top-ranked governing articles up to the 64 KB inline character ceiling.
    - If governing articles exceed the budget, renders a structured Mandatory Reading Manifest directing the agent to ingest remaining files via `brain79_read_batch`.
 
@@ -163,12 +148,11 @@ When an agent executes `brain79_orient(task, paths)` during cold start, executio
 
 ## 6. Verified trace of `commit_session()` (`src/brain79/core/session_commit.py`)
 
-Session finalization runs under a centralized process lock (`.brain-79/.locks/_transaction.lock`) via a 4-phase transactional pipeline:
+Session finalization runs under a centralized process lock (`.brain-79/.locks/_transaction.lock`) via a 3-phase transactional pipeline:
 
 1. **Pass 1 — Pre-flight validation (in-memory)**:
    - Sets up an in-memory `virtual_fs` overlay.
    - Validates frontmatter, schemas, required H2 sections, and size limits (<= 20 KB) for all proposed writes and edits.
-   - Rejects missing handoff fields or empty `boot_instruction`.
    - Requires justification (>= 20 characters) for any article marked in `verified_articles`.
 2. **Lock acquisition**:
    - Acquires inter-process mutex `.brain-79/.locks/_transaction.lock`.
@@ -190,9 +174,8 @@ Session finalization runs under a centralized process lock (`.brain-79/.locks/_t
    - Records session transcript under `_raw/sessions/`.
    - Writes all validated articles to disk with `_skip_nav_regen=True`.
    - Rebuilds `.navigation_registry.json` and `INDEX.md` once in a single thread-safe pass.
-8. **Pass 4 — Handoff persistence and release**:
-   - Writes immutable, timestamped handoff record under `handoffs/`.
-   - Releases transaction lock and returns structured commit receipt.
+8. **Lock release**:
+   - Releases the transaction lock and returns the structured commit receipt.
 
 ---
 
@@ -213,8 +196,6 @@ Session finalization runs under a centralized process lock (`.brain-79/.locks/_t
 
 | Invariant | Scope | Enforcement mechanism |
 |:---|:---|:---|
-| **Handoff immutability** | `handoffs/` | Timestamped filenames (`handoff-%Y-%m-%d-%H%M%S-%f.md`). Never overwritten. |
-| **Anti-hallucination work tracking** | `handoffs/` | If `pending_work` is empty, `boot_instruction` must explicitly declare no pending work remains. |
 | **Living manual size cap** | `features/`, `architecture/`, `product/` | Synchronously rejected if exceeding 400 lines or 20,480 bytes. |
 | **Temporal decontamination** | `features/`, `architecture/`, `product/` | Milestone labels (`Phase X`, `Sprint Y`) rejected by write validator and strict linter. |
 | **Hard Session Ripple Gate** | Session finalization | Commits halted if governed code changes leave child or umbrella articles drifted. |

@@ -8,6 +8,7 @@ applies_to:
   - src/brain79/core/init_project.py
   - src/brain79/core/migration.py
   - src/brain79/core/doctor.py
+  - src/brain79/core/git_workspace.py
   - "src/brain79/core/harnesses/**"
   - src/brain79/cli/dispatch.py
   - src/brain79/server.py
@@ -19,9 +20,10 @@ related:
   - features/cross-platform-and-lock-isolation.md
   - features/lifecycle-hooks-and-ci-gate.md
   - decisions/adr-016-handoff-freshness-and-authority-decay.md
+  - decisions/adr-025-session-transition-feature-removal.md
   - decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-11-27
+last_updated: 2026-12-18
 ---
 
 # Feature — Project upgrade, legacy wiki conditioning, multi-harness setup and doctor diagnostics
@@ -57,7 +59,7 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
                         | - Field defaults completion         |
                         | - Semantic legacy status downgrade  |
                         | - drift.lock zero-masking migration |
-                        | - Commit transition handoff         |
+                        | - Session summary in atomic commit  |
                         +-------------------------------------+
 ```
 
@@ -71,7 +73,7 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
 - **Corruption guard**: `sync_agents_manifest` aborts immediately if delimiters are mismatched, duplicated, or corrupted.
 
 ### 2. Schema synchronization
-- **Schema versioning**: elevates `.brain-79/SCHEMA.md` to `schema_version: 3` (calling `clear_schema_cache()`; `orient()` honors `schema_version > 3` forward-skew and `MAX_ORIENT_INLINE_CHARS` tail reservation) (`index_layout: hierarchical`, `unknown_key_policy: strict`, `handoff_layout: scoped`), documenting `.brain-79/drift.lock` as primary drift storage while preserving `profile`, `custom_types`, `index_max_lines`, `merge_queue`, `x_*` keys, and `## Project-specific schema extensions` losslessly via `sync_schema_file(..., dry_run=dry_run)`.
+- **Schema versioning**: elevates `.brain-79/SCHEMA.md` to `schema_version: 4` (calling `clear_schema_cache()`; `orient()` honors `schema_version > 4` forward-skew and `MAX_ORIENT_INLINE_CHARS` tail reservation) (`index_layout: hierarchical`, `unknown_key_policy: strict`), documenting `.brain-79/drift.lock` as primary drift storage while preserving `profile`, `custom_types`, `index_max_lines`, `merge_queue`, `x_*` keys, and `## Project-specific schema extensions` losslessly via `sync_schema_file(..., dry_run=dry_run)`.
 
 ### 3. Portable multi-harness adapter registry (`core/harnesses/`)
 - **Shared delimited engine (`_delimited.py`)**: manages `<!-- brain79:start vX.Y.Z -->` / `<!-- brain79:end -->` blocks across `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/brain79.mdc`, and `.github/copilot-instructions.md`.
@@ -87,10 +89,10 @@ The project protocol upgrade and multi-harness doctor subsystem provides non-des
 - **Comprehensive inspection & fail-closed lockfile load**: evaluates every wiki article (excluding `is_index_path()`) without early exit and loads `.brain-79/drift.lock` fail-closed (`corrupt_drift_lock`).
 - **Field auto-fill and backlink normalization**: completes missing required fields, normalizes summary text, and canonicalizes backlink footers to the active English-first `backlink_label:` from `SCHEMA.md`.
 - **Semantic legacy status exemption**: articles missing required structural sections or exceeding size ceilings are downgraded to `status: legacy` or `stability: legacy` in Paso B.
-- **Schema v2 -> v3 upgrade, zero-masking `drift.lock` migration (Paso D), and hierarchical index reconciliation**: clears schema cache after `sync_schema_file()`, detects flat-vs-hierarchical index mismatches via `_has_index_layout_mismatch()`, regenerates hierarchical `<section>/INDEX*.md` without modifying leaf articles or masking `drift.lock` digests, preserves legacy flat handoffs, and remains byte-identical on pass 2 (including cross-day).
+- **Schema v2 -> v3 upgrade, zero-masking `drift.lock` migration (Paso D), and hierarchical index reconciliation**: clears schema cache after `sync_schema_file()`, detects flat-vs-hierarchical index mismatches via `_has_index_layout_mismatch()`, regenerates hierarchical `<section>/INDEX*.md` without modifying leaf articles or masking `drift.lock` digests, preserves legacy transition files through `_raw/sessions/` copies during the v3-to-v4 migration, and remains byte-identical on pass 2 (including cross-day).
 
 ### 6. Subsecond diagnostic engine (`brain79 doctor`)
-- **Operational health checks**: evaluates binary/environment, protocol sync, wiki structure, MCP/instruction/installed lifecycle hook harnesses, `locks_and_filesystem` (excluding top-level `.brain-79/drift.lock` from legacy inline lock warnings), git hooks, `derived_state_tracking` (via `git_check_ignore()` in Git repos and `.brain-79/.gitignore` rule-ordering fallback outside Git repos to verify `!drift.lock` is un-ignored while derived caches remain untracked), `git_merge_driver` (verifying both `brain79-index` and `brain79-drift-lock` in `.gitattributes` and `.git/config`), and handoff hygiene.
+- **Operational health checks**: evaluates binary/environment, protocol sync, wiki structure, MCP/instruction/installed lifecycle hook harnesses, `locks_and_filesystem` (excluding top-level `.brain-79/drift.lock` from legacy inline lock warnings), git hooks, `derived_state_tracking` (via `git_check_ignore()` in Git repos and `.brain-79/.gitignore` rule-ordering fallback outside Git repos to verify `!drift.lock` is un-ignored while derived caches remain untracked), `git_merge_driver` (verifying both `brain79-index` and `brain79-drift-lock` in `.gitattributes` and `.git/config`).
 - **Single-pass `--fix` surfacing**: `doctor --fix` surfaces `gitignore_updated` and `migration_report` changes directly from `update_project()` into `DoctorReport.fixed` without running a redundant second `migrate_wiki(dry_run=False)` pass.
 - **Exit codes and formats**: returns `0` (ok), `2` (warning), or `1` (error) with `--format text` and `--format json`, refusing `--fix` when protocol or hook files have uncommitted Git changes unless `--force` is supplied.
 

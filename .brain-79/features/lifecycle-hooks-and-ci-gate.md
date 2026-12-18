@@ -12,7 +12,7 @@ related:
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/team-collaboration-and-onboarding.md
   - features/cli.md
-last_updated: 2026-11-27
+last_updated: 2026-12-18
 ---
 
 # Feature — Passive lifecycle hooks and CI PR gate
@@ -26,7 +26,7 @@ The passive lifecycle hooks and CI PR gate subsystem provides a read-only CI gov
 `run_ci_check()` executes inside `project_context()` with `persist=False` cache hydration using a single shared `WorkspaceIndex`:
 
 1. **Diff range resolution**: uses `git_diff_range_names()` when `--base` is provided, falls back to `git_dirty_paths()` or `GITHUB_BASE_REF` (`origin/<base>` -> `<base>` -> `shallow_fallback`), and degrades gracefully in non-Git directories.
-2. **Metadata exclusion**: `_EPHEMERAL_WIKI_FILES` (`ci_check.py`) and `_EXCLUDED_WIKI_FILES` (`handoff_freshness.py`) exclude `drift.lock` and all `is_index_path()` files (`INDEX.md`, `<section>/INDEX*.md`) alongside `.navigation_registry.json` and `.drift_manifest.json` so lockfile or index updates never trigger false `impacted_articles` or handoff staleness.
+2. **Metadata exclusion**: `_EPHEMERAL_WIKI_FILES` (`ci_check.py`) excludes `drift.lock` and all `is_index_path()` files (`INDEX.md`, `<section>/INDEX*.md`) alongside `.navigation_registry.json` and `.drift_manifest.json` so lockfile or index updates never trigger false `impacted_articles`.
 3. **Impact and ADR surfacing**: partitions changed files into workspace targets and wiki articles, identifies impacted active governing articles (annotated with `updated_in_diff`), and expands 1-hop linked active ADRs in `decisions/`.
 4. **Unified drift, conflict, and lint parity**: collects `detect_all_drift()` results (including exact per-file attribution from `.brain-79/drift.lock` on fresh clones and `"conflict": true` entries) and complete structural + organizational lint issues via `collect_wiki_lint_results()`.
 5. **Fail-closed corrupt lockfile vs. fail-open lifecycle hooks**: corrupt `.brain-79/drift.lock` raises `ValidationError(rule="corrupt_drift_lock")` (`Exit 1` in `ci-check`, never `Exit 2`), whereas `run_lifecycle_hook()` (`--lifecycle-hook`) preserves ADR-021 fail-open behavior (`{}` and `Exit 0`).

@@ -107,14 +107,9 @@ def _build_wiki(
 
 
 def _handoff_only_commit(w_root: Path) -> dict[str, Any]:
+    # SPEC-202612 S1/C-2: summary-only commit refreshes the FTS5 index.
     return commit_session(
-        handoff={
-            "session_type": "feature",
-            "summary": "fts5 fixture refresh",
-            "completed_work": ["fixture setup"],
-            "pending_work": ["next fixture step"],
-            "boot_instruction": "continue fixture",
-        },
+        {"session_summary": "fts5 fixture refresh"},
         wiki_root=w_root,
     )
 

@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: decisions
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 ---
 
 # Decisions index
@@ -31,6 +31,7 @@ last_updated: 2026-12-17
 - [ADR-022 — Polyglot AST guards and context budget telemetry](adr-022-polyglot-ast-guards-and-context-stats.md) — isolate optional Tree-sitter polyglot AST guards behind brain79\[polyglot\] and ship read-only brain79 stats telemetry
 - [ADR-023 — External drift lockfile and hash-free Markdown frontmatter](adr-023-external-drift-lockfile.md) — relocate drift digests and per-file leaf hashes into Git-tracked .brain-79/drift.lock with a 3-way merge driver while keeping Markdown frontmatter hash-free
 - [ADR-024 — On-disk format stability and hierarchical index](adr-024-on-disk-format-stability-and-hierarchical-index.md) — freeze the scale-ready v3 on-disk format (hierarchical bounded indexes, unified schema\_version and x\_\* extensions, scoped handoffs, and lossless migration)
+- [ADR-025 — Removal of the session-transition feature before first publication](adr-025-session-transition-feature-removal.md) — remove the session-transition feature before first publication and supersede the scoped clauses of ADR-002, ADR-016, and ADR-024
 - [Decision — ADR-018: Living manuals, temporal decontamination, and the three-class document ontology](adr-018-living-manuals-and-temporal-decontamination.md) — architectural foundation for living manuals, temporal decontamination, Chesterton's Fence for ADRs, and epocal changelog consolidation
 - [Decision — ADR-019: External feature specifications and requirements standard](adr-019-external-specs-and-requirements-standard.md) — isolate repository feature specifications in specs/ outside .brain-79/ using EARS, BDD Given/When/Then, explicit non-goals, and CI governance tests
 

@@ -1,9 +1,0 @@
-Task: adversarial SPEC REVIEW (schema-2 CONFIRMATORY pass 2, budget 6 credits) for specs/2026-12-remove-handoff-feature.md. Blind beyond files named here. Write NO edits to spec or code.
-
-Scope restriction: review ONLY lines changed since specs/evidence/2026-12-remove-handoff-feature/contract-snapshot-pass2.md (diff current spec against it). Confirm closure of pass-2 findings: deepseek SP-15 (C-2 clause precedence), SP-16 (C-4 writer AC), SP-17 (C-6 source set/suffix scope) in review-round-3.md, and shadow savant SP-17 (schema summary pointer), SP-18 (C-4 writer AC), SP-19 (summary-only success vs ripple), SP-20 minor (bootstrap writer label) in review-round-3-savant.md. New defects only in changed lines are in scope.
-
-Read: current spec, contract-snapshot-pass2.md, dossier, review-round-3.md, review-round-3-savant.md, and /Users/xilax/.agents/skills/spec79/references/spec-rubric.md (schema-2 priced protocol, confirmatory pass-2 rules). Verify cited path:line claims against the repo.
-
-Rules: two-implementers-diverge test on changed lines; every major carries `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`; credits blocker 4 / major 2 / minor 0 vs budget 6; behavior-changing fixes are at least major.
-
-Deliverable: write report to specs/evidence/2026-12-remove-handoff-feature/review-round-4.md with (1) closure verdict per finding above, (2) findings table for NEW defects only (ID | Severity | Provenance | Location | Evidence | Required change), (3) credit total vs budget 6, (4) exactly one final verdict line: PASS or CHANGES. Report via worker_done with verdict and credits. Edit no other file.

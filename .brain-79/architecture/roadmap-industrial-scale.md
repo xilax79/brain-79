@@ -23,7 +23,6 @@ related:
   - features/version-governance.md
   - features/cross-platform-and-lock-isolation.md
   - features/session-triage-and-research-persistence.md
-  - features/handoff-continuity.md
   - features/transitive-drift-and-ripple-guards.md
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/team-collaboration-and-onboarding.md
@@ -33,7 +32,7 @@ related:
   - topics/phase-16-anti-rot-benchmark-results.md
   - topics/phase-18-scale-benchmark-results.md
   - architecture/benchmark-harnesses.md
-last_updated: 2026-12-16
+last_updated: 2026-12-18
 ---
 
 # Architecture — Industrial-scale roadmap and adoption evolution
@@ -119,7 +118,7 @@ Goal: every committed artifact of `.brain-79/` scales by layout and is frozen be
 
 - **Hierarchical routing index (confirmed, `H-1`, `H-2`)**: replace the flat `INDEX.md` (which already consumes 28.9% of `orient` at `S`, 31.8% at `M`, and 73.1% / 523 lines at `L`) with a bounded root index of section summaries plus per-section indexes; update backlink validation, BFS orphan roots, location consistency, and `.brain-79/.gitattributes` merge-driver patterns accordingly; `orient` inlines only the root and task-relevant sections; the line limit applies per index file.
 - **Lockfile sharding dropped (`H-6` refuted)**: Phase 18 demonstrated `0` unresolved `INDEX.md`/`drift.lock` conflicts, `0.0%` `re_verified_share`, `0` silent drift, and `432`–`861 PRs/h` across 200 concurrent PR merges on `M`. `.brain-79/drift.lock` v2.0 stays a single Git-tracked file per ADR-023.
-- **Forward-compatible schema and frontmatter contract (confirmed)**: unify versioning on existing `schema_version` (`SCHEMA.md` and handoffs, bumping cleanly instead of adding a conflicting key), define a forward-compatible unknown-key policy (e.g., `x_*` extension namespace or version-aware soft-warn instead of `frontmatter_unknown_key` hard-rejecting future additive fields), and finalize the multi-agent/worktree `handoffs/` directory layout plus any opt-in `SCHEMA.md` merge-queue mode flags needed by Phase 23.
+- **Forward-compatible schema and frontmatter contract (confirmed)**: unify versioning on existing `schema_version` (`SCHEMA.md`, bumping cleanly instead of adding a conflicting key), define a forward-compatible unknown-key policy (e.g., `x_*` extension namespace or version-aware soft-warn instead of `frontmatter_unknown_key` hard-rejecting future additive fields), and finalize the multi-agent/worktree session layout plus any opt-in `SCHEMA.md` merge-queue mode flags needed by Phase 23.
 - **Format stability ADR and migration (confirmed)**: publish an ADR defining the compatibility policy (dual-read for at least two minor releases, migration exclusively through lossless idempotent `brain79 migrate --apply`) and a format-compatibility test suite covering every frozen committed artifact.
 - **Exit criterion**: Phase 18 harness re-run clears all format-requiring walls (`S:index_share`, `L:orient_tokens`, `L:lint_clean`) at tiers `S`–`L`.
 
@@ -164,7 +163,7 @@ Goal: eliminate the multiplicative `O(articles x files)` `applies_to` scan, per-
 
 Goal: sustain agent-driven merge queues of 1,000+ PRs per week without wiki contention or quality loss, using **zero new committed file formats or Markdown syntax** beyond the frozen Phase 19 contract.
 
-- **Per-agent and per-worktree handoff scoping**: activate the `handoffs/` layout and metadata finalized in Phase 19 so `orient` surfaces only the caller's handoff.
+- **Per-agent session scoping (cancelled)**: removed before first publication (ADR-025); summaries persist as raw logs under `_raw/sessions/`.
 - **Merge-queue automation**: composite GitHub Action and operational playbooks for high-throughput merge queues (built strictly on the Phase 19 committed/derived contract without altering `.brain-79/` formats post-PyPI).
 - **Hub-article contention control**: operational patterns and `auto_map` heuristics that keep high-level articles umbrella-scoped over feature manuals (Phase 21) rather than hot-edited on every PR, without introducing custom Markdown transclusion syntax.
 - **LLM curation quality at scale**: multi-session LLM benchmark measuring wiki inflation, redundancy, and hub degradation over hundreds of agent PRs (the quality dimension excluded from Phase 18).
@@ -194,12 +193,14 @@ Every active milestone is achievable **incrementally on the existing Python code
 
 SPEC-021 Stage 1 distillation: this umbrella now reflects the Capabilities 1-2 changes in its governed articles (one canonical product seeding block, standing empty-section wildcards with sentinel drift tracking, and info-default foundational-anchor advisories).
 
-SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
-
 SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
 
 SPEC-202612 Stage 1 distillation: this roadmap's governed articles now reflect init-time foundational seeding on the same unreleased v0.21.0 (create at init only, no brownfield creation); phase scope unchanged.
 
 Phase 22 fix-s5-c3 (2026-12-17): restamped for the `.cache/` enumeration exclusion. See `features/hot-path-performance.md`.
+
+fix-s5-c2 (2026-12-18): digests restamped after fix-s5-c1 wording edits.
+
+Release mechanics (2026-12-18): `v0.23.0` shipped ahead of Phase 20; digests restamped.
 
 [← Back to Index](../INDEX.md)

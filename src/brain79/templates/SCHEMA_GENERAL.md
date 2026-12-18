@@ -1,9 +1,8 @@
 ---
 profile: general
-schema_version: 3
+schema_version: 4
 index_layout: hierarchical
 unknown_key_policy: strict
-handoff_layout: scoped
 enforcement: strict
 ---
 # Brain-79 — Wiki Schema (General Knowledge & Research)
@@ -18,7 +17,6 @@ The rules are mechanically validated by `brain79_session_commit`, `brain79_edit`
 | Directory | Required `type` | Required Fields | Allowed Enums | Purpose |
 |-----------|-----------------|-----------------|---------------|---------|
 | `INDEX.md` | `navigation` | `type`, `last_updated` | — | Automated routing table only (no freeform prose) |
-| `handoffs/` | `handoff` | `type`, `session_type`, `previous_ref`, `last_updated` | `session_type`: work, general, writing, analysis, research, feature, bugfix, brainstorming | Immutable session handoffs |
 | `context/` | `context` | `type`, `summary`, `last_updated` | — | Goals, scope, background, principles |
 | `topics/` | `topic` | `type`, `summary`, `last_updated` | `status`: draft, active, archived, legacy | Domain notes, research, entities, synthesis |
 | `decisions/` | `decision` | `type`, `summary`, `status`, `date`, `last_updated` | `status`: proposed, accepted, superseded, rejected, legacy | Key decisions, criteria, trade-offs |

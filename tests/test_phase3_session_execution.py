@@ -289,22 +289,13 @@ Handles JWT token issuance and revocation.
                 ],
             }
         ],
-        "handoff": {
-            "session_type": "feature",
-            "summary": "Completed authentication subsystem implementation.",
-            "completed_work": [
-                "Implemented JWT issuance",
-                "Updated system architecture overview",
-            ],
-            "pending_work": ["Add rate limiting middleware"],
-            "boot_instruction": "Resume by implementing rate limiting middleware.",
-        },
+        # SPEC-202612 S1/C-2: handoff input removed from commit payloads.
     }
 
     result = commit_session(payload)
     assert result["success"] is True
     assert result["session_raw_path"] is not None
-    assert result["handoff_path"] is not None
+    assert "handoff_path" not in result
     assert len(result["written_articles"]) == 1
     assert len(result["edited_articles"]) == 1
     assert result["health_status"] == "ok"
@@ -321,10 +312,8 @@ Handles JWT token issuance and revocation.
     assert raw_file.exists()
     assert "Shipped new authentication subsystem" in raw_file.read_text(encoding="utf-8")
 
-    # Verify handoff was created
-    handoff_file = clean_project / ".brain-79" / result["handoff_path"]
-    assert handoff_file.exists()
-    assert "Completed authentication subsystem implementation" in handoff_file.read_text(encoding="utf-8")
+    # Verify no handoff artifact was created (SPEC-202612 S1/C-2)
+    assert list((clean_project / ".brain-79" / "handoffs").rglob("*.md")) == []
 
     # Verify INDEX.md and features/INDEX.md quick navigation were synchronized
     index_content = read_article("INDEX.md")
@@ -381,13 +370,6 @@ version: 1.0.0
                 ],
             }
         ],
-        "handoff": {
-            "session_type": "feature",
-            "summary": "Attempt handoff",
-            "completed_work": ["Nothing"],
-            "pending_work": [],
-            "boot_instruction": "No pending tasks.",
-        },
     }
 
     with pytest.raises(ValidationError):
@@ -410,7 +392,7 @@ version: 1.0.0
 
 
 def test_commit_session_anti_hallucination_validation_rollback(clean_project: Path) -> None:
-    """Verify handoff validation failures prevent any article write or raw log creation."""
+    """Verify a handoff key rejects pre-write with no article or raw log created (SPEC-202612 S1/C-2)."""
     payload = {
         "session_summary": "Session with bad handoff",
         "writes": [
@@ -440,7 +422,7 @@ last_updated: 2026-11-02
     with pytest.raises(ValueError) as exc_info:
         commit_session(payload)
 
-    assert "Invalid session_type" in str(exc_info.value)
+    assert "'handoff'" in str(exc_info.value)
 
     # Verify no write occurred
     test_file = clean_project / ".brain-79" / "features" / "test.md"
@@ -529,13 +511,6 @@ last_updated: 2026-11-02
 """,
             }
         ],
-        "handoff": {
-            "session_type": "feature",
-            "summary": "CLI session commit handoff",
-            "completed_work": ["Done"],
-            "pending_work": [],
-            "boot_instruction": "No pending tasks.",
-        },
     }
     payload_file.write_text(json.dumps(payload), encoding="utf-8")
 

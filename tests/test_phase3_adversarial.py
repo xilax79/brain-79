@@ -285,13 +285,6 @@ Initial placeholder setup.
                 ],
             }
         ],
-        "handoff": {
-            "session_type": "feature",
-            "summary": "Done",
-            "completed_work": ["Setup tool"],
-            "pending_work": [],
-            "boot_instruction": "No pending tasks.",
-        },
     }
 
     receipt = commit_session(payload)
@@ -307,7 +300,7 @@ Initial placeholder setup.
 # ============================================================================
 
 def test_defect_5_session_commit_propagates_custom_wiki_root(tmp_path: Path) -> None:
-    """When a custom wiki_root is provided, all writes, logs, and handoffs hit custom_wiki_root, NOT global."""
+    """When a custom wiki_root is provided, all writes and logs hit custom_wiki_root, NOT global (SPEC-202612 S1/C-2)."""
     other_project = tmp_path / "other-project"
     other_project.mkdir()
     init_project(other_project, profile="general")
@@ -328,19 +321,12 @@ last_updated: 2026-11-02
 """,
             }
         ],
-        "handoff": {
-            "session_type": "work",  # Valid in general profile!
-            "summary": "General handoff",
-            "completed_work": ["Work"],
-            "pending_work": [],
-            "boot_instruction": "No pending tasks.",
-        },
     }
 
     receipt = commit_session(payload, wiki_root=c_w_root)
     assert receipt["success"] is True
     assert (c_w_root / "context" / "custom.md").exists()
-    assert (c_w_root / receipt["handoff_path"]).exists()
+    assert "handoff_path" not in receipt
     assert (c_w_root / receipt["session_raw_path"]).exists()
 
 

@@ -18,7 +18,7 @@ related:
   - decisions/adr-014-centralized-locks-and-cross-platform-io.md
   - decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-11-27
+last_updated: 2026-12-18
 ---
 
 # Feature — Team-safe Git collaboration and low-friction onboarding
@@ -48,7 +48,7 @@ All Git invocations route through `core/git_ops.py` with `shell=False`, explicit
 
 ### 3. Three-way `INDEX.md` Git merge driver & navigation rebuilds
 - `brain79 navigate --merge-driver %O %A %B` invokes `merge_index_files()` in `navigation.py`, auto-detecting `flat`, `root`, `section`, `section_hub`, and `shard` formats, handling empty `%O` concurrent `add/add` merges, reconciling root/hub counts additively (`max(0, base_n + (ours_n - base_n) + (theirs_n - base_n))`), prepending `section:` for disk re-extraction, and failing closed (`Exit 1` with conflict markers) on `section` vs `section_hub` mismatches or conflicting preambles.
-- `.brain-79/.gitattributes` configures depth-bounded rules (`INDEX.md`, `*/INDEX.md`, `*/INDEX-[0-9a-f].md` -> `merge=brain79-index`; `drift.lock merge=brain79-drift-lock`; `_raw/** !merge`; `handoffs/** !merge`).
+- `.brain-79/.gitattributes` configures depth-bounded rules (`INDEX.md`, `*/INDEX.md`, `*/INDEX-[0-9a-f].md` -> `merge=brain79-index`; `drift.lock merge=brain79-drift-lock`; `_raw/** !merge`).
 - `rebuild_navigation_registry()` (`brain79 navigate --rebuild`) reconstructs `.navigation_registry.json` from on-disk Markdown files (excluding `is_index_path()`), and `load_registry()` reconciles stale caches automatically.
 
 ### 4. Automated brownfield onboarding (`src/brain79/core/auto_map.py`, `bootstrap.py`)

@@ -19,7 +19,6 @@ from brain79.core.frontmatter import (
     load_active_schema,
     parse_frontmatter,
 )
-from brain79.core.handoff import write_handoff
 from brain79.core.init_project import init_project
 from brain79.core.migration import migrate_wiki
 from brain79.core.wiki import check_file_health
@@ -34,19 +33,23 @@ def _reset_cache() -> None:
 def test_handoff_supports_general_profile_session_types(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Hole 1: In a project with profile: general, session_type 'work' or 'writing' must succeed."""
     init_project(tmp_path, install_git_hooks_flag=False, profile="general")
+    from conftest import downgrade_wiki_to_v3
+
+    downgrade_wiki_to_v3(tmp_path / ".brain-79")
     monkeypatch.chdir(tmp_path)
     set_project_root(tmp_path)
     clear_schema_cache()
 
-    # Core write_handoff should succeed
-    path = write_handoff(
-        session_type="work",
-        summary="Conducted market research and qualitative analysis.",
-        previous_handoff_ref="none",
-        completed_work=["Interviewed 5 users"],
-        pending_work=["Synthesize notes"],
-        boot_instruction="Review notes in topics/",
+    # Seed a legacy handoff file directly (SPEC-202612 S4: handoff module
+    # deleted); the assertions below pin the surviving MCP rejection.
+    _wiki = tmp_path / ".brain-79"
+    _handoffs_dir = _wiki / "handoffs"
+    _handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (_handoffs_dir / "handoff-seed.md").write_text(
+        "---\ntype: handoff\nsummary: Conducted market research and qualitative analysis.\nsession_type: work\nprevious_ref: none\nlast_updated: 2026-12-01\n---\n\n# Conducted market research\n\nInterviewed 5 users. Synthesize notes. Review notes in topics/.\n",
+        encoding="utf-8",
     )
+    path = "handoffs/handoff-seed.md"
     assert path.startswith("handoffs/")
 
     # Write topic article for the writing session
@@ -57,18 +60,21 @@ def test_handoff_supports_general_profile_session_types(tmp_path: Path, monkeypa
         wiki_root=tmp_path / ".brain-79",
     )
 
-    # Server tool brain79_session_commit(handoff=...) should also succeed
+    # SPEC-202612 S1/C-2: server tool rejects a handoff payload naming it.
     result = brain79_session_commit(
-        handoff={
-            "session_type": "writing",
-            "summary": "Drafted executive summary.",
-            "previous_handoff_ref": path,
-            "completed_work": ["First draft written"],
-            "pending_work": ["Grammar pass"],
-            "boot_instruction": "Review draft in topics/",
+        args={
+            "handoff": {
+                "session_type": "writing",
+                "summary": "Drafted executive summary.",
+                "previous_handoff_ref": path,
+                "completed_work": ["First draft written"],
+                "pending_work": ["Grammar pass"],
+                "boot_instruction": "Review draft in topics/",
+            }
         }
     )
-    assert "Transaction Committed Successfully" in result
+    assert "Transaction Committed Successfully" not in result
+    assert "'handoff'" in result
 
 
 def test_autofill_preserves_tags_and_autofills_date_for_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,6 +1,6 @@
 # brain-79
 
-[![Version](https://img.shields.io/badge/version-0.22.0-blue.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.23.0-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-brightgreen.svg)](https://www.python.org/)
 
@@ -25,7 +25,7 @@ layer around that memory: schema checks, drift detection, and a CI gate.
 |---|---|
 | Session 12 starts cold: reads the codebase or misses the rule | `brain79_orient` returns the payments manual and the idempotency ADR first |
 | A public signature changes; the doc page quietly goes stale | The commit is rejected until `features/payments.md` documents the new signature |
-| Session notes live in a chat log, if anywhere | Handoff saved on wrap-up; marked stale automatically if code moved since |
+| Session notes live in a chat log, if anywhere | Wrap-up notes are committed as a raw session log under `_raw/sessions/`, and lasting findings become wiki articles |
 
 <details>
 <summary>Simulated transcript (abridged from USER_GUIDE.md)</summary>
@@ -33,7 +33,7 @@ layer around that memory: schema checks, drift detection, and a CI gate.
 ```
 You:       Add a retry path to refunds.
 Assistant: [brain79_orient "refund retry payments"]
-→ INDEX.md, handoff (fresh), features/payments.md, decisions/adr-001-idempotency.md
+→ INDEX.md, features/payments.md, decisions/adr-001-idempotency.md
 Assistant: Refunds must carry an idempotency key (ADR-001). Editing refund_transaction…
 Assistant: [brain79_session_commit writes=[]]
 ← Commit Validation Failed: Cannot verify article 'features/payments.md'
@@ -48,8 +48,8 @@ Assistant: [brain79_session_commit writes=["features/payments.md"]]
 
 | Moment | Call | What happens |
 |---|---|---|
-| Session start | `brain79_orient` | Index + active handoff + governing articles for the files about to be touched, ranked and capped at 64,000 characters |
-| Session end | `brain79_session_commit` | Wiki update written atomically (articles, `INDEX.md`, handoff) or rejected with the reason |
+| Session start | `brain79_orient` | Index + governing articles for the files about to be touched, ranked and capped at 64,000 characters |
+| Session end | `brain79_session_commit` | Wiki update written atomically (articles, `INDEX.md`, raw session log) or rejected with the reason |
 
 ## How a session fits together
 
@@ -57,14 +57,14 @@ Assistant: [brain79_session_commit writes=["features/payments.md"]]
 flowchart LR
     A["AI assistant"] -->|"brain79_orient"| B["brain-79"]
     B --> C[".brain-79 wiki in your repo"]
-    C -->|"index + handoff + governing articles"| A
+    C -->|"index + governing articles"| A
     A -->|"code change"| D["your source files"]
     A -->|"brain79_session_commit"| B
     B -->|"doc updated or error"| A
 ```
 
 In words: at session start the assistant asks brain-79 for context and gets the wiki
-index, the last handoff, and the articles governing the files it will touch. It writes
+index and the articles governing the files it will touch. It writes
 code in your repo as usual. At session end it commits the wiki update through brain-79,
 which either saves it atomically or rejects it — for example when a public signature
 changed but the matching article did not.
@@ -99,7 +99,7 @@ uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git
 | Bounded cold-start briefing (`orient`) | The right pages first, ranked by touched paths, keywords, and linked decisions — never the whole wiki |
 | Docs cannot quietly fall behind code | Change a public signature without updating its doc and the save is rejected; `brain79 ci-check` applies the same gate to a pull request |
 | Drift tracking for any language | Fingerprints of governed files flag affected docs when content changes (SHA-256 tree, called drift tracking below) |
-| Handoffs with an expiry smell test | A handoff written at wrap-up is marked stale once code changed since; the next session verifies before trusting it |
+| Durable wrap-up notes | A summary-only commit writes a raw session log under `_raw/sessions/`; lasting findings are persisted as governed wiki articles |
 | No duplicate or overlapping notes | Writes are checked against existing articles before saving |
 | CI-grade checks | `brain79 ci-check` plus the composite GitHub Action in `action.yml` |
 
@@ -145,12 +145,13 @@ tool; `brain79 update-project` updates one project's files.
 ## For AI assistants and parsers
 
 - Identity: product `brain-79`; PyPI/CLI package and command `brain79`; wiki directory `.brain-79/` inside the target repo.
-- Version: `0.22.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
+- Version: `0.23.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
 - Requirements: Python >= 3.11, `uv`. No standalone binary, no database, no embeddings.
 - Install: `uv tool install git+https://github.com/xilax79/brain-79.git` then `brain79 --version`.
 - Init a project: `brain79 init` (software profile) or `brain79 init --profile general`.
-- MCP server: stdio, 9 tools — `brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, `brain79_bootstrap`.
-- CLI: `brain79 --help` is authoritative for commands (public subcommands plus the hidden `merge-drift-lock` merge driver; treat counts in prose as advisory).
+- MCP server: stdio, 9 hot-path tools — `brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, `brain79_bootstrap`.
+- CLI: `brain79 --help` is authoritative for commands (23-command CLI: public subcommands plus the hidden `merge-drift-lock` merge driver; treat counts in prose as advisory).
+- Native harness instruction files written by `brain79 init`/`update-project`: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/brain79.mdc`, `.github/copilot-instructions.md`, `.agents/plugins/brain79/`; drift tracking and signature checks are language-agnostic (Python built in, ten extra languages via `brain79[polyglot]`).
 - Verification commands: `brain79 doctor`, `brain79 stats`, `brain79 lint --strict`, `brain79 ci-check`.
 - Update: `brain79 update` (tool), `brain79 update-project` (one project).
 - Optional extra: `brain79[polyglot]` adds signature checks for TypeScript/TSX, JavaScript/JSX, Go, Rust, Java, C#, PHP, Ruby, Bash.

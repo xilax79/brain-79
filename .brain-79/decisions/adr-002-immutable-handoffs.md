@@ -1,18 +1,18 @@
 ---
 type: decision
 summary: tactical handoff immutability via unique timestamped files to maintain audit trail and prevent context loss
-status: accepted
+status: superseded
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-18
 ---
 
 # ADR-002 — Handoffs — Immutable session transition records
 
 ## Status
 
-Accepted
+Superseded by ADR-025 (2026-12-18). The session-transition feature this ADR governed was removed before first publication; see ADR-025 for the replacement decision.
 
 ## Context
 

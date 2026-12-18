@@ -119,17 +119,12 @@ def _warm_up_workload(workload: GeneratedWorkload, *, timeout_s: float) -> None:
     """Run one persisting warm-up so measured tiers start with populated caches (Q-2).
 
     ``session_commit`` remains the sole automatic writer of both derived caches;
-    this harness-owned invocation is a handoff-only commit in the generated repo.
+    this harness-owned invocation is a summary-only commit in the generated repo
+    (SPEC-202612 S1/C-2 retired the handoff commit input).
     Raises ``RuntimeError`` when the commit fails or a cache is still absent.
     """
     payload = {
-        "handoff": {
-            "session_type": "feature",
-            "summary": "Scale benchmark warm-up.",
-            "completed_work": ["benchmark warm-up"],
-            "pending_work": ["benchmark measurement"],
-            "boot_instruction": "run benchmark measurement",
-        }
+        "session_summary": "Scale benchmark warm-up.",
     }
     cmd = [
         sys.executable, "-m", "brain79",

@@ -3,7 +3,7 @@ type: feature
 summary: "prevent organic wiki degradation through frontmatter schema validation, decision leakage detection, unified lint collection, and navigation indexing"
 status: shipped
 version: 0.20.0
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 applies_to:
   - src/brain79/core/lint.py
   - src/brain79/core/lint_organizational.py
@@ -29,7 +29,7 @@ The Organizational Enforcement system prevents organic quality degradation of re
 
 ## Subsystem architecture
 
-1. **Schema & location validation (`validation.py`, `frontmatter.py`)**: enforces required fields (`type`, `last_updated`, `status`, `version`, `stability`) matching file locations, supports `SchemaConfigError` strict parsing in `load_active_schema()` on `schema_version` (`CURRENT_SCHEMA_VERSION = 3`), `index_layout` (`hierarchical`/`flat`), `index_max_lines` (`[50, 500]`), `unknown_key_policy` (`strict`/`warn`), `handoff_layout` (`scoped`/`flat`), and `merge_queue`, permits `^x_[a-z0-9_]+$` extension keys with lossless nested YAML serialization in `dump_frontmatter()`, and downgrades non-`x_*` unknown keys to `info` under `unknown_key_policy: warn` or forward-skew (`schema_version > 3`, where read-only commands succeed and all 12 mutators fail closed via `assert_schema_writable()`).
+1. **Schema & location validation (`validation.py`, `frontmatter.py`)**: enforces required fields (`type`, `last_updated`, `status`, `version`, `stability`) matching file locations, supports `SchemaConfigError` strict parsing in `load_active_schema()` on `schema_version` (`CURRENT_SCHEMA_VERSION = 4`), `index_layout` (`hierarchical`/`flat`), `index_max_lines` (`[50, 500]`), `unknown_key_policy` (`strict`/`warn`), and `merge_queue`, permits `^x_[a-z0-9_]+$` extension keys with lossless nested YAML serialization in `dump_frontmatter()`, and downgrades non-`x_*` unknown keys to `info` under `unknown_key_policy: warn` or forward-skew (`schema_version > 4`, where read-only commands succeed and all 12 mutators fail closed via `assert_schema_writable()`).
 2. **Anti-sprawl governance (`validation.py`)**: `check_anti_sprawl_overlap` prevents creating redundant articles whose target files are already subsumed by an existing active article without declaring `supersedes`.
 3. **Target existence & unanchored governance (`lint_organizational.py`, `session_commit.py`, `wiki.py`)**: centralizes unanchored checks via `has_non_empty_applies_to()`, `is_unanchored_governance_article()`, `unanchored_governance_message()`, `unanchored_governance_actionable()`, and `build_unanchored_batch_error()`. Enforces that active `software` `architecture/` and `features/` articles (excluding `INACTIVE_STATUSES | PRE_IMPLEMENTATION_STATUSES`) declare non-empty `applies_to` (`unanchored_governance_article`) and validates that governed files resolve to real workspace files (`applies_to_target_missing`). Under `enforcement: strict`, `commit_session()`, `write_article()` / `brain79_edit`, and `write_many_articles()` enforce `unanchored_governance_article` pre-flight parity atomically (enumerating all offending paths before any disk mutation), while `balanced`, `advisory`, `general` profile, and `force_validation_skip=True` allow writes and surface explicit `unanchored_governance_article` warnings via `check_file_health()`.
 4. **Structural decision & tech debt leakage (`lint_organizational.py`)**: uses CommonMark code-fence masking (`_mask_code_fences`) to search for un-nested decision bullets while ignoring code examples.

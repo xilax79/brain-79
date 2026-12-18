@@ -141,6 +141,7 @@ preflight script, never hand-copied.
   - 2026-12-18: backtick-literal extraction over the Behavioral contract per C item (truncated at the next H2); rows regenerated after round-1 patches.
 
 - 2026-12-18: Lifecycle transition to approved via close_spec.sh; Reason: owner approval via close_spec.sh; Re-freeze: Yes - see frozen_sha256 -
+- 2026-12-18: Lifecycle transition to implemented via close_spec.sh; Reason: OK; Re-freeze: Yes - see frozen_sha256 -
 ## Adversarial review ledger
 
 | Pass | Reviewer | Verdict | Blockers | Majors | Minors | Credits | Budget | Dispositions |
@@ -161,8 +162,8 @@ preflight script, never hand-copied.
 
 ## Closure checklist
 
-- [ ] Closure motive: <owner-supplied motive recorded at closure>
-- [ ] Evidence pruned at closure: <pruned basenames sorted, or none>
-- [ ] Evidence remainder archived to specs/archive/2026-12-remove-handoff-feature/evidence/
-- [ ] Dossier pointer resolves after archive move
-- [ ] Living manuals mapped: ADR-025 added, features/handoff-continuity.md retired, INDEX and drift regenerated (contract C-11)
+- [x] Closure motive: OK
+- [x] Evidence pruned at closure: dispatch-round-1.txt, dispatch-round-2-savant.txt, dispatch-round-2.txt, dispatch-round-3-savant.txt, dispatch-round-3.txt, dispatch-round-4-savant.txt, dispatch-round-4.txt
+- [x] Evidence remainder archived to specs/archive/2026-12-remove-handoff-feature/evidence/
+- [x] Dossier pointer resolves after archive move
+- [x] Living manuals mapped: ADR-025 added, features/handoff-continuity.md retired, INDEX and drift regenerated (contract C-11)

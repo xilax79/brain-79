@@ -16,7 +16,7 @@ from brain79.core.frontmatter import (
     load_active_schema,
     parse_frontmatter,
 )
-from brain79.core.handoff_freshness import compute_handoff_freshness, is_git_workspace
+from brain79.core.git_workspace import is_git_workspace
 from brain79.core.init_project import (
     AGENTS_END_REGEX,
     AGENTS_START_REGEX,
@@ -173,6 +173,16 @@ def run_doctor(
             mig_rep = up_res.get("migration_report")
             if mig_rep and "Changes (0)" not in str(mig_rep):
                 fixed.append("Reconditioned legacy wiki articles via migrate_wiki")
+            # F-10 reorder: migrate_wiki now runs first inside update_project
+            # and may itself sync the SCHEMA and wiki .gitignore; credit those repairs.
+            if mig_rep and ".gitignore:" in str(mig_rep) and not any("gitignore" in item.lower() for item in fixed):
+                fixed.append("Synchronized .brain-79/.gitignore derived-state exclusions")
+            if (
+                mig_rep
+                and "SCHEMA.md: upgraded SCHEMA.md to schema_version" in str(mig_rep)
+                and not any("SCHEMA.md to schema_version" in item for item in fixed)
+            ):
+                fixed.append(f"Synchronized SCHEMA.md to schema_version {CURRENT_SCHEMA_VERSION}")
         except SchemaConfigError:
             raise
         except Exception as exc:
@@ -238,6 +248,37 @@ def run_doctor(
             )
         )
 
+    # Legacy-migration trigger (C-6/C-7), computed up front so the
+    # overlapping protocol_sync/wiki_structure warnings below can be
+    # consolidated into the single legacy_schema_migration warning (F-9):
+    # schema_version 3, or any non-.gitkeep entry under handoffs/ incl.
+    # symlinks/non-regular files (F-12, aligned with the migrate planner).
+    # Newer-than-current schemas stay read-only and never trigger it.
+    _declared_version: Any = None
+    try:
+        _schema_meta, _ = parse_frontmatter((w_root / "SCHEMA.md").read_text(encoding="utf-8"))
+        _declared_version = _schema_meta.get("schema_version")
+    except Exception:
+        _declared_version = None
+    _is_future_schema = (
+        isinstance(_declared_version, int)
+        and not isinstance(_declared_version, bool)
+        and _declared_version > CURRENT_SCHEMA_VERSION
+    )
+    legacy_migration = False
+    if not _is_future_schema:
+        if _declared_version == 3:
+            legacy_migration = True
+        elif _declared_version is None or (
+            isinstance(_declared_version, int) and _declared_version <= CURRENT_SCHEMA_VERSION
+        ):
+            _handoffs_dir = w_root / "handoffs"
+            if _handoffs_dir.is_dir():
+                legacy_migration = any(
+                    entry.name != ".gitkeep" and (entry.is_symlink() or not entry.is_dir())
+                    for entry in _handoffs_dir.rglob("*")
+                )
+
     # 2. protocol_sync
     agents_file = p_root / "AGENTS.md"
     schema_file = w_root / "SCHEMA.md"
@@ -286,7 +327,10 @@ def run_doctor(
         try:
             s_meta, _ = parse_frontmatter(schema_file.read_text(encoding="utf-8"))
             s_ver = int(s_meta.get("schema_version", 1))
-            if s_ver < CURRENT_SCHEMA_VERSION:
+            if s_ver < CURRENT_SCHEMA_VERSION and not legacy_migration:
+                # F-9: when the C-6 migration is active, the single
+                # legacy_schema_migration warning names the remediation;
+                # do not duplicate it here.
                 if protocol_status != "error":
                     protocol_status = "warning"
                 protocol_msg.append(f"SCHEMA.md is at schema_version {s_ver} (latest: {CURRENT_SCHEMA_VERSION})")
@@ -368,6 +412,12 @@ def run_doctor(
         else:
             missing_dirs = []
             for loc in active_s.location_to_type.keys():
+                # Schema v4 wikis are born without handoffs/ (SPEC-202612
+                # C-4); the retained location registration is dual-read only.
+                # During an active C-6 migration the legacy tree is handled
+                # by the migration warning, not as missing structure (F-9).
+                if loc == "handoffs" and (active_s.schema_version >= 4 or legacy_migration):
+                    continue
                 if loc not in ("INDEX.md", "SCHEMA.md") and not (w_root / loc).is_dir():
                     missing_dirs.append(loc)
 
@@ -378,6 +428,10 @@ def run_doctor(
             for f in w_root.rglob("*.md"):
                 rel = f.relative_to(w_root).as_posix()
                 if is_index_path(rel) or rel == "SCHEMA.md" or rel.startswith(("_raw/", ".locks/", ".cache/")):
+                    continue
+                if legacy_migration and rel.startswith("handoffs/"):
+                    # Preserved verbatim by the C-6 migration, not repaired
+                    # in place here (F-9 consolidation).
                     continue
                 try:
                     f_meta, _ = parse_frontmatter(f.read_text(encoding="utf-8"))
@@ -617,49 +671,31 @@ def run_doctor(
                     )
                 )
 
-    # 7. handoff_hygiene
-    handoffs_dir = w_root / "handoffs"
-    if not handoffs_dir.exists():
+    # 7. legacy_schema_migration (SPEC-202612 C-7): exactly one warning
+    # when the trigger computed above is active; an ok item otherwise
+    # (clean v4+ wikis get no warning). doctor --fix applies the C-6
+    # migration via update_project -> migrate_wiki.
+    if legacy_migration:
         checks.append(
             DoctorCheck(
-                category="handoff_hygiene",
-                status="ok",
-                message="Handoff directory clean.",
+                category="legacy_schema_migration",
+                status="warning",
+                message=(
+                    "Wiki still uses the legacy layout (schema_version 3 and/or files under handoffs/); "
+                    "migrate to schema_version 4, preserving legacy handoff files under _raw/sessions/."
+                ),
+                actionable="Run 'brain79 migrate --apply' to migrate to schema_version 4."
+                " Alternatively run 'brain79 doctor --fix'.",
             )
         )
     else:
-        from brain79.core.handoff import discover_handoffs_sorted
-
-        all_handoffs = discover_handoffs_sorted(handoffs_dir)
-        count = len(all_handoffs)
-        if count == 0:
-            checks.append(
-                DoctorCheck(
-                    category="handoff_hygiene",
-                    status="ok",
-                    message="No active handoffs; wiki is clean.",
-                )
+        checks.append(
+            DoctorCheck(
+                category="legacy_schema_migration",
+                status="ok",
+                message="No legacy v3/handoffs migration needed.",
             )
-        else:
-            latest = all_handoffs[-1]
-            freshness = compute_handoff_freshness(latest, wiki_root=w_root)
-            if count > 10:
-                checks.append(
-                    DoctorCheck(
-                        category="handoff_hygiene",
-                        status="warning",
-                        message=f"Accumulated {count} handoffs (latest is {freshness.state}).",
-                        actionable="Run 'brain79 handoff-purge --apply' to purge legacy handoffs.",
-                    )
-                )
-            else:
-                checks.append(
-                    DoctorCheck(
-                        category="handoff_hygiene",
-                        status="ok",
-                        message=f"Latest handoff '{latest.name}' is {freshness.state} ({count} total handoffs).",
-                    )
-                )
+        )
 
     # 8. derived_state_tracking (R-1.1, R-4.3)
     derived_cache_names = (

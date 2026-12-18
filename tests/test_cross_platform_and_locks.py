@@ -23,7 +23,6 @@ from brain79.config import set_project_root
 from brain79.core.context import get_context
 from brain79.core.drift import find_matching_workspace_files
 from brain79.core.frontmatter import ValidationError, parse_frontmatter
-from brain79.core.handoff import purge_handoffs, write_handoff
 from brain79.core.init_project import PRE_COMMIT_HOOK_SCRIPT, init_project
 from brain79.core.lint import lint_wiki
 from brain79.core.locks import (
@@ -151,13 +150,12 @@ def test_zero_inline_locks_invariant_across_session_lifecycle(wiki_env: tuple[Pa
         wiki_root=wiki_root,
     )
 
-    # 3. Save handoff
-    write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Test handoff session",
-        boot_instruction="No pending tasks.",
-        wiki_root=wiki_root,
+    # 3. Seed a legacy handoff file (SPEC-202612 S4: handoff module deleted)
+    _handoffs_dir = wiki_root / "handoffs"
+    _handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (_handoffs_dir / "handoff-seed.md").write_text(
+        "---\ntype: handoff\nsummary: Test handoff session\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-11-04\n---\n\n# Test handoff session\n\nNo pending tasks.\n",
+        encoding="utf-8",
     )
 
     # 4. Regenerate navigation & lint
@@ -195,29 +193,6 @@ def test_cleanup_legacy_inline_locks(wiki_env: tuple[Path, Path]) -> None:
     assert not legacy2.exists()
     assert not legacy3.exists()
     assert canonical_lock.exists()
-
-
-def test_purge_handoffs_cleans_centralized_handoff_locks(wiki_env: tuple[Path, Path]) -> None:
-    """purge_handoffs(apply=True) deletes handoff files AND their centralized locks in .locks/."""
-    _, wiki_root = wiki_env
-
-    # Create handoff
-    handoff_path_str = write_handoff(
-        session_type="bugfix",
-        previous_handoff_ref="none",
-        summary="Purge test handoff",
-        boot_instruction="No pending tasks.",
-        wiki_root=wiki_root,
-    )
-    handoff_filename = Path(handoff_path_str).name
-    lock_filename = f"handoffs__{handoff_filename}.lock"
-    lock_file = wiki_root / ".locks" / lock_filename
-    lock_file.parent.mkdir(parents=True, exist_ok=True)
-    lock_file.touch()
-
-    assert lock_file.exists()
-    purge_handoffs(wiki_root, apply=True)
-    assert not lock_file.exists()
 
 
 def test_locks_directory_excluded_from_listing_and_indexing(wiki_env: tuple[Path, Path]) -> None:

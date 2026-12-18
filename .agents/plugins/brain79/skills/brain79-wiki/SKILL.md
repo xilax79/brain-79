@@ -10,7 +10,7 @@ description: Comprehensive operational manual and command reference for the brai
 > [!IMPORTANT]
 > Prefer **MCP tools** when the brain79 MCP server is connected (most reliable).
 > The MCP server exposes **9 focused hot-path tools**: `brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, and `brain79_bootstrap`.
-> For administrative, CI, and operational commands, use the **27-command CLI** (`brain79 <subcommand>`).
+> For administrative, CI, and operational commands, use the **23-command CLI** (`brain79 <subcommand>`).
 
 ### Session & knowledge operations (MCP preferred, CLI superset)
 
@@ -29,8 +29,6 @@ description: Comprehensive operational manual and command reference for the brai
 | 1-call atomic session commit | `brain79_session_commit(...)` | `brain79 session-commit --file <path>` |
 | Browse sections | — (CLI only) | `brain79 list [--section <name>]` |
 | Save raw session | Pass `session_summary` to `brain79_session_commit` | `brain79 ingest --summary-file /dev/stdin` |
-| Session handoff (write) | Pass `handoff` to `brain79_session_commit` | `brain79 handoff-write --session-type feature --summary-file /dev/stdin --boot-instruction-file /dev/stdin` |
-| Session handoff (read) | Included in `brain79_orient` | `brain79 handoff-read [ref]` |
 | Bootstrap legacy project | `brain79_bootstrap(scope?, force?)` | `brain79 bootstrap [--scope <scope>] [--force]` |
 
 ### Organizational enforcement and wiki governance
@@ -52,25 +50,17 @@ degradation. Always run these checks before declaring wiki work complete.
 | **Suggest relocations** (where files should live) | — | `brain79 migrate --suggest-relocations` |
 | **Regenerate Quick navigation** from registry | — | `brain79 navigate --regenerate` |
 | **Print current Quick navigation** | — | `brain79 navigate` |
-| **Purge all handoffs (preview)** | — | `brain79 handoff-purge` |
-| **Purge all handoffs (destructive)** | — | `brain79 handoff-purge --apply` |
 
 ### The two-call session protocol (industrial recipe: 2 calls)
 
-1. **Cold start**: `brain79_orient(task?, paths?)` — returns routing table (`INDEX.md`), latest handoff state with promotion warnings, and inlines top governing articles and ADRs.
+1. **Cold start**: `brain79_orient(task?, paths?)` — returns the routing table (`INDEX.md`) and inlines the top governing articles and ADRs.
 2. **Work phase**: edit codebase, optionally inspect specific sections via `brain79_read(path, sections=[...])` or `brain79_read_batch(paths=[...])`.
-3. **Session finalization**: `brain79_session_commit(writes?, edits?, handoff?, session_summary?)` — executes the entire wrap-up in a single atomic all-or-nothing transaction.
+3. **Session finalization**: `brain79_session_commit(writes?, edits?, session_summary?)` — executes the entire wrap-up in a single atomic all-or-nothing transaction.
    Canonical call pattern:
    ```json
    brain79_session_commit(
      writes=[{"path": "topics/example.md", "content": "..."}],
-     handoff={
-       "session_type": "research",
-       "summary": "...",
-       "completed_work": ["..."],
-       "pending_work": ["..."],
-       "boot_instruction": "..."
-     }
+     session_summary="Research session: compared X and Y; findings persisted in topics/example.md."
    )
    ```
 
@@ -78,7 +68,7 @@ degradation. Always run these checks before declaring wiki work complete.
 
 1. `brain79 ingest --summary-file /dev/stdin` — records raw session notes and outputs curation guide.
 2. `brain79 write <path> ...` / `brain79 edit <path> ...` / `brain79 write-many --file ...` — writes automatically sync navigation and run inline health checks.
-3. `brain79 handoff-write ...` — preserves short-term transition state for the next session.
+3. `brain79 lint --strict` — verifies wiki health after the writes.
 
 ### Article authoring conventions
 

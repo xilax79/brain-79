@@ -3,10 +3,10 @@ spec_schema: 2
 spec_id: SPEC-202612-remove-handoff-feature
 title: Remove the handoff feature before first publication
 kind: refactor
-status: approved
+status: implemented
 owner: xilax79
 last_updated: 2026-12-18
-dossier: specs/evidence/2026-12-remove-handoff-feature/dossier.md
+dossier: specs/archive/2026-12-remove-handoff-feature/evidence/dossier.md
 depends_on: []
 superseded_by:
 context_refs:
@@ -23,7 +23,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 4
-frozen_sha256: 4bc189673f1c95f8a6e53741937ac59ca780b75134376ef1089ebc34bacb53f0
+frozen_sha256: f01cffb9cf33875f9c16a5a559748a8fc26f1802be00217b579812f640271c27
 ---
 
 # Remove the handoff feature before first publication

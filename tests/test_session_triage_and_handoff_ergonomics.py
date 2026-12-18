@@ -7,14 +7,11 @@ from typing import Any
 import pytest
 
 from brain79.core.curate import analyze_wiki_state, prepare_curation_guide
-from brain79.core.handoff import (
-    _is_noop_placeholder,
-    write_handoff,
-)
 from brain79.core.drift import find_matching_workspace_files
 from brain79.core.init_project import init_project
 from brain79.core.locks import normalize_posix_input, normalize_wiki_rel_path
 from brain79.core.session_commit import commit_session
+from conftest import downgrade_wiki_to_v3
 from brain79.core.wiki import read_article, write_article
 
 
@@ -72,102 +69,11 @@ def test_redundant_brain79_prefix_tolerated_in_wiki_read_write(tmp_path: Path) -
     assert not any("Broken local link" in w for w in warnings)
 
 
-def test_is_noop_placeholder_detection() -> None:
-    """_is_noop_placeholder identifies conversational filler and empty placeholders."""
-    # Exact values (case-insensitive, trailing punctuation stripped)
-    assert _is_noop_placeholder("Ninguna.")
-    assert _is_noop_placeholder("ninguna")
-    assert _is_noop_placeholder("Ninguno.")
-    assert _is_noop_placeholder("nada")
-    assert _is_noop_placeholder("None.")
-    assert _is_noop_placeholder("none")
-    assert _is_noop_placeholder("N/A")
-    assert _is_noop_placeholder("n/a.")
-    assert _is_noop_placeholder("sin pendientes")
-    assert _is_noop_placeholder("Sin tareas pendientes.")
-    assert _is_noop_placeholder("no pending tasks")
-    assert _is_noop_placeholder("no pending work.")
-    assert _is_noop_placeholder("no open questions")
-    assert _is_noop_placeholder("sin preguntas abiertas.")
-
-    # Generic 'wait for user' filler patterns
-    assert _is_noop_placeholder("Atender la próxima tarea técnica o de investigación del usuario.")
-    assert _is_noop_placeholder("Atender la proxima tarea del usuario")
-    assert _is_noop_placeholder("Continuar según la siguiente solicitud del usuario.")
-    assert _is_noop_placeholder("Continuar segun la siguiente instrucción.")
-    assert _is_noop_placeholder("Esperar la siguiente instrucción.")
-    assert _is_noop_placeholder("Await next user request.")
-    assert _is_noop_placeholder("Wait for next user instruction.")
-
-    # Meaningful work should NOT be flagged as placeholder
-    assert not _is_noop_placeholder("Implement payment webhook retry handler")
-    assert not _is_noop_placeholder("Investigate penalty shootout statistics in 2024 final")
-    assert not _is_noop_placeholder("Decide between SQLite WAL and Postgres for multi-tenant")
-
-
-def test_unpersisted_research_guard_blocks_closing_without_articles(tmp_path: Path) -> None:
-    """A research session in a project with SCHEMA.md cannot close if zero wiki articles exist."""
-    init_project(tmp_path, profile="general", install_git_hooks_flag=False)
-    wiki_root = tmp_path / ".brain-79"
-
-    # Calling write_handoff on a fresh research session with 0 content articles
-    with pytest.raises(ValueError) as excinfo:
-        write_handoff(
-            session_type="research",
-            summary="Investigación de Copa Libertadores 2026.",
-            decisions=["Decisión analítica clave."],
-            boot_instruction="Sesión consultiva finalizada. Continuar según la siguiente solicitud.",
-            wiki_root=wiki_root,
-        )
-
-    err_msg = str(excinfo.value)
-    assert "Unpersisted 'research' session blocked" in err_msg
-    assert "no permanent wiki articles were created or updated" in err_msg
-    assert "`topics/`" in err_msg
-    assert "`decisions/`" in err_msg
-    assert "brain79_session_commit" in err_msg
-
-
-def test_unpersisted_research_guard_blocks_justification_bypass(tmp_path: Path) -> None:
-    """Explicit wiki_deviation_justification MUST NOT bypass the unpersisted research guard."""
-    init_project(tmp_path, profile="general", install_git_hooks_flag=False)
-    wiki_root = tmp_path / ".brain-79"
-
-    with pytest.raises(ValueError) as excinfo:
-        write_handoff(
-            session_type="research",
-            summary="Exploración preliminar sin hallazgos.",
-            boot_instruction="Sesión consultiva finalizada sin tareas pendientes.",
-            wiki_deviation_justification="La investigación fue inconclusa por falta de fuentes y no produjo conocimiento duradero.",
-            wiki_root=wiki_root,
-        )
-    err = str(excinfo.value)
-    assert "Unpersisted 'research' session blocked" in err
-    assert "You cannot bypass this with wiki_deviation_justification" in err
-
-
-def test_unpersisted_research_guard_blocks_pending_promotion_bypass(tmp_path: Path) -> None:
-    """knowledge_pending_promotion alone MUST NOT bypass the unpersisted research guard."""
-    init_project(tmp_path, profile="general", install_git_hooks_flag=False)
-    wiki_root = tmp_path / ".brain-79"
-
-    with pytest.raises(ValueError) as excinfo:
-        write_handoff(
-            session_type="research",
-            summary="Research preliminar con notas para promover luego.",
-            knowledge_pending_promotion=["Notas de fixture 2026 pendientes de estructurar."],
-            boot_instruction="Sesión finalizada. Continuar con la siguiente solicitud.",
-            wiki_root=wiki_root,
-        )
-    err = str(excinfo.value)
-    assert "Unpersisted 'research' session blocked" in err
-    assert "A 'research' session MUST persist its findings" in err
-
-
 def test_software_profile_supports_topics_and_flexible_h2(tmp_path: Path) -> None:
     """Software profile must support topics/ (type: topic) and accept flexible H2 headers."""
     init_project(tmp_path, profile="software", install_git_hooks_flag=False)
     wiki_root = tmp_path / ".brain-79"
+    downgrade_wiki_to_v3(wiki_root)
 
     topic_content = (
         "---\n"
@@ -186,50 +92,32 @@ def test_software_profile_supports_topics_and_flexible_h2(tmp_path: Path) -> Non
     write_article("topics/serialization-benchmark.md", topic_content, wiki_root=wiki_root)
     assert (wiki_root / "topics" / "serialization-benchmark.md").exists()
 
-    # Now a research handoff must succeed because a topic was written
-    rel_path = write_handoff(
-        session_type="research",
-        summary="Researched serialization formats in software project.",
-        boot_instruction="Review topics/serialization-benchmark.md before choosing protocol.",
-        completed_work=["Benchmarked JSON vs Protobuf"],
+    # SPEC-202612 S4/C-9: a summary-only close succeeds (the retired
+    # knowledge-session rejection does not fire) writing only the raw log.
+    res = commit_session(
+        {"session_summary": "Researched serialization formats in software project."},
         wiki_root=wiki_root,
     )
-    assert rel_path.startswith("handoffs/") and "/handoff-" in rel_path
+    assert res["success"] is True
+    assert list((wiki_root / "_raw" / "sessions").glob("*.md"))
+    assert list((wiki_root / "handoffs").rglob("*.md")) == []
 
 
 def test_zero_code_research_persistence_and_handoff_ergonomics(tmp_path: Path) -> None:
-    """Validate zero-code research session triage and handoff ergonomics:
+    """Zero-code research persistence (SPEC-202612 S4/C-9 conversion):
+
     1. Agent runs in non-git general profile.
-    2. Agent attempts handoff with decisions, open_questions=['None.'], next_steps=['Await next user request.'].
-    3. Engine blocks unpersisted research.
-    4. Agent persists topic article via session_commit or write_article.
-    5. Handoff succeeds seamlessly on first attempt:
-       - decisions merged into completed_work
-       - fillers filtered out
-       - consultative closure accepted.
+    2. Agent persists the research topic article into topics/.
+    3. A summary-only session_commit close succeeds writing only the raw
+       session log: the retired knowledge-session rejection (formerly in
+       validate_handoff_params) must NOT fire, and no handoffs/ artifact
+       is created.
     """
     init_project(tmp_path, profile="general", install_git_hooks_flag=False)
     wiki_root = tmp_path / ".brain-79"
+    downgrade_wiki_to_v3(wiki_root)
 
-    handoff_params: dict[str, Any] = {
-        "session_type": "research",
-        "summary": "Competitive research on multi-tenant SaaS pricing models and tier structures.",
-        "decisions": [
-            "Adopt tiered usage-based model over flat-rate pricing for scalability."
-        ],
-        "boot_instruction": "Consult topics/saas-pricing-models.md when scoping billing infrastructure.",
-        "open_questions": ["None."],
-        "next_steps": [
-            "Await next user instruction."
-        ],
-    }
-
-    # Step 1: Must be rejected because research article has not been written
-    with pytest.raises(ValueError) as excinfo:
-        write_handoff(wiki_root=wiki_root, **handoff_params)
-    assert "Unpersisted 'research' session blocked" in str(excinfo.value)
-
-    # Step 2: Agent writes the research article into topics/
+    # Step 1: Agent writes the research article into topics/
     topic_content = (
         "---\n"
         "type: topic\n"
@@ -247,20 +135,14 @@ def test_zero_code_research_persistence_and_handoff_ergonomics(tmp_path: Path) -
     warnings = check_file_health(wiki_root, "topics/saas-pricing-models.md", topic_content)
     assert warnings == []
 
-    # Step 3: Now the exact same handoff succeeds on the first try
-    rel_path = write_handoff(wiki_root=wiki_root, **handoff_params)
-    assert rel_path.startswith("handoffs/") and "/handoff-" in rel_path
-
-    # Inspect the saved handoff content
-    handoff_text = (wiki_root / rel_path).read_text(encoding="utf-8")
-    # Verify decisions was merged into Completed Work
-    assert "Adopt tiered usage-based model" in handoff_text
-    # Verify filler from open_questions was NOT added to Gotchas
-    assert "None." not in handoff_text
-    # Verify filler from next_steps was NOT added to Pending Work
-    assert "Await next user instruction" not in handoff_text
-    # Verify pending work section is omitted because next_steps filler was filtered out
-    assert "Trabajo pendiente" not in handoff_text
+    # Step 2: summary-only close succeeds (C-9) with no handoff artifact.
+    res = commit_session(
+        {"session_summary": "Competitive research on multi-tenant SaaS pricing models."},
+        wiki_root=wiki_root,
+    )
+    assert res["success"] is True
+    assert list((wiki_root / "_raw" / "sessions").glob("*.md"))
+    assert list((wiki_root / "handoffs").rglob("*.md")) == []
 
 
 def test_session_commit_with_research_article_and_aliases(tmp_path: Path) -> None:
@@ -287,19 +169,17 @@ def test_session_commit_with_research_article_and_aliases(tmp_path: Path) -> Non
         "next_steps": ["Esperar la siguiente instrucción."],
     }
 
-    receipt = commit_session(
-        wiki_root=wiki_root,
-        writes=[{"path": "topics/mercado-saas.md", "content": topic_content}],
-        handoff=handoff_dict,
-        session_summary="Investigación de SaaS completada.",
-    )
-
-    assert receipt["success"] is True
-    assert "topics/mercado-saas.md" in receipt["written_articles"]
-    assert receipt["handoff_path"] is not None
-    assert receipt["handoff_path"].startswith("handoffs/") and "/handoff-" in receipt["handoff_path"]
-    assert receipt["health_status"] == "ok"
-    assert receipt["warnings"] == []
+    # SPEC-202612 S1/C-2: a top-level handoff key rejects before any write.
+    with pytest.raises(ValueError, match="handoff"):
+        commit_session(
+            {
+                "writes": [{"path": "topics/mercado-saas.md", "content": topic_content}],
+                "handoff": handoff_dict,
+                "session_summary": "Investigación de SaaS completada.",
+            },
+            wiki_root=wiki_root,
+        )
+    assert not (wiki_root / "topics" / "mercado-saas.md").exists()
 
 
 def test_session_commit_concatenates_pending_aliases_without_loss(tmp_path: Path) -> None:
@@ -326,17 +206,16 @@ def test_session_commit_concatenates_pending_aliases_without_loss(tmp_path: Path
         "boot_instruction": "Continue with pipeline tasks.",
     }
 
-    receipt = commit_session(
-        wiki_root=wiki_root,
-        writes=[{"path": "topics/pipeline.md", "content": topic_content}],
-        handoff=handoff_dict,
-    )
-
-    assert receipt["success"] is True
-    handoff_text = (wiki_root / receipt["handoff_path"]).read_text(encoding="utf-8")
-    assert "Task from pending_work" in handoff_text
-    assert "Task from next_steps" in handoff_text
-    assert "Task from pending_tasks" in handoff_text
+    # SPEC-202612 S1/C-2: alias-carrying handoff keys reject pre-write.
+    with pytest.raises(ValueError, match="handoff"):
+        commit_session(
+            {
+                "writes": [{"path": "topics/pipeline.md", "content": topic_content}],
+                "handoff": handoff_dict,
+            },
+            wiki_root=wiki_root,
+        )
+    assert not (wiki_root / "topics" / "pipeline.md").exists()
 
     # Also test placeholder in pending_work does not shadow real task in next_steps
     handoff_placeholder_dict = {
@@ -346,64 +225,15 @@ def test_session_commit_concatenates_pending_aliases_without_loss(tmp_path: Path
         "next_steps": ["Real unshadowed task"],
         "boot_instruction": "Resume real task.",
     }
-    receipt2 = commit_session(
-        wiki_root=wiki_root,
-        writes=[{"path": "topics/pipeline2.md", "content": topic_content}],
-        handoff=handoff_placeholder_dict,
-    )
-    handoff_text2 = (wiki_root / receipt2["handoff_path"]).read_text(encoding="utf-8")
-    assert "Real unshadowed task" in handoff_text2
-    assert "None." not in handoff_text2
-
-
-def test_has_recent_wiki_writes_respects_previous_handoff_session_boundary(tmp_path: Path) -> None:
-    """_has_recent_wiki_writes uses latest handoff as session boundary, avoiding blind 30m window."""
-    import time
-    init_project(tmp_path, profile="general", install_git_hooks_flag=False)
-    wiki_root = tmp_path / ".brain-79"
-
-    # Session 1: create topic and close session with handoff
-    write_article(
-        "topics/session-1.md",
-        "---\ntype: topic\nsummary: session 1 notes\n---\n# Session 1\n\n## Overview\nNotes.",
-        wiki_root=wiki_root,
-    )
-    h1 = write_handoff(
-        session_type="general",
-        summary="Session 1 completed.",
-        boot_instruction="No pending tasks.",
-        wiki_root=wiki_root,
-    )
-    assert h1.startswith("handoffs/")
-
-    # Ensure timestamp advances
-    time.sleep(0.05)
-
-    # Session 2: no new articles written. A research handoff attempt must trigger unpersisted research guard!
-    with pytest.raises(ValueError) as excinfo:
-        write_handoff(
-            session_type="research",
-            summary="Session 2 unpersisted research attempt.",
-            boot_instruction="Sesión finalizada.",
+    with pytest.raises(ValueError, match="handoff"):
+        commit_session(
+            {
+                "writes": [{"path": "topics/pipeline2.md", "content": topic_content}],
+                "handoff": handoff_placeholder_dict,
+            },
             wiki_root=wiki_root,
         )
-    assert "Unpersisted 'research' session blocked" in str(excinfo.value)
-
-    # Now Session 2 writes a new article
-    time.sleep(0.05)
-    write_article(
-        "topics/session-2.md",
-        "---\ntype: topic\nsummary: session 2 findings\n---\n# Session 2\n\n## Overview\nFindings.",
-        wiki_root=wiki_root,
-    )
-    # Now it succeeds!
-    h2 = write_handoff(
-        session_type="research",
-        summary="Session 2 completed.",
-        boot_instruction="Sesión finalizada.",
-        wiki_root=wiki_root,
-    )
-    assert h2.startswith("handoffs/")
+    assert not (wiki_root / "topics" / "pipeline2.md").exists()
 
 
 def test_autofill_defaults_for_common_types(tmp_path: Path) -> None:
@@ -516,8 +346,11 @@ def test_server_tools_unpack_nested_proxy_args(tmp_path: Path, monkeypatch: pyte
             },
         },
     }
+    # SPEC-202612 S1/C-2: nested args carrying handoff abort naming it.
     commit_res = brain79_session_commit(args=nested_call)
-    assert "✅ Transaction Committed Successfully" in commit_res
+    assert "Transaction Committed Successfully" not in commit_res
+    assert "'handoff'" in commit_res
+    assert not (tmp_path / ".brain-79" / "topics" / "nested-commit.md").exists()
 
 
 def test_extended_handoff_aliases_merged_without_loss(tmp_path: Path) -> None:
@@ -546,29 +379,13 @@ def test_extended_handoff_aliases_merged_without_loss(tmp_path: Path) -> None:
         "boot_instruction": "Review topics/market-findings.md before planning launch.",
     }
 
-    from brain79.core.session_commit import commit_session
-    receipt = commit_session(
-        {"handoff": handoff_dict},
-        wiki_root=wiki_root,
-    )
-    assert receipt["handoff_path"] is not None
-
-    handoff_file = wiki_root / receipt["handoff_path"]
-    content = handoff_file.read_text(encoding="utf-8")
-
-    # Completed work contains findings and key decisions
-    assert "Finding 1: High customer demand" in content
-    assert "Decision 1: Focus on enterprise" in content
-
-    # Pending work contains open loops, action items, todo
-    assert "Loop 1: Follow up on survey" in content
-    assert "Action 1: Prepare report" in content
-    assert "Todo 1: Share slides" in content
-
-    # Gotchas contains risks and blockers
-    assert "Risk 1: Survey fatigue" in content
-    assert "Blocker 1: Data access pending" in content
-    assert "Risk 2: Timeline slippage" in content
+    # SPEC-202612 S1/C-2: the handoff commit input was removed; reject pre-write.
+    with pytest.raises(ValueError, match="handoff"):
+        commit_session(
+            {"handoff": handoff_dict},
+            wiki_root=wiki_root,
+        )
+    assert list((wiki_root / "handoffs").rglob("*.md")) == []
 
 
 def test_normalize_bullet_colons_sentence_case() -> None:

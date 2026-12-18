@@ -1,10 +1,9 @@
 ---
 profile: software
-schema_version: 3
+schema_version: 4
 last_updated: 2026-12-04
 index_layout: hierarchical
 unknown_key_policy: strict
-handoff_layout: scoped
 foundational_anchor_severity: info
 ---
 
@@ -21,7 +20,6 @@ Violations will be rejected at write time and reported by the linter.
 | Directory | Required `type` | Required Fields | Allowed Enums | Purpose |
 |-----------|-----------------|-----------------|---------------|---------|
 | `INDEX.md` | `navigation` | `type`, `last_updated` | — | Automated routing table only (no freeform prose) |
-| `handoffs/` | `handoff` | `type`, `session_type`, `previous_ref`, `last_updated` | `session_type`: feature, bugfix, research, brainstorming, architecture, refactor, maintenance, work, general, writing, analysis | Immutable session handoffs |
 | `product/` | `product` | `type`, `summary`, `last_updated` | — | Vision, domain, personas |
 | `architecture/` | `architecture` | `type`, `summary`, `stability`, `last_updated` | `stability`: experimental, stable, archived, legacy | Stack, patterns, topology |
 | `features/` | `feature` | `type`, `summary`, `status`, `version`, `last_updated` | `status`: planned, in_progress, shipped, deprecated, archived, legacy | Feature documentation |
@@ -33,7 +31,7 @@ Violations will be rejected at write time and reported by the linter.
 
 ### Frontmatter templates
 
-Optional fields accepted across types: `supersedes`, `related`, `owner`, `applies_to`, `applies_to_digest`, `applies_to_count`, `allow_overlapping_governance` (plus `summary` on `navigation` and `handoff`).
+Optional fields accepted across types: `supersedes`, `related`, `owner`, `applies_to`, `applies_to_digest`, `applies_to_count`, `allow_overlapping_governance` (plus `summary` on `navigation`).
 
 ```yaml
 # Feature (features/*.md)

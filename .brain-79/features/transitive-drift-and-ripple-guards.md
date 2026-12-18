@@ -25,7 +25,7 @@ related:
   - architecture/current-state.md
   - features/session-triage-and-research-persistence.md
   - features/polyglot-ast-guards-and-stats.md
-last_updated: 2026-11-27
+last_updated: 2026-12-18
 ---
 
 # Feature — Transitive drift detection, holistic ripple gates, anti-sprawl guards, and unbounded governing context
@@ -61,13 +61,13 @@ The Transitive Drift Detection and Ripple Guard subsystem prevents documentation
 ### 6. Session impact checklist (`curate.py`)
 - `prepare_curation_guide()` cross-references modified workspace files against governing articles, outputting a pre-commit checklist.
 
-### 7. Four-phase transaction pipeline & Hard Session Ripple Gate (`session_commit.py`)
-- Writes, edits, lockfile updates, and handoffs execute inside outer mutex `.brain-79/.locks/_transaction.lock`:
+### 7. Three-phase transaction pipeline & Hard Session Ripple Gate (`session_commit.py`)
+- Writes, edits, and lockfile updates execute inside outer mutex `.brain-79/.locks/_transaction.lock`:
   - **Pass 1**: in-memory syntax and schema pre-flight validation with legacy frontmatter digest stripping.
   - **Pass 2**: upfront `load_drift_lock()` check, Anti-sprawl check (2a), digest staging into `lock_staging` (2b), verified article review (2c), and **Hard Session Ripple Gate (2d)** evaluating `art_path in lock_staging["articles"]` or legacy `applies_to_digest` plus `"conflict": true` articles so hash-free frontmatter never disables `unresolved_session_ripple`.
   - **Zero-diff `verified_articles` & conflict blocking**: Pass 2c rejects `"conflict": true` entries with `verified_article_conflict_forbidden` (`strict`/`balanced`), updates only `lock_staging["articles"][v_path]` without modifying `.md` files (`writes`/`edits` take precedence if both name an article), and preserves `.md` `git diff` empty.
   - **Guard C (`core/ast_guards/`)**: `orchestrator.py` and `python_inspector.py` delegate baseline commit lookup to shared `resolve_article_baseline_commit()` with two-pass bounded first-parent history (`%P` parent resolution, migration-commit skipping, and article-only Pass 2 fallback).
-  - **Pass 3 & Pass 4**: atomic multi-file disk persistence and `.brain-79/drift.lock` write with full byte-for-byte rollback (including unlinking newly created `drift.lock` and snapshotting/restoring root `INDEX.md` plus all `<section>/INDEX*.md` on `OSError`/`TimeoutError`/`filelock.Timeout`, unlinking newly created index files), followed by post-persistence handoff emission (`schema_version: 2` scoped layout when `handoff_layout: scoped`). `drift.py` excludes `is_index_path()` from `applies_to` glob matching and `session_commit()` honors `assert_schema_writable()`.
+  - **Pass 3**: atomic multi-file disk persistence and `.brain-79/drift.lock` write with full byte-for-byte rollback (including unlinking newly created `drift.lock` and snapshotting/restoring root `INDEX.md` plus all `<section>/INDEX*.md` on `OSError`/`TimeoutError`/`filelock.Timeout`, unlinking newly created index files). `drift.py` excludes `is_index_path()` from `applies_to` glob matching and `session_commit()` honors `assert_schema_writable()`.
 
 ## Key invariants and error codes
 

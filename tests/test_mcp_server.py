@@ -124,9 +124,12 @@ def test_cli_removed_mcp_profile_and_env_var_ignored(
 def test_runtime_hints_and_templates_clean() -> None:
     """AC-5: core runtime hints and packaged templates contain zero pruned MCP tool or profile references."""
     repo_root = Path(__file__).resolve().parent.parent
+    # SPEC-202612 S4/C-8: the handoff module was deleted with the feature;
+    # it cannot carry runtime hints, so assert absence instead of scanning.
+    assert not (repo_root / "src" / "brain79" / "core" / "handoff.py").exists()
+    assert not (repo_root / "src" / "brain79" / "core" / "handoff_freshness.py").exists()
     files_to_scan = [
         repo_root / "src" / "brain79" / "core" / "orient.py",
-        repo_root / "src" / "brain79" / "core" / "handoff.py",
         repo_root / "src" / "brain79" / "core" / "bootstrap.py",
         repo_root / "src" / "brain79" / "templates" / "AGENTS.md",
         repo_root / "src" / "brain79" / "templates" / "SKILL.md",

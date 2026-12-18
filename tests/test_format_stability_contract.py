@@ -16,7 +16,6 @@ import pytest
 
 from brain79.core.doctor import run_doctor
 from brain79.core.frontmatter import (
-    CURRENT_HANDOFF_SCHEMA_VERSION,
     CURRENT_SCHEMA_VERSION,
     SchemaConfigError,
     clear_schema_cache,
@@ -24,14 +23,6 @@ from brain79.core.frontmatter import (
     load_active_schema,
     parse_frontmatter,
 )
-from brain79.core.handoff import (
-    _has_recent_wiki_writes,
-    _resolve_handoff_path,
-    purge_handoffs,
-    read_handoff,
-    write_handoff,
-)
-from brain79.core.handoff_freshness import compute_handoff_freshness, compute_wiki_digest
 from brain79.core.init_project import init_project, sync_schema_file, update_project
 from conftest import strip_seeded_foundational_articles
 from brain79.core.lint import collect_wiki_lint_results
@@ -58,6 +49,20 @@ def _run_cli(cwd: Path, *args: str, env_extra: dict[str, str] | None = None) -> 
     )
 
 
+def _downgrade_init_wiki_to_v3(wiki_root: Path) -> None:
+    """SPEC-202612 S2: fresh wikis are born at v4; legacy handoff-module
+    behavior is exercised on a downgraded v3 wiki (dual-read) instead."""
+    schema_path = wiki_root / "SCHEMA.md"
+    meta, body = parse_frontmatter(schema_path.read_text(encoding="utf-8"))
+    meta["schema_version"] = 3
+    meta["handoff_layout"] = "scoped"
+    schema_path.write_text(dump_frontmatter(meta, body), encoding="utf-8", newline="\n")
+    handoffs_dir = wiki_root / "handoffs"
+    handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (handoffs_dir / ".gitkeep").touch(exist_ok=True)
+    clear_schema_cache()
+
+
 def _git_init_and_commit(repo: Path) -> None:
     subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", "Test User"], cwd=repo, check=True, capture_output=True)
@@ -71,8 +76,8 @@ def _git_init_and_commit(repo: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_init_defaults_to_schema_version_3(tmp_path: Path) -> None:
-    """Fresh init_project() emits schema_version: 3, hierarchical, strict, scoped."""
+def test_init_defaults_to_schema_version_4(tmp_path: Path) -> None:
+    """Fresh init_project() emits schema_version: 4 (SPEC-202612 S2/C-4), hierarchical, strict, no handoff_layout."""
     for profile, enforcement in [("software", "strict"), ("software", "balanced"), ("general", "strict")]:
         proj = tmp_path / f"{profile}_{enforcement}"
         proj.mkdir()
@@ -81,16 +86,18 @@ def test_init_defaults_to_schema_version_3(tmp_path: Path) -> None:
         wiki_root = proj / ".brain-79"
         schema_text = (wiki_root / "SCHEMA.md").read_text(encoding="utf-8")
         meta, _ = parse_frontmatter(schema_text)
-        assert meta["schema_version"] == CURRENT_SCHEMA_VERSION == 3
+        assert meta["schema_version"] == CURRENT_SCHEMA_VERSION == 4
         assert meta["index_layout"] == "hierarchical"
         assert meta["unknown_key_policy"] == "strict"
-        assert meta["handoff_layout"] == "scoped"
+        assert "handoff_layout" not in meta
         assert meta["enforcement"] == enforcement
 
         active = load_active_schema(wiki_root)
-        assert active.schema_version == 3
+        assert active.schema_version == 4
         assert active.index_layout == "hierarchical"
-        assert active.handoff_layout == "scoped"
+        assert active.handoff_layout == "scoped"  # retained internal dual-read default (S2)
+        # Dual-read retention (S2): built-in registration stays so legacy
+        # v3 files validate; templates/writers no longer advertise it.
 
         ga = (wiki_root / ".gitattributes").read_text(encoding="utf-8")
         assert "INDEX.md merge=brain79-index" in ga
@@ -104,261 +111,80 @@ def test_init_defaults_to_schema_version_3(tmp_path: Path) -> None:
 
 
 def test_scoped_handoff_write_and_traversal_sanitization(tmp_path: Path) -> None:
-    """write_handoff() writes scoped schema_version: 2 files and sanitizes traversal."""
+    """SPEC-202612 S4/C-8 conversion: the handoff write module is deleted.
+
+    A legacy scoped handoff file seeded directly on a v3 wiki must not be
+    surfaced by orient, and the retired handoff-write/handoff-read CLI
+    subcommands remain unknown commands (exit 2).
+    """
     proj = tmp_path / "proj"
     proj.mkdir()
     init_project(proj, profile="software", auto_git_init=False)
     wiki_root = proj / ".brain-79"
+    _downgrade_init_wiki_to_v3(wiki_root)
 
-    rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Scoped handoff test",
-        completed_work=["Implemented feature X"],
-        pending_work=["Add tests"],
-        boot_instruction="Run pytest",
-        wiki_deviation_justification="No code changes yet",
-        agent_id="agent/../../escape",
-        wiki_root=wiki_root,
+    scoped = wiki_root / "handoffs" / "agent-escape" / "handoff-2026-12-01-000000-000-abcd.md"
+    scoped.parent.mkdir(parents=True, exist_ok=True)
+    scoped.write_text(
+        "---\n"
+        "type: handoff\n"
+        "schema_version: 2\n"
+        "summary: Scoped handoff test\n"
+        "session_type: feature\n"
+        "previous_ref: none\n"
+        "agent_id: agent/../../escape\n"
+        "last_updated: 2026-12-01\n"
+        "---\n\n"
+        "# Scoped handoff test\n\nImplemented feature X. Run pytest.\n",
+        encoding="utf-8",
     )
-    assert re.fullmatch(
-        r"handoffs/agent-escape/handoff-\d{4}-\d{2}-\d{2}-\d{6}-\d{3}-[0-9a-f]{4}\.md",
-        rel,
-    ), f"Unexpected scoped handoff path: {rel}"
+    assert scoped.is_file()
 
-    written = wiki_root / rel
-    assert written.is_file()
-    meta, _ = parse_frontmatter(written.read_text(encoding="utf-8"))
-    assert meta["schema_version"] == CURRENT_HANDOFF_SCHEMA_VERSION == 2
-    assert meta["agent_id"] == "agent/../../escape"
-
-    # Pure traversal / empty falls back to "default"
-    rel_default = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Traversal fallback test",
-        completed_work=["Checked fallback"],
-        pending_work=["Continue"],
-        boot_instruction="Check default",
-        wiki_deviation_justification="No code changes yet",
-        agent_id="../../..",
-        wiki_root=wiki_root,
-    )
-    assert rel_default.startswith("handoffs/default/handoff-")
-
-    # CLI --agent-id and BRAIN79_AGENT_ID fallback
-    summary_f = tmp_path / "cli_sum.txt"
-    boot_f = tmp_path / "cli_boot.txt"
-    just_f = tmp_path / "cli_just.txt"
-    summary_f.write_text("CLI agent handoff", encoding="utf-8")
-    boot_f.write_text("Read CLI", encoding="utf-8")
-    just_f.write_text("CLI test", encoding="utf-8")
-    proc_w = _run_cli(
-        proj,
-        "handoff-write",
-        "--session-type",
-        "feature",
-        "--summary-file",
-        str(summary_f),
-        "--completed-work",
-        "CLI step",
-        "--pending-work",
-        "Next step",
-        "--boot-instruction-file",
-        str(boot_f),
-        "--wiki-deviation-justification-file",
-        str(just_f),
-        "--agent-id",
-        "cli_worker/01",
-    )
-    assert proc_w.returncode == 0, proc_w.stderr
-    assert "handoffs/cli_worker-01/handoff-" in proc_w.stdout
+    proc_w = _run_cli(proj, "handoff-write", "--session-type", "feature")
+    assert proc_w.returncode == 2, proc_w.stderr
+    assert "Unknown command" in proc_w.stderr
 
     proc_r = _run_cli(proj, "handoff-read", "--agent-id", "cli_worker/01")
-    assert proc_r.returncode == 0, proc_r.stderr
-    assert "CLI agent handoff" in proc_r.stdout
+    assert proc_r.returncode == 2, proc_r.stderr
+    assert "Unknown command" in proc_r.stderr
 
     proc_o = _run_cli(proj, "orient", env_extra={"BRAIN79_AGENT_ID": "agent/../../escape"})
     assert proc_o.returncode == 0, proc_o.stderr
-    assert "Scoped handoff test" in proc_o.stdout
-
-
-def test_scoped_handoff_worktree_id_and_recency_discovery(tmp_path: Path) -> None:
-    """Linked worktrees auto-populate worktree_id; discovery uses recency and prefers agent -> worktree -> branch."""
-    main_repo = tmp_path / "main_repo"
-    main_repo.mkdir()
-    init_project(main_repo, profile="software", auto_git_init=False)
-
-    wt_dir = tmp_path / "wt_alpha"
-    wt_dir.mkdir()
-    init_project(wt_dir, profile="software", auto_git_init=False)
-    # Linked Git worktree marker (.git file pointing via gitdir:)
-    gitdir_target = main_repo / ".git" / "worktrees" / "wt_alpha"
-    gitdir_target.mkdir(parents=True, exist_ok=True)
-    (wt_dir / ".git").write_text(f"gitdir: {gitdir_target.as_posix()}\n", encoding="utf-8")
-    wt_wiki = wt_dir / ".brain-79"
-    assert (wt_dir / ".git").is_file()
-
-    # Legacy flat handoff (older)
-    legacy_path = wt_wiki / "handoffs" / "2026-01-10-120000-legacy.md"
-    legacy_path.write_text(
-        dump_frontmatter(
-            {
-                "type": "handoff",
-                "session_type": "feature",
-                "previous_ref": "none",
-                "created_at": "2026-01-10T12:00:00Z",
-                "last_updated": "2026-01-10",
-                "git_branch": "feat/wt",
-                "git_head": "0000000",
-                "schema_version": 1,
-            },
-            "# Handoff — legacy\n\n## Immediate context\n\nLegacy flat handoff.\n",
-        ),
-        encoding="utf-8",
-        newline="\n",
-    )
-
-    # Scoped handoff from another agent (newer than legacy, older than wt handoff)
-    other_rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Other agent handoff",
-        completed_work=["Work A"],
-        pending_work=["Next A"],
-        boot_instruction="Boot A",
-        wiki_deviation_justification="Test",
-        agent_id="zzz-other",
-        worktree_id="wt-other0000000",
-        wiki_root=wt_wiki,
-    )
-    assert other_rel.startswith("handoffs/zzz-other/")
-
-    # Scoped handoff inside linked worktree (no explicit worktree_id -> auto wt-<12-hex>)
-    wt_rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Worktree auto handoff",
-        completed_work=["Work B"],
-        pending_work=["Next B"],
-        boot_instruction="Boot B",
-        wiki_deviation_justification="Test",
-        agent_id="aaa-worker",
-        wiki_root=wt_wiki,
-    )
-    wt_meta, _ = parse_frontmatter((wt_wiki / wt_rel).read_text(encoding="utf-8"))
-    expected_wt_id = f"wt-{hashlib.sha256(wt_dir.resolve().as_posix().encode('utf-8')).hexdigest()[:12]}"
-    assert wt_meta["worktree_id"] == expected_wt_id
-
-    # Explicit legacy flat ref resolution
-    resolved_legacy = _resolve_handoff_path("2026-01-10-120000-legacy.md", wiki_root=wt_wiki)
-    assert resolved_legacy == legacy_path.resolve()
-
-    # Agent preference overrides newer non-matching handoffs
-    resolved_other = _resolve_handoff_path("latest", wiki_root=wt_wiki, agent_id="zzz-other")
-    assert resolved_other == (wt_wiki / other_rel).resolve()
-
-    # Without agent_id, inside linked worktree prefers matching worktree_id over non-matching
-    resolved_wt = _resolve_handoff_path("latest", wiki_root=wt_wiki)
-    assert resolved_wt == (wt_wiki / wt_rel).resolve()
-
-
-def test_handoff_freshness_ancestor_walk_and_index_exclusion(tmp_path: Path) -> None:
-    """compute_handoff_freshness(..., wiki_root=None) walks ancestors to 'handoffs' and ignores is_index_path()."""
-    proj = tmp_path / "proj"
-    proj.mkdir()
-    custom_wiki = proj / "custom_wiki"
-    custom_wiki.mkdir()
-    (custom_wiki / "SCHEMA.md").write_text(
-        "---\nprofile: software\nschema_version: 3\nenforcement: strict\n---\n\n# Schema\n",
-        encoding="utf-8",
-    )
-    (custom_wiki / "INDEX.md").write_text("---\ntype: navigation\nlast_updated: 2026-12-01\n---\n\n# Index\n", encoding="utf-8")
-    (custom_wiki / "features").mkdir()
-    auth_file = custom_wiki / "features" / "auth.md"
-    auth_file.write_text(
-        "---\ntype: feature\nsummary: auth\nstatus: shipped\nversion: 1.0.0\nlast_updated: 2026-12-01\n---\n\n# Auth\n\n## Overview\n\nAuth.\n",
-        encoding="utf-8",
-    )
-    past = datetime.now(UTC).timestamp() - 10.0
-    os.utime(auth_file, (past, past))
-    os.utime(custom_wiki / "SCHEMA.md", (past, past))
-    os.utime(custom_wiki / "INDEX.md", (past, past))
-    clear_schema_cache()
-
-    rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Custom wiki root handoff",
-        completed_work=["Auth docs"],
-        pending_work=["None"],
-        boot_instruction="Check auth",
-        wiki_deviation_justification="Test",
-        agent_id="custom_agent",
-        wiki_root=custom_wiki,
-    )
-    handoff_file = custom_wiki / rel
-
-    digest_before = compute_wiki_digest(custom_wiki)
-    # Regenerating hierarchical indexes must not change wiki_digest or freshness
-    regenerate_index_navigation(custom_wiki)
-    assert (custom_wiki / "features" / "INDEX.md").is_file()
-    digest_after = compute_wiki_digest(custom_wiki)
-    assert digest_before == digest_after
-
-    freshness = compute_handoff_freshness(handoff_file, wiki_root=None)
-    assert freshness.state == "fresh"
-    assert freshness.changed_wiki_articles == []
-    assert _has_recent_wiki_writes(custom_wiki) is False
+    assert "Scoped handoff test" not in proc_o.stdout
+    assert "Active handoff state" not in proc_o.stdout
 
 
 def test_purge_handoffs_and_doctor_hygiene_recursive(tmp_path: Path) -> None:
-    """purge_handoffs(apply=True) cleans nested scopes, stray files, locks, and preserves .gitkeep."""
+    """SPEC-202612 S4/C-8+C-7 conversion: purge_handoffs is deleted with the
+    handoff module. Nested legacy handoff files seeded directly on a v3
+    wiki yield exactly one legacy_schema_migration warning from doctor,
+    and a read-only doctor run leaves the tree untouched (removal happens
+    only via the C-6 migrate path, covered by the migrate tests)."""
     proj = tmp_path / "proj"
     proj.mkdir()
     init_project(proj, profile="software", auto_git_init=False)
     wiki_root = proj / ".brain-79"
+    _downgrade_init_wiki_to_v3(wiki_root)
 
-    rel1 = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Agent 1",
-        completed_work=["A"],
-        pending_work=["B"],
-        boot_instruction="C",
-        wiki_deviation_justification="D",
-        agent_id="alpha",
-        wiki_root=wiki_root,
+    rel1 = "handoffs/alpha/handoff-2026-12-01-000000-000-abcd.md"
+    seeded = wiki_root / rel1
+    seeded.parent.mkdir(parents=True, exist_ok=True)
+    seeded.write_text(
+        "---\ntype: handoff\nsummary: Agent 1\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-12-01\n---\n\n# Agent 1\n",
+        encoding="utf-8",
     )
     stray = wiki_root / "handoffs" / "alpha" / "stray.txt"
     stray.write_text("stray", encoding="utf-8")
-    lock_file = wiki_root / ".locks" / "handoffs__alpha__test.lock"
-    lock_file.parent.mkdir(parents=True, exist_ok=True)
-    lock_file.write_text("", encoding="utf-8")
 
-    # Doctor sees the nested handoff
     doc = run_doctor(proj)
-    hygiene = [c for c in doc.checks if c.category == "handoff_hygiene"]
-    assert hygiene and "1 total handoffs" in hygiene[0].message
+    hygiene = [c for c in doc.checks if c.category == "legacy_schema_migration"]
+    assert len(hygiene) == 1 and hygiene[0].status == "warning"
+    assert "migrate" in f"{hygiene[0].message} {hygiene[0].actionable or ''}".lower()
 
-    dry_rep = purge_handoffs(wiki_root, apply=False)
-    assert "DRY RUN" in dry_rep
-    assert rel1 in dry_rep
-    assert "handoffs/alpha/stray.txt" in dry_rep
-    assert (wiki_root / rel1).is_file()
-
-    apply_rep = purge_handoffs(wiki_root, apply=True)
-    assert "APPLIED" in apply_rep
-    assert not (wiki_root / rel1).exists()
-    assert not stray.exists()
-    assert not (wiki_root / "handoffs" / "alpha").exists()
-    assert not lock_file.exists()
+    # Read-only doctor does not delete or move legacy files.
+    assert seeded.is_file()
+    assert stray.is_file()
     assert (wiki_root / "handoffs" / ".gitkeep").is_file()
-
-
-# ---------------------------------------------------------------------------
-# AC-10: Lossless cross-day idempotent migrate --apply, doctor/orient skew, v2/v99, ADR-024
-# ---------------------------------------------------------------------------
 
 
 def test_migrate_dry_run_and_lossless_cross_day_idempotent_apply(tmp_path: Path) -> None:
@@ -407,7 +233,9 @@ def test_migrate_dry_run_and_lossless_cross_day_idempotent_apply(tmp_path: Path)
         wiki_root=wiki_root,
     )
     flat_handoff = wiki_root / "handoffs" / "handoff-2026-11-01-100000-000.md"
+    flat_handoff.parent.mkdir(parents=True, exist_ok=True)
     flat_handoff.write_text("---\ntype: handoff\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-11-01\n---\n\n# Handoff\n", encoding="utf-8")
+    flat_handoff_bytes = flat_handoff.read_bytes()
     drift_lock_before = (wiki_root / "drift.lock").read_text(encoding="utf-8")
 
     # Dry-run: reports planned transitions, zero disk mutations
@@ -426,9 +254,9 @@ def test_migrate_dry_run_and_lossless_cross_day_idempotent_apply(tmp_path: Path)
 
     schema_after_1 = (wiki_root / "SCHEMA.md").read_text(encoding="utf-8")
     s_meta, s_body = parse_frontmatter(schema_after_1)
-    assert s_meta["schema_version"] == 3
+    assert s_meta["schema_version"] == 4
     assert s_meta["index_layout"] == "hierarchical"
-    assert s_meta["handoff_layout"] == "scoped"
+    assert "handoff_layout" not in s_meta
     assert s_meta["unknown_key_policy"] == "strict"
     assert s_meta["enforcement"] == "balanced"
     assert s_meta["backlink_label"] == "← Return to Hub"
@@ -440,7 +268,11 @@ def test_migrate_dry_run_and_lossless_cross_day_idempotent_apply(tmp_path: Path)
 
     assert (wiki_root / "features" / "INDEX.md").is_file()
     assert (wiki_root / "drift.lock").read_text(encoding="utf-8") == drift_lock_before
-    assert flat_handoff.is_file()
+    # SPEC-202612 S3/C-6: the legacy file is preserved verbatim under
+    # _raw/sessions/ and the handoffs/ tree is removed after the copy.
+    assert not flat_handoff.exists()
+    preserved = wiki_root / "_raw" / "sessions" / "handoff-2026-11-01-100000-000.md"
+    assert preserved.read_bytes() == flat_handoff_bytes
     auth_meta, _ = parse_frontmatter((wiki_root / "features" / "auth.md").read_text(encoding="utf-8"))
     assert auth_meta["x_meta"] == {"owner": "sec", "tier": 1}
 
@@ -494,7 +326,8 @@ def test_doctor_and_orient_schema_version_skew(tmp_path: Path) -> None:
     doc_fix = run_doctor(proj, fix=True, force=True)
     assert doc_fix.exit_code == 0
     s_meta, _ = parse_frontmatter((wiki_root / "SCHEMA.md").read_text(encoding="utf-8"))
-    assert s_meta["schema_version"] == 3
+    assert s_meta["schema_version"] == 4
+    assert "handoff_layout" not in s_meta
 
 
 def test_v2_dual_read_and_v3_hierarchical_golden_contract(tmp_path: Path) -> None:
@@ -632,8 +465,8 @@ def test_v99_forward_compat_all_12_mutators_fail_closed(tmp_path: Path) -> None:
         ("edit", "topics/t.md", "--old", "a", "--new", "b"),
         ("write", "topics/t.md", "--content-file", str(draft)),
         ("write-many", "--file", str(batch)),
-        ("handoff-write", "--session-type", "feature", "--summary-file", str(raw_in), "--completed-work", "a", "--pending-work", "b", "--boot-instruction-file", str(raw_in), "--wiki-deviation-justification-file", str(raw_in)),
-        ("handoff-purge", "--apply"),
+        # SPEC-202612 S1/C-3: handoff-write/handoff-purge are unknown commands
+        # (exit 2, covered by test_handoff_removal AC-3), not mutators.
         ("ingest", "--session-summary-file", str(raw_in)),
         ("navigate", "--regenerate"),
         ("migrate", "--apply"),
@@ -705,94 +538,3 @@ def test_f17_update_project_and_doctor_fix_upgrade_v2_flat_to_hierarchical(tmp_p
     assert "## Changes (0)" in migrate_wiki(w2, dry_run=False)
 
 
-def test_f18_handoff_yaml_scalar_quoting_prevents_injection_and_coercion(tmp_path: Path) -> None:
-    """F-18: write_handoff() quotes YAML scalars so ':', '007', and newlines cannot inject or coerce."""
-    proj = tmp_path / "yaml_proj"
-    proj.mkdir()
-    init_project(proj, profile="software", auto_git_init=False)
-    wiki_root = proj / ".brain-79"
-
-    for dangerous in ("agent: 1", "007", "worker\nx_pwned: true"):
-        rel = write_handoff(
-            session_type="feature",
-            previous_handoff_ref="none",
-            summary="YAML scalar test",
-            completed_work=["Checked quoting"],
-            pending_work=["None"],
-            boot_instruction="Verify",
-            wiki_deviation_justification="Test",
-            agent_id=dangerous,
-            wiki_root=wiki_root,
-        )
-        fm, _ = parse_frontmatter((wiki_root / rel).read_text(encoding="utf-8"))
-        assert fm["agent_id"] == dangerous
-        assert isinstance(fm["agent_id"], str)
-        assert "x_pwned" not in fm
-
-
-def test_f19_resolve_scoped_prefix_and_reject_traversal(tmp_path: Path) -> None:
-    """F-19: _resolve_handoff_path() resolves <scope>/<stem_prefix> and rejects '..' traversal."""
-    proj = tmp_path / "prefix_proj"
-    proj.mkdir()
-    init_project(proj, profile="software", auto_git_init=False)
-    wiki_root = proj / ".brain-79"
-
-    rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Scoped prefix test",
-        completed_work=["Done"],
-        pending_work=["Next"],
-        boot_instruction="Resume",
-        wiki_deviation_justification="Test",
-        agent_id="agent_a",
-        wiki_root=wiki_root,
-    )
-    # Strip -<rand4>.md to test scoped prefix resolution
-    scoped_prefix = rel.removeprefix("handoffs/").rsplit("-", 1)[0]
-    resolved = _resolve_handoff_path(scoped_prefix, wiki_root=wiki_root)
-    assert resolved == (wiki_root / rel).resolve()
-
-    with pytest.raises(FileNotFoundError):
-        _resolve_handoff_path("agent_a/../../etc/passwd", wiki_root=wiki_root)
-
-
-def test_f20_custom_wiki_code_digest_parity_and_exact_agent_id_precedence(tmp_path: Path) -> None:
-    """F-20: compute_code_digest uses wiki_root and exact agent_id beats unattributed scope-dir match."""
-    proj = tmp_path / "custom_proj"
-    proj.mkdir()
-    (proj / "src").mkdir()
-    (proj / "src" / "mod.py").write_text("x = 1\n", encoding="utf-8")
-    custom_wiki = proj / "custom_wiki"
-    custom_wiki.mkdir()
-    (custom_wiki / "SCHEMA.md").write_text(
-        "---\nprofile: software\nschema_version: 3\nenforcement: strict\n---\n\n# Schema\n",
-        encoding="utf-8",
-    )
-    (custom_wiki / "INDEX.md").write_text("---\ntype: navigation\nlast_updated: 2026-12-01\n---\n\n# Index\n", encoding="utf-8")
-    clear_schema_cache()
-
-    rel = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Custom wiki parity",
-        completed_work=["Checked"],
-        pending_work=["Next"],
-        boot_instruction="Go",
-        wiki_deviation_justification="Test",
-        agent_id="main",
-        wiki_root=custom_wiki,
-    )
-    # Create an unattributed newer handoff in handoffs/main/ (no agent_id key)
-    unattributed = custom_wiki / "handoffs" / "main" / "handoff-2099-01-01-000000-000-ffff.md"
-    unattributed.write_text(
-        "---\ntype: handoff\nsession_type: feature\nprevious_ref: none\ncreated_at: 2099-01-01T00:00:00Z\nlast_updated: 2099-01-01\n---\n\n# Unattributed\n",
-        encoding="utf-8",
-    )
-    # Exact agent_id="main" must resolve to rel, not unattributed
-    assert _resolve_handoff_path("latest", wiki_root=custom_wiki, agent_id="main") == (custom_wiki / rel).resolve()
-    # And custom_wiki write_handoff code_digest must match compute_handoff_freshness
-    past = datetime.now(UTC).timestamp() - 10.0
-    os.utime(custom_wiki / "SCHEMA.md", (past, past))
-    os.utime(custom_wiki / "INDEX.md", (past, past))
-    assert compute_handoff_freshness(custom_wiki / rel, wiki_root=custom_wiki).state == "fresh"

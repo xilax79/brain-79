@@ -70,4 +70,6 @@ Phase 22 closure (2026-12-17): documentation updated for the hot-path performanc
 
 Phase 22 fix-s5-c3 (2026-12-17): documentation updated for the wiki `.cache/` enumeration exclusion governed here (added public symbol 'def is_wiki_cache_path' in src/brain79/core/navigation.py.); digests restamped by this commit. See `features/hot-path-performance.md`.
 
+SPEC-202612 S5 (2026-12-18): documentation updated for the session-transition removal governed here (orient no longer surfaces transition state; see ADR-025 and `features/session-triage-and-research-persistence.md`); digests restamped by this commit.
+
 [← Back to Index](../INDEX.md)

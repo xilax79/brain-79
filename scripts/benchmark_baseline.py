@@ -13,7 +13,6 @@ if str(_REPO_ROOT) not in sys.path:
 
 from brain79.config import get_project_root, get_wiki_root, set_project_root
 from brain79.core.curate import prepare_curation_guide
-from brain79.core.handoff import write_handoff
 from brain79.core.lint import lint_wiki
 from brain79.core.lint_organizational import lint_organizational
 from brain79.core.navigation import (
@@ -76,17 +75,26 @@ def check_handoff_navigation_pollution() -> bool:
         set_project_root(tmp_project)
 
         try:
-            # Write a handoff
-            write_handoff(
-                session_type="feature",
-                previous_handoff_ref="none",
-                summary="Handoff test",
-                completed_work=["Task 1"],
-                pending_work=["Task 2"],
-                knowledge_pending_promotion=["Knowledge 1"],
-                resources=["Doc 1"],
-                gotchas=["Gotcha 1"],
-                boot_instruction="Boot test Task 2",
+            # SPEC-202612 S4/F-15: handoff module deleted; seed a legacy
+            # handoff file directly (valid frontmatter under handoffs/).
+            _handoffs_dir = tmp_wiki / "handoffs"
+            _handoffs_dir.mkdir(parents=True, exist_ok=True)
+            (_handoffs_dir / "handoff-seed.md").write_text(
+                "---\n"
+                "type: handoff\n"
+                "summary: Handoff test\n"
+                "session_type: feature\n"
+                "previous_ref: none\n"
+                "last_updated: 2026-12-01\n"
+                "---\n\n"
+                "# Handoff test\n\n"
+                "## Completed work\n\n- Task 1\n\n"
+                "## Pending work\n\n- Task 2\n\n"
+                "## Knowledge pending promotion\n\n- Knowledge 1\n\n"
+                "## Resources\n\n- Doc 1\n\n"
+                "## Gotchas\n\n- Gotcha 1\n\n"
+                "## Boot instruction\n\nBoot test Task 2\n",
+                encoding="utf-8",
             )
 
             reg = load_registry(tmp_wiki)

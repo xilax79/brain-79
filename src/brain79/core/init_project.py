@@ -14,7 +14,6 @@ from brain79.core.locks import cleanup_legacy_inline_locks
 WIKI_DIRS_SOFTWARE = [
     "_raw/sessions",
     "_raw/commits",
-    "handoffs",
     "product",
     "architecture",
     "features",
@@ -29,7 +28,6 @@ WIKI_DIRS = WIKI_DIRS_SOFTWARE
 WIKI_DIRS_GENERAL = [
     "_raw/sessions",
     "_raw/commits",
-    "handoffs",
     "context",
     "topics",
     "decisions",
@@ -97,7 +95,6 @@ GITATTRIBUTES_RULES: tuple[str, ...] = (
     "*/INDEX-[0-9a-f].md merge=brain79-index",
     DRIFT_LOCK_GITATTRIBUTES_LINE,
     "_raw/** !merge",
-    "handoffs/** !merge",
 )
 
 
@@ -138,7 +135,7 @@ def sync_git_merge_driver(
     # 2. Configure local .git/config merge drivers if inside a Git repository and install=True
     if install:
         from brain79.core.git_ops import git_config_get_local, git_config_set_local
-        from brain79.core.handoff_freshness import is_git_workspace
+        from brain79.core.git_workspace import is_git_workspace
 
         if is_git_workspace(project_root):
             drivers = (
@@ -218,8 +215,51 @@ def sync_agents_manifest(
     )
 
 
+def _v3_to_v4_schema_text(content: str) -> str:
+    """Line-level v3->v4 SCHEMA rewrite (SPEC-202612 C-6): bump only the
+    `schema_version` value to 4, drop the `handoff_layout` frontmatter
+    line and any `` `handoffs/` `` managed-directory table row, and keep
+    every other byte (order, spacing, line endings, extensions) intact.
+    No YAML round-trip, no `last_updated` bump, and no synthesized keys on
+    this path (subtraction-only): a minimal v3 SCHEMA missing
+    `index_layout`/`unknown_key_policy` stays missing them, and the
+    up-to-date check in `sync_schema_file` tolerates their absence so a
+    second apply stays a no-op. A UTF-8 BOM before the opening delimiter
+    is detected and preserved byte-for-byte."""
+    out: list[str] = []
+    in_frontmatter = False
+    seen_opening = False
+    for line in content.splitlines(keepends=True):
+        stripped = line.strip()
+        if not seen_opening and stripped.lstrip("\ufeff") == "---":
+            seen_opening = True
+            in_frontmatter = True
+            out.append(line)
+            continue
+        if in_frontmatter and stripped == "---":
+            in_frontmatter = False
+            out.append(line)
+            continue
+        if in_frontmatter:
+            if re.match(r"^handoff_layout\s*:", line):
+                continue
+            version_match = re.match(r"^(schema_version\s*:\s*)3(?=\s*(?:#.*)?(?:\r?\n)?$)", line)
+            if version_match:
+                line = line[: version_match.start(1)] + f"{version_match.group(1)}4" + line[version_match.end() :]
+            out.append(line)
+            continue
+        if line.lstrip().startswith("|") and "`handoffs/`" in line:
+            continue
+        out.append(line)
+    return "".join(out)
+
+
 def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]:
-    """Upgrade .brain-79/SCHEMA.md to schema_version 3 while preserving custom types and extensions."""
+    """Upgrade .brain-79/SCHEMA.md to schema_version 4 while preserving custom types and extensions.
+
+    The retired `handoff_layout` key is stripped (schema v4 carries no
+    handoff element); all other keys and extensions are preserved.
+    """
     schema_path = wiki_root / "SCHEMA.md"
     if not schema_path.exists():
         return False, "SCHEMA.md does not exist"
@@ -242,13 +282,26 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
         existing_body = content
 
     raw_ver = meta.get("schema_version", 1)
+    if isinstance(raw_ver, int) and not isinstance(raw_ver, bool) and raw_ver == 3:
+        # C-6 byte-preservation path: line-level v3->v4 rewrite only. Read
+        # with newline="" so CRLF endings (and any BOM) survive untouched;
+        # the default text mode would normalize CRLF to LF (F-8).
+        with schema_path.open("r", encoding="utf-8", newline="") as handle:
+            raw_content = handle.read()
+        new_content = _v3_to_v4_schema_text(raw_content)
+        if new_content == raw_content:
+            return False, "SCHEMA.md is already up-to-date"
+        if not dry_run:
+            with schema_path.open("w", encoding="utf-8", newline="") as handle:
+                handle.write(new_content)
+        return True, f"upgraded SCHEMA.md to schema_version {CURRENT_SCHEMA_VERSION} with preserved extensions"
     if (
         isinstance(raw_ver, int)
         and not isinstance(raw_ver, bool)
         and raw_ver >= CURRENT_SCHEMA_VERSION
-        and "index_layout" in meta
-        and "unknown_key_policy" in meta
-        and "handoff_layout" in meta
+        # F-13: absence of index_layout/unknown_key_policy is tolerated so
+        # a minimal-schema v3->v4 rewrite stays a no-op on the second pass.
+        and "handoff_layout" not in meta
     ):
         return False, "SCHEMA.md is already up-to-date"
 
@@ -271,7 +324,7 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
     meta["schema_version"] = CURRENT_SCHEMA_VERSION
     meta.setdefault("index_layout", "hierarchical")
     meta.setdefault("unknown_key_policy", "strict")
-    meta.setdefault("handoff_layout", "scoped")
+    meta.pop("handoff_layout", None)
     meta["last_updated"] = today
 
     new_content = dump_frontmatter(meta, template_body)
@@ -578,13 +631,11 @@ def sync_git_hooks(project_root: Path, install: bool = True, dry_run: bool = Fal
 def update_project(
     project_root: Path,
     dry_run: bool = False,
-    commit_transition: bool = False,
     include_desktop: bool = False,
     desktop_config_dir: Path | None = None,
     install_lifecycle_hooks: bool = False,
 ) -> dict[str, Any]:
     """Non-destructively upgrade project templates, schemas, and multi-harness registrations."""
-    from brain79 import __version__
     from brain79.core.migration import migrate_wiki
 
     wiki_root = project_root / ".brain-79"
@@ -599,6 +650,12 @@ def update_project(
         assert_schema_writable(wiki_root)
 
     manifest_updated, m_msg = sync_agents_manifest(project_root, dry_run=dry_run)
+    # F-10: run the C-6 migration BEFORE the standalone SCHEMA sync so a
+    # copy failure leaves SCHEMA untouched and an empty legacy handoffs/
+    # tree is removed while the v3 trigger still exists (migrate parity
+    # for doctor --fix / update-project). migrate_wiki performs the
+    # SCHEMA rewrite itself; the sync below then reports up-to-date.
+    migration_report = migrate_wiki(wiki_root, dry_run=dry_run)
     schema_updated, s_msg = sync_schema_file(wiki_root, dry_run=dry_run)
     if schema_updated and not dry_run:
         from brain79.core.frontmatter import clear_schema_cache
@@ -635,25 +692,6 @@ def update_project(
 
     git_hook_updated, g_msg = sync_git_hooks(project_root, dry_run=dry_run)
     merge_driver_updated, md_msg = sync_git_merge_driver(project_root, install=True, dry_run=dry_run)
-    migration_report = migrate_wiki(wiki_root, dry_run=dry_run)
-
-    transition_ref = None
-    if commit_transition and not dry_run:
-        from brain79.core.handoff import write_handoff
-
-        transition_ref = write_handoff(
-            session_type="maintenance",
-            summary=f"Upgraded project protocol to brain79 v{__version__}",
-            completed_work=[
-                m_msg,
-                s_msg,
-                f"Synchronized {len(mcp_configs)} MCP configs",
-                g_msg,
-            ],
-            pending_work=["Proceed with active development"],
-            boot_instruction="Project protocol upgraded; proceed with active tasks.",
-            wiki_root=wiki_root,
-        )
 
     return {
         "status": "ok",
@@ -669,7 +707,6 @@ def update_project(
         "merge_driver_updated": merge_driver_updated,
         "merge_driver": md_msg,
         "migration_report": migration_report,
-        "transition_handoff": transition_ref,
     }
 
 
@@ -865,7 +902,7 @@ def init_project(
     if profile_clean == "software" and auto_git_init:
         git_dir = project_root / ".git"
         if not git_dir.exists():
-            from brain79.core.handoff_freshness import is_git_workspace
+            from brain79.core.git_workspace import is_git_workspace
             if not is_git_workspace(project_root):
                 try:
                     from brain79.core.git_ops import git_init
@@ -896,8 +933,8 @@ def init_project(
             schema_content = schema_content.replace("enforcement: strict", f"enforcement: {enforcement_clean}", 1)
         else:
             schema_content = schema_content.replace(
-                "schema_version: 3\n",
-                f"schema_version: 3\nenforcement: {enforcement_clean}\n",
+                "schema_version: 4\n",
+                f"schema_version: 4\nenforcement: {enforcement_clean}\n",
                 1,
             )
     (wiki_root / "SCHEMA.md").write_text(schema_content, encoding="utf-8", newline="\n")

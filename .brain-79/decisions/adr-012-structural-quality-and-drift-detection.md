@@ -76,4 +76,8 @@ SPEC-021 Stage 2: primary-only `unanchored_product_article` lint (schema severit
 
 Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (changed public signature for 'class WorkspaceIndex' in src/brain79/core/drift.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
 
+SPEC-202612 S5 (2026-12-18): documentation updated for the session-transition removal governed here (legacy schema-v3 wikis remain readable and lint-clean of legacy-layout errors; see ADR-025); digests restamped by this commit.
+
+SPEC-202612 Q-1 (2026-12-18): schema introspection is now v4-scoped — `get_schema_documentation()` omits the retired `handoff` type on `schema_version >= 4` wikis (full listing and `--type handoff`, which mirrors unknown types), while the type stays registered for v3 dual-read validation and v3 introspection is unchanged; digests restamped by this commit.
+
 [← Back to Index](../INDEX.md)

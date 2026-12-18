@@ -202,32 +202,29 @@ def test_cli_handoff_write_and_read(
     boot_file = tmp_path / "boot.txt"
     boot_file.write_text("No hay tareas pendientes por hacer.", encoding="utf-8")
 
-    code_w = run_cli(
-        "handoff-write",
-        [
-            "--session-type",
-            "feature",
-            "--summary-file",
-            str(sum_file),
-            "--boot-instruction-file",
-            str(boot_file),
-            "--completed-work",
-            "CLI subcommands",
-            "Tests",
-        ],
-    )
-    assert code_w == 0
-    captured_w = capsys.readouterr()
-    saved_rel = captured_w.out.strip()
-    assert saved_rel.startswith("handoffs/") and "/handoff-" in saved_rel
+    # SPEC-202612 S1/C-3: handoff-write/handoff-read are no longer CLI subcommands.
+    with pytest.raises(SystemExit) as exc_w:
+        main(
+            [
+                "handoff-write",
+                "--session-type",
+                "feature",
+                "--summary-file",
+                str(sum_file),
+                "--boot-instruction-file",
+                str(boot_file),
+                "--completed-work",
+                "CLI subcommands",
+                "Tests",
+            ]
+        )
+    assert exc_w.value.code == 2
+    assert "Unknown command" in capsys.readouterr().err
 
-    code_r = run_cli("handoff-read", ["latest"])
-    assert code_r == 0
-    captured_r = capsys.readouterr()
-    assert "Active handoff state" in captured_r.out or "=== Handoff:" in captured_r.out
-    assert "Completed hybrid CLI feature." in captured_r.out
-    assert "Completed hybrid CLI feature." in captured_r.out
-    assert "ATENCIÓN:" not in captured_r.out
+    with pytest.raises(SystemExit) as exc_r:
+        main(["handoff-read", "latest"])
+    assert exc_r.value.code == 2
+    assert "Unknown command" in capsys.readouterr().err
 
 
 def test_cli_lint(capsys: pytest.CaptureFixture[str]) -> None:
@@ -414,10 +411,11 @@ def test_cli_handoff_purge_dry_run_default(
     handoffs_dir.mkdir(exist_ok=True)
     (handoffs_dir / "handoff-X.md").write_text("# X", encoding="utf-8")
 
-    code = run_cli("handoff-purge", [])
-    assert code == 0
-    captured = capsys.readouterr()
-    assert "DRY RUN" in captured.out
+    # SPEC-202612 S1/C-3: handoff-purge is no longer a CLI subcommand.
+    with pytest.raises(SystemExit) as exc_info:
+        main(["handoff-purge"])
+    assert exc_info.value.code == 2
+    assert "Unknown command" in capsys.readouterr().err
     assert (handoffs_dir / "handoff-X.md").exists()
 
 
@@ -427,22 +425,11 @@ def test_cli_handoff_purge_apply(setup_cli_project: Path) -> None:
     handoffs_dir.mkdir(exist_ok=True)
     (handoffs_dir / "handoff-X.md").write_text("# X", encoding="utf-8")
 
-    code = run_cli("handoff-purge", ["--apply"])
-    assert code == 0
-    assert not (handoffs_dir / "handoff-X.md").exists()
-
-
-def test_core_handoff_purge_default_dry_run(setup_cli_project: Path) -> None:
-    """purge_handoffs() defaults to dry-run (safe)."""
-    from brain79.core.handoff import purge_handoffs
-
-    handoffs_dir = setup_cli_project / ".brain-79" / "handoffs"
-    handoffs_dir.mkdir(exist_ok=True)
-    (handoffs_dir / "handoff-X.md").write_text("# X", encoding="utf-8")
-
-    result = purge_handoffs(setup_cli_project / ".brain-79")  # no args = apply=False default
-    assert "DRY RUN" in result
-    assert (handoffs_dir / "handoff-X.md").exists()  # not deleted
+    # SPEC-202612 S1/C-3: unknown command exits 2 and deletes nothing.
+    with pytest.raises(SystemExit) as exc_info:
+        main(["handoff-purge", "--apply"])
+    assert exc_info.value.code == 2
+    assert (handoffs_dir / "handoff-X.md").exists()
 
 
 def test_main_help_flags(capsys: pytest.CaptureFixture[str]) -> None:

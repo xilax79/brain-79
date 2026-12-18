@@ -25,7 +25,6 @@ from brain79.core.init_project import init_project
 from brain79.core.navigation import load_registry
 from brain79.core.orient import orient
 from brain79.core.wiki import write_article
-from brain79.core.handoff import write_handoff
 
 
 @pytest.fixture
@@ -42,6 +41,11 @@ def clean_wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("BRAIN79_WIKI_PATH", str(wiki_root))
     set_project_root(project_root)
     init_project(project_root=project_root, profile="software")
+    # Fresh v4 wikis register no handoffs row/location (fix-s2-c1); this
+    # fixture predates v4, so restore the v3 dual-read precondition.
+    from conftest import downgrade_wiki_to_v3
+
+    downgrade_wiki_to_v3(wiki_root)
     clear_schema_cache()
     return wiki_root
 
@@ -200,19 +204,29 @@ Users enter credentials and proceed through MFA.
 
 
 def test_orient_returns_index_handoff_and_inlined_articles(clean_wiki: Path) -> None:
-    """brain79_orient must return INDEX.md, active handoff, and inlined articles in a single call."""
+    """brain79_orient must return INDEX.md and inlined articles, and no handoff state (SPEC-202612 S1/C-1)."""
     src_dir = clean_wiki.parent / "src" / "auth"
     src_dir.mkdir(parents=True, exist_ok=True)
     (src_dir / "jwt.py").write_text("# jwt\n", encoding="utf-8")
 
-    # Write an initial handoff
-    write_handoff(
-        session_type="feature",
-        summary="Working on login infrastructure",
-        completed_work=["Created scaffold"],
-        pending_work=["Implement JWT token generator"],
-        boot_instruction="Pick up JWT implementation in src/auth/jwt.py",
-        knowledge_pending_promotion=["JWT keys require rotation every 24h"],
+    # Seed a legacy handoff file directly (SPEC-202612 S4: the handoff
+    # module is deleted; orient must still surface none of its content).
+    handoffs_dir = clean_wiki / "handoffs"
+    handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (handoffs_dir / "handoff-2026-11-02-feature.md").write_text(
+        "---\n"
+        "type: handoff\n"
+        "summary: Working on login infrastructure\n"
+        "session_type: feature\n"
+        "previous_ref: none\n"
+        "last_updated: 2026-11-02\n"
+        "---\n\n"
+        "# Working on login infrastructure\n\n"
+        "## Completed work\n\n- Created scaffold\n\n"
+        "## Pending work\n\n- Implement JWT token generator\n\n"
+        "## Boot instruction\n\nPick up JWT implementation in src/auth/jwt.py\n\n"
+        "## Knowledge pending promotion\n\n- JWT keys require rotation every 24h\n",
+        encoding="utf-8",
     )
 
     # Write a governing article bound to the path
@@ -243,15 +257,12 @@ Token rotation policy and signing algorithms.
     assert "## 🗺️ Project Index" in res or "# Project index" in res
     assert "Quick navigation" in res
 
-    # 2. Must include Handoff summary and boot instruction
-    assert "## ⏱️ Active handoff state" in res or "## ⏱️ Last handoff" in res
-    assert "Working on login infrastructure" in res
-    assert "Implement JWT token generator" in res
-    assert "Pick up JWT implementation in src/auth/jwt.py" in res
-
-    # 3. Must warn about knowledge pending promotion
-    assert "Knowledge pending promotion" in res or "Knowledge Pending Promotion" in res
-    assert "JWT keys require rotation every 24h" in res
+    # 2. SPEC-202612 S1/C-1: no handoff section, body, or promotion warning.
+    assert "Active handoff state" not in res
+    assert "Working on login infrastructure" not in res
+    assert "Pick up JWT implementation in src/auth/jwt.py" not in res
+    assert "Knowledge pending promotion" not in res
+    assert "JWT keys require rotation every 24h" not in res
 
     # 4. Must inline the content of architecture/auth-security.md
     assert "## 📖 Governing Knowledge Articles" in res
@@ -260,8 +271,9 @@ Token rotation policy and signing algorithms.
 
 
 def test_orient_without_handoff_handles_clean_slate(clean_wiki: Path) -> None:
-    """When no handoff exists, orient handles it gracefully without errors."""
+    """Orient on a clean wiki returns the index with no handoff section (SPEC-202612 S1/C-1)."""
     res = orient(task=None, paths=None)
     assert "## 🗺️ Project Index" in res or "# Project index" in res
-    assert "No prior handoff found" in res
-    assert "Ready for first session." in res
+    assert "Active handoff state" not in res
+    assert "No prior handoff found" not in res
+    assert "Ready for first session." not in res

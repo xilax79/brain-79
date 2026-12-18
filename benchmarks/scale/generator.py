@@ -805,6 +805,18 @@ def generate_workload(
         commit_idx += 1
 
     # 6. Create handoffs: 2 historical/foreign-branch + 1 fresh current-branch handoff
+    # Generated workloads model legacy handoff-bearing wikis; v4 init no
+    # longer registers the handoffs location (SPEC-202612 fix-s2-c1), so
+    # shape the fixture wiki back to the legacy v3 schema.
+    from brain79.core.frontmatter import clear_schema_cache, dump_frontmatter, parse_frontmatter
+
+    _schema_meta, _schema_body = parse_frontmatter((wiki_root / "SCHEMA.md").read_text(encoding="utf-8"))
+    _schema_meta["schema_version"] = 3
+    _schema_meta["handoff_layout"] = "scoped"
+    (wiki_root / "SCHEMA.md").write_text(
+        dump_frontmatter(_schema_meta, _schema_body), encoding="utf-8", newline="\n"
+    )
+    clear_schema_cache()
     handoffs_dir = wiki_root / "handoffs"
     handoffs_dir.mkdir(parents=True, exist_ok=True)
     head_sha = _run_git(["rev-parse", "HEAD"], repo_dir)
@@ -842,22 +854,35 @@ def generate_workload(
     (handoffs_dir / f"{fixed_date}-080000-feature.md").write_bytes(hist_1.encode("utf-8"))
     (handoffs_dir / f"{fixed_date}-090000-bugfix.md").write_bytes(hist_2.encode("utf-8"))
 
-    # Fresh current-branch handoff via brain79 commit_session
+    # SPEC-202612 S1/C-2 + S4/C-8: commit_session no longer accepts a
+    # handoff input and the handoff write module is deleted. Preserve the
+    # generated workload shape with a summary-only commit (raw session
+    # log) plus a directly seeded legacy handoff file.
     handoff_payload: dict[str, object] = {
         "session_summary": "Record fresh baseline handoff for scale benchmark.",
-        "handoff": {
-            "session_type": "maintenance",
-            "previous_handoff_ref": f"{fixed_date}-090000-bugfix.md",
-            "summary": "Fresh current-branch handoff for scale benchmark baseline.",
-            "completed_work": ["Generated baseline synthetic workload."],
-            "pending_work": ["Run scale measurements."],
-            "boot_instruction": "Run brain79 orient before measurement.",
-        },
     }
     if spec.index_max_lines_override is not None:
         os.environ["BRAIN79_INDEX_MAX_LINES"] = str(spec.index_max_lines_override)
     try:
         commit_session(handoff_payload, wiki_root=wiki_root)
+        fresh_handoff = (
+            "---\n"
+            "type: handoff\n"
+            "session_type: maintenance\n"
+            f"previous_ref: {fixed_date}-090000-bugfix.md\n"
+            f"created_at: {fixed_date}T10:00:00Z\n"
+            f"git_head: {head_sha}\n"
+            f"last_updated: {fixed_date}\n"
+            "---\n\n"
+            "# Session handoff — Scale baseline\n\n"
+            "## Summary\n\nFresh current-branch handoff for scale benchmark baseline.\n\n"
+            "## Completed work\n\n- Generated baseline synthetic workload.\n\n"
+            "## Pending work\n\n- Run scale measurements.\n\n"
+            "## Boot instruction\n\nRun brain79 orient before measurement.\n"
+        )
+        _scoped_dir = handoffs_dir / "baseline"
+        _scoped_dir.mkdir(parents=True, exist_ok=True)
+        (_scoped_dir / f"handoff-{fixed_date}-100000-0000-abcd.md").write_bytes(fresh_handoff.encode("utf-8"))
     except Exception as exc:
         raise GeneratorDefectError(f"brain79 session-commit handoff failed: {exc}") from exc
     finally:

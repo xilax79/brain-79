@@ -833,7 +833,7 @@ def test_cli_ci_check_git_errors_enforcement_and_formats(
     from brain79.cli.dispatch import WHITELIST, dispatch_cmd, run_cli
 
     assert "ci-check" in WHITELIST
-    assert len(WHITELIST) == 27
+    assert len(WHITELIST) == 24  # SPEC-202612 S1/C-3: 3 handoff subcommands removed
     assert "ci-check" in ROOT_HELP
 
     # Help output

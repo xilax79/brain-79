@@ -374,7 +374,7 @@ class WorkspaceIndex:
         # map ({} when git-backed but degraded/failed, so the OID context
         # never spends a second ls-files call; fallback scan below still runs).
         stage0_oid_map: dict[str, str] = {}
-        from brain79.core.handoff_freshness import is_git_workspace
+        from brain79.core.git_workspace import is_git_workspace
         if is_git_workspace(p_root, git_cache=git_cache):
             try:
                 ls_paths, stage0_oid_map = git_ls_files_with_stage0(p_root, timeout=2.0)

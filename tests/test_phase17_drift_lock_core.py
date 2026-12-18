@@ -28,7 +28,6 @@ from brain79.core.drift import (
     validate_drift_lock_data,
 )
 from brain79.core.frontmatter import ValidationError
-from brain79.core.handoff_freshness import compute_handoff_freshness
 from brain79.core.lint import collect_wiki_lint_results
 from brain79.core.locks import (
     LOCK_HIERARCHY,
@@ -463,7 +462,7 @@ def test_legacy_frontmatter_dual_read_fallback(tmp_path: Path) -> None:
 
 
 def test_drift_lock_excluded_from_workspace_ci_and_handoff_freshness(tmp_path: Path) -> None:
-    """R-3.3: drift.lock is excluded from WorkspaceIndex.all_paths, ci-check impacted_articles, and handoff staleness."""
+    """R-3.3: drift.lock is excluded from WorkspaceIndex.all_paths and ci-check impacted_articles."""
     p_root, w_root = _init_minimal_wiki(tmp_path)
     _write_feature_article(w_root, "features/meta.md", [".brain-79/**"])
 
@@ -483,21 +482,6 @@ def test_drift_lock_excluded_from_workspace_ci_and_handoff_freshness(tmp_path: P
 
     ws = WorkspaceIndex.build(p_root, w_root)
     assert ".brain-79/drift.lock" not in ws.all_paths
-
-    handoff_file = w_root / "handoffs" / "2026-11-27-01.md"
-    handoff_file.write_text(
-        "---\n"
-        "type: handoff\n"
-        "date: 2026-11-27\n"
-        "created_at: 2026-11-27T12:00:00Z\n"
-        "branch: main\n"
-        "wiki_digest: sha256:0000000000000000\n"
-        "---\n\n# Handoff\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    freshness = compute_handoff_freshness(handoff_file, wiki_root=w_root, workspace_index=ws)
-    assert "drift.lock" not in freshness.changed_wiki_articles
 
 
 def test_read_only_commands_perform_zero_disk_mutations(tmp_path: Path) -> None:

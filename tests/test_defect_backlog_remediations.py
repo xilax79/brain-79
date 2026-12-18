@@ -420,36 +420,7 @@ def test_bug_003_linter_warns_missing_git_only_for_software_profile(tmp_path: Pa
     assert "missing_git_repository" not in gen_rules
 
 
-def test_bug_003_code_digest_fallback_for_software_without_git(tmp_path: Path) -> None:
-    """Software project without git computes real cryptographic digest over code files via fallback."""
-    from brain79.core.handoff_freshness import compute_code_digest
-
-    sw_proj = tmp_path / "sw_code_digest"
-    sw_proj.mkdir()
-    init_project(sw_proj, profile="software", auto_git_init=False)
-
-    code_file = sw_proj / "app.py"
-    code_file.write_text("print('version 1')\n", encoding="utf-8")
-
-    digest1 = compute_code_digest(sw_proj, wiki_root=sw_proj / ".brain-79")
-    assert digest1 != "none"
-    assert len(digest1) == 64
-
-    code_file.write_text("print('version 2')\n", encoding="utf-8")
-    digest2 = compute_code_digest(sw_proj, wiki_root=sw_proj / ".brain-79")
-    assert digest2 != "none"
-    assert digest2 != digest1
-    assert len(digest2) == 64
-
-    # General profile returns 'none'
-    gen_proj = tmp_path / "gen_code_digest"
-    gen_proj.mkdir()
-    init_project(gen_proj, profile="general")
-    (gen_proj / "data.csv").write_text("a,b,c\n", encoding="utf-8")
-    assert compute_code_digest(gen_proj, wiki_root=gen_proj / ".brain-79") == "none"
-
-
-# ==============================================================================
+# ==
 # BUG-004: Shared umbrella file governance and sibling leaf article conflicts
 # ==============================================================================
 

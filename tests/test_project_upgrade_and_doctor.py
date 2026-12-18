@@ -133,7 +133,8 @@ def test_sync_schema_file_preserves_custom_types_and_extensions(tmp_path: Path) 
     meta, body = parse_frontmatter(new_content)
 
     assert meta["profile"] == "software"
-    assert meta["schema_version"] == 3
+    assert meta["schema_version"] == 4
+    assert "handoff_layout" not in meta
     assert meta["custom_types"] == ["runbooks", "playbooks"]
     assert meta["organization"] == "AcmeCorp"
     assert "## Project-specific schema extensions" in body
@@ -388,21 +389,17 @@ def test_migrate_wiki_v2_root_article_never_gets_parent_index_backlink(tmp_path:
     assert "../../INDEX.md" not in sub_content
 
 
-def test_update_project_commit_transition_produces_fresh_handoff(tmp_path: Path) -> None:
-    from brain79.core.handoff_freshness import compute_handoff_freshness
-
+def test_update_project_commit_transition_skipped_on_v4(tmp_path: Path) -> None:
+    # SPEC-202612 S4/C-8: the commit-transition flag and transition_handoff
+    # result key are retired with the handoff module; update_project writes
+    # no handoff artifact on any schema version.
     init_project(tmp_path)
-    res = update_project(tmp_path, commit_transition=True)
+    res = update_project(tmp_path)
 
     assert res["status"] == "ok"
-    assert res["transition_handoff"] is not None
+    assert "transition_handoff" not in res
     assert "migration_report" in res
-
-    handoff_path = tmp_path / ".brain-79" / res["transition_handoff"]
-    assert handoff_path.is_file()
-
-    freshness = compute_handoff_freshness(handoff_path, wiki_root=tmp_path / ".brain-79")
-    assert freshness.state == "fresh"
+    assert not (tmp_path / ".brain-79" / "handoffs").exists()
 
 
 def test_orient_protocol_skew_banner_rendered_and_cleared(tmp_path: Path) -> None:
@@ -490,7 +487,7 @@ def test_doctor_7_checks_clean_environment_exit_code_0(tmp_path: Path) -> None:
         "mcp_harnesses",
         "locks_and_filesystem",
         "git_hooks",
-        "handoff_hygiene",
+        "legacy_schema_migration",
         "derived_state_tracking",
         "git_merge_driver",
     }
@@ -506,7 +503,7 @@ def test_doctor_protocol_skew_warning_exit_code_2(tmp_path: Path) -> None:
     # Introduce protocol skew: revert schema_version to 1
     schema_file = w_root / "SCHEMA.md"
     content = schema_file.read_text(encoding="utf-8")
-    content = content.replace("schema_version: 3", "schema_version: 1")
+    content = content.replace("schema_version: 4", "schema_version: 1")
     schema_file.write_text(content, encoding="utf-8")
     from brain79.core.frontmatter import clear_schema_cache
 
@@ -557,7 +554,7 @@ def test_doctor_fix_dirty_git_safety_guard(tmp_path: Path) -> None:
     agents_file = tmp_path / "AGENTS.md"
     agents_file.write_text(agents_file.read_text(encoding="utf-8") + "\n# Uncommitted edit\n", encoding="utf-8")
     schema_file = w_root / "SCHEMA.md"
-    schema_file.write_text(schema_file.read_text(encoding="utf-8").replace("schema_version: 3", "schema_version: 2"), encoding="utf-8")
+    schema_file.write_text(schema_file.read_text(encoding="utf-8").replace("schema_version: 4", "schema_version: 2"), encoding="utf-8")
 
     # fix=True without force=True must abort with dirty_working_tree
     report = run_doctor(project_root=tmp_path, wiki_root=w_root, fix=True, force=False)

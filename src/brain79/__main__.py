@@ -58,16 +58,11 @@ Global options:
   --debug               Print full error tracebacks for troubleshooting
 
 Session & workflow:
-  orient                Get project context, active handoff, and relevant articles for a task
-  session-commit        Save session progress: apply documentation changes and record a handoff
+  orient                Get project context and relevant articles for a task
+  session-commit        Save session progress: apply documentation changes
   context               Find knowledge articles and decisions relevant to a task and files
   index                 Display the project documentation index (INDEX.md)
   ingest                Record raw notes, transcripts, or logs from a working session
-
-Handoff continuity:
-  handoff-write         Save a session handoff (completed work, pending tasks, next steps)
-  handoff-read          Show the latest or a specific session handoff
-  handoff-purge         Clean up old or temporary session handoffs (dry-run by default)
 
 Documentation reading & writing:
   read                  Read an article (supports extracting specific sections)

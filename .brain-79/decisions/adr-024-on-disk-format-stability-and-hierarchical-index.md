@@ -11,14 +11,14 @@ related:
   - decisions/adr-014-centralized-locks-and-cross-platform-io.md
   - decisions/adr-016-handoff-freshness-and-authority-decay.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-12-01
+last_updated: 2026-12-18
 ---
 
 # ADR-024 — On-disk format stability and hierarchical index
 
 ## Status
 
-Accepted (2026-12-01).
+Accepted (2026-12-01), with the scoped session-transition clauses superseded by ADR-025 (2026-12-18): the `handoff_layout` key, scoped transition discovery and layout, and the `handoffs/**` gitattributes rule. All other clauses of this ADR stand.
 
 ## Context
 

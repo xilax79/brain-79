@@ -50,7 +50,7 @@ def _write_schema(wiki_root: Path, frontmatter_yaml: str) -> None:
 
 
 def test_schema_config_validation_raises_and_propagates(tmp_path: Path) -> None:
-    assert CURRENT_SCHEMA_VERSION == 3
+    assert CURRENT_SCHEMA_VERSION == 4  # SPEC-202612 S2/C-4: v4 current, v3 legacy dual-read
     assert MIN_SUPPORTED_SCHEMA_VERSION == 1
     assert CURRENT_HANDOFF_SCHEMA_VERSION == 2
     assert issubclass(SchemaConfigError, ValidationError)
@@ -250,20 +250,21 @@ def test_forward_compat_readonly_and_12_mutators_fail_closed(tmp_path: Path) -> 
         encoding="utf-8",
     )
     _run_cli(tmp_path, "navigate", "--regenerate")
-    pre_summary = tmp_path / "pre_summary.txt"
-    pre_summary.write_text("initial handoff", encoding="utf-8")
-    assert (
-        _run_cli(
-            tmp_path,
-            "handoff-write",
-            "--session-type",
-            "work",
-            "--summary-file",
-            str(pre_summary),
-            "--boot-instruction-file",
-            str(pre_summary),
-        ).returncode
-        == 0
+    # SPEC-202612 S1/C-3: handoff-write CLI is gone; seed via core module (S4).
+    # S2: fresh wikis are v4 (no handoffs location); seed on a v3 downgrade.
+    _schema_meta, _schema_body = parse_frontmatter((wiki_root / "SCHEMA.md").read_text(encoding="utf-8"))
+    _schema_meta["schema_version"] = 3
+    _schema_meta["handoff_layout"] = "scoped"
+    (wiki_root / "SCHEMA.md").write_text(
+        dump_frontmatter(_schema_meta, _schema_body), encoding="utf-8", newline="\n"
+    )
+    clear_schema_cache()
+    # Seed a legacy handoff file directly (SPEC-202612 S4: handoff module deleted).
+    _handoffs_dir = wiki_root / "handoffs"
+    _handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (_handoffs_dir / "handoff-seed.md").write_text(
+        "---\ntype: handoff\nsummary: initial handoff\nsession_type: work\nprevious_ref: none\nlast_updated: 2026-12-01\n---\n\n# initial handoff\n",
+        encoding="utf-8",
     )
 
     # Upgrade SCHEMA.md to schema_version: 99
@@ -286,7 +287,6 @@ def test_forward_compat_readonly_and_12_mutators_fail_closed(tmp_path: Path) -> 
         ["index"],
         ["list"],
         ["schema"],
-        ["handoff-read"],
     ]
     for cmd in readonly_cmds:
         res = _run_cli(tmp_path, *cmd)
@@ -335,8 +335,7 @@ def test_forward_compat_readonly_and_12_mutators_fail_closed(tmp_path: Path) -> 
         ["edit", "topics/future.md", "--old-text", "Content.", "--new-text", "New."],
         ["write", "topics/new.md", "--content-file", str(content_file)],
         ["write-many", "--file", str(writes_file)],
-        ["handoff-write", "--session-type", "work", "--summary-file", str(summary_file), "--boot-instruction-file", str(summary_file)],
-        ["handoff-purge", "--apply"],
+        # SPEC-202612 S1/C-3: handoff-write/handoff-purge are unknown (exit 2).
         ["ingest", "--session-summary-file", str(summary_file)],
         ["navigate", "--regenerate"],
         ["migrate", "--apply"],

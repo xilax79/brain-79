@@ -11,12 +11,11 @@ from brain79.core.frontmatter import (
     get_schema_documentation,
     validate_frontmatter,
 )
-from brain79.core.handoff import write_handoff
 from brain79.core.init_project import init_project
 from brain79.core.navigation import load_registry, regenerate_index_navigation
 from brain79.core.wiki import edit_article, read_article, write_article, write_many_articles
 from brain79.server import brain79_session_commit, mcp
-from conftest import strip_seeded_foundational_articles
+from conftest import downgrade_wiki_to_v3, strip_seeded_foundational_articles
 
 
 @pytest.fixture
@@ -27,10 +26,13 @@ def setup_wiki(tmp_path: Path) -> Path:
     init_project(project_dir)
     # Restore the empty-wiki precondition this write-health test was written against.
     strip_seeded_foundational_articles(project_dir / ".brain-79")
+    downgrade_wiki_to_v3(project_dir / ".brain-79")
     return project_dir
 
 
-def test_multi_error_validation_contains_all_violations_and_template() -> None:
+def test_multi_error_validation_contains_all_violations_and_template(setup_wiki: Path) -> None:
+    # setup_wiki pins the software-profile root this test implicitly assumed
+    # via leaked global state (fix-s2-c1 ripple hygiene; assertions unchanged).
     """P0.1: validate_frontmatter collects all issues at once and formats ready-to-paste template."""
     bad_fm = {
         "type": "feature",
@@ -127,19 +129,23 @@ async def test_fastmcp_output_schema_none() -> None:
 
 def test_handoff_excluded_from_navigation_registry_and_index(setup_wiki: Path) -> None:
     """P0.5: Handoff write does not pollute navigation registry or INDEX.md."""
-    write_handoff(
-        session_type="feature",
-        previous_handoff_ref="none",
-        summary="Testing handoff nav isolation",
-        completed_work=["Step 1"],
-        pending_work=["Step 2"],
-        knowledge_pending_promotion=[],
-        resources=[],
-        gotchas=[],
-        boot_instruction="Continue Step 2",
-    )
-
     wiki_root = get_wiki_root()
+    handoffs_dir = wiki_root / "handoffs"
+    handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (handoffs_dir / "handoff-2026-10-29-feature.md").write_text(
+        "---\n"
+        "type: handoff\n"
+        "summary: Testing handoff nav isolation\n"
+        "session_type: feature\n"
+        "previous_ref: none\n"
+        "last_updated: 2026-10-29\n"
+        "---\n\n"
+        "# Testing handoff nav isolation\n\n"
+        "## Completed work\n\n- Step 1\n\n"
+        "## Pending work\n\n- Step 2\n\n"
+        "## Boot instruction\n\nContinue Step 2\n",
+        encoding="utf-8",
+    )
     reg = load_registry(wiki_root)
     handoff_articles = [a for a in reg.get("articles", []) if a.get("path", "").startswith("handoffs/")]
     assert len(handoff_articles) == 0
@@ -353,36 +359,6 @@ Content
     # good.md should NOT have been written to disk
     wiki_root = get_wiki_root()
     assert not (wiki_root / "features" / "good.md").exists()
-
-
-def test_handoff_flexible_previous_ref(setup_wiki: Path) -> None:
-    """P1.5: Handoff accepts latest when empty, none, and initial gracefully."""
-    # When no handoffs exist, latest defaults to none gracefully
-    path1 = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="latest",
-        summary="First session",
-        boot_instruction="No pending tasks.",
-    )
-    assert path1.startswith("handoffs/") and "/handoff-" in path1
-
-    # Next session referencing latest
-    path2 = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="latest",
-        summary="Second session",
-        boot_instruction="All done.",
-    )
-    assert path2.startswith("handoffs/") and "/handoff-" in path2
-
-    # Session with 'initial'
-    path3 = write_handoff(
-        session_type="feature",
-        previous_handoff_ref="initial",
-        summary="Third session",
-        boot_instruction="Ninguna tarea pendiente.",
-    )
-    assert path3.startswith("handoffs/") and "/handoff-" in path3
 
 
 def test_write_many_articles_single_nav_regeneration(

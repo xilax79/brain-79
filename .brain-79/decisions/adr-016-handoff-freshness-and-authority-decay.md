@@ -1,17 +1,17 @@
 ---
 type: decision
 summary: treat handoffs as perishable transition notes with authority decaying based on deterministic workspace drift
-status: accepted
+status: superseded
 deciders: Team
 date: 2026-11-05
-last_updated: 2026-11-12
+last_updated: 2026-12-18
 ---
 
 # ADR-016: Handoff freshness, provenance, and authority decay
 
 ## Status
 
-Accepted
+Superseded by ADR-025 (2026-12-18). The session-transition feature this ADR governed was removed before first publication; see ADR-025 for the replacement decision.
 
 ## Context
 

@@ -33,7 +33,6 @@ from brain79.core.frontmatter import (
     parse_frontmatter,
     validate_frontmatter,
 )
-from brain79.core.handoff_freshness import _EXCLUDED_WIKI_FILES
 from brain79.core.locks import get_lock_path
 from brain79.core.navigation import regenerate_index_navigation, register_article, load_registry
 from brain79.core.validation import check_anti_sprawl_overlap, validate_article_content
@@ -111,7 +110,7 @@ def test_pre_6_7_snapshot_diagnostic_baseline(tmp_path: Path) -> None:
     # handoff features without declaring supersedes is blocked by duplicate_governance_target
     (isolated_proj / "src" / "brain79" / "core").mkdir(parents=True, exist_ok=True)
     (isolated_proj / "src" / "brain79" / "core" / "handoff.py").write_text("# handoff\n", encoding="utf-8")
-    (isolated_proj / "src" / "brain79" / "core" / "handoff_freshness.py").write_text("# freshness\n", encoding="utf-8")
+    (isolated_proj / "src" / "brain79" / "core" / "git_workspace.py").write_text("# git workspace\n", encoding="utf-8")
 
     from datetime import UTC, datetime
     today_str = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -208,8 +207,8 @@ def test_schema_archived_stability_and_status() -> None:
     assert "planned" in PRE_IMPLEMENTATION_STATUSES
 
 
-def test_lock_mapping_and_handoff_freshness_exclusions(tmp_path: Path) -> None:
-    """Verify deterministic lock path mapping and handoff freshness exclusions."""
+def test_lock_path_mapping_deterministic(tmp_path: Path) -> None:
+    """Verify deterministic lock path mapping for wiki lock files."""
     wiki_root = tmp_path / ".brain-79"
     wiki_root.mkdir()
 
@@ -221,8 +220,6 @@ def test_lock_mapping_and_handoff_freshness_exclusions(tmp_path: Path) -> None:
     assert p_txn.name == "_transaction.lock"
     assert p_txn.parent == wiki_root / ".locks"
 
-    # Handoff freshness must exclude .drift_manifest.json
-    assert ".drift_manifest.json" in _EXCLUDED_WIKI_FILES
 
 
 def test_ac_b2_anti_sprawl_blocks_duplicate_feature_creation(tmp_path: Path) -> None:
@@ -1584,8 +1581,6 @@ def test_ac_e3_batch_order_transaction_lock_and_fresh_handoff(tmp_path: Path) ->
     subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=str(proj), check=True, capture_output=True)
 
     from brain79.core.session_commit import commit_session
-    from brain79.core.handoff import _resolve_handoff_path
-    from brain79.core.handoff_freshness import compute_handoff_freshness
 
     # writes[0] references writes[1] (.brain-79/features/child.md) which doesn't exist on disk yet
     umbrella_content = """---
@@ -1619,23 +1614,13 @@ Child overview.
             {"path": "features/umbrella.md", "content": umbrella_content},
             {"path": "features/child.md", "content": child_content},
         ],
-        handoff={
-            "session_type": "feature",
-            "summary": "Implement umbrella and child features",
-            "completed_work": ["Batch order validated"],
-            "pending_work": ["Next phase"],
-            "boot_instruction": "Continue development",
-        },
         wiki_root=wiki,
     )
     assert res["success"] is True
     assert (wiki / "features" / "umbrella.md").exists()
     assert (wiki / "features" / "child.md").exists()
-
-    # Pass 4 ensures the handoff is fresh immediately
-    target_handoff = _resolve_handoff_path("latest", wiki_root=wiki)
-    freshness = compute_handoff_freshness(target_handoff, wiki_root=wiki)
-    assert freshness.state == "fresh"
+    # SPEC-202612 S1/C-2: no handoff write pass in the commit transaction.
+    assert "handoff_path" not in res
 
 
 def test_ac_e4_bottom_up_verified_articles_resolution(tmp_path: Path) -> None:
@@ -1996,10 +1981,13 @@ def test_golden_wiki_blueprint_verification() -> None:
     p_root = Path(".")
     assert w_root.is_dir()
 
-    # 1. Sprawl consolidation: handoff-freshness and handoff-purge consolidated into handoff-continuity
-    assert (w_root / "features/handoff-continuity.md").is_file()
+    # 1. Feature retirement (SPEC-202612 S5/ADR-025): the session-transition
+    # feature article is retired; freshness/purge articles remain absent and
+    # ADR-025 records the supersession.
+    assert not (w_root / "features/handoff-continuity.md").exists()
     assert not (w_root / "features/handoff-freshness.md").exists()
     assert not (w_root / "features/handoff-purge.md").exists()
+    assert list((w_root / "decisions").glob("adr-025-*.md"))
 
     # 2. Historical lifecycle accuracy: defect-backlog transitioned to stability: archived
     defect_backlog = (w_root / "architecture/defect-backlog.md").read_text(encoding="utf-8")

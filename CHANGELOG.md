@@ -6,6 +6,11 @@ All notable changes to `brain-79` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-18
+
+### Removed
+- **Session-transition feature removed before first publication**: `brain79_orient` no longer surfaces transition state, `brain79_session_commit` rejects the retired top-level key before writing any file, and the three legacy transition subcommands are unknown commands. Fresh wikis are born at `schema_version: 4` with no transition directory; run `brain79 migrate --apply` to upgrade a legacy v3 wiki (legacy files are preserved verbatim under `_raw/sessions/`). See the v3-to-v4 upgrade note in `USER_GUIDE.md`.
+
 ## [0.22.0] - 2026-12-17
 
 ### Added

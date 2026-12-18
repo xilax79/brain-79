@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
 import re
+import shutil
 from typing import Any
 import uuid
 
@@ -179,6 +180,97 @@ def _has_index_layout_mismatch(wiki_root: Path, schema: Any) -> bool:
     return False
 
 
+def _plan_handoff_preservation_copies(wiki_root: Path) -> tuple[bool, list[tuple[Path, str, Path | None]]]:
+    """Plan C-6 preservation copies for `handoffs/` (SPEC-202612).
+
+    Returns (triggered_by_files, planned) where each planned entry is
+    (source, source_rel_posix, destination_or_None); destination None means
+    an identical-bytes copy already exists in `_raw/sessions/`. Files are
+    processed in sorted relative-path order; a basename of `.gitkeep` at
+    any depth is excluded. Symlinks, FIFOs, and other non-regular entries
+    abort with OSError before any copy is made."""
+    handoffs_dir = wiki_root / "handoffs"
+    dest_dir = wiki_root / "_raw" / "sessions"
+    entries = sorted(handoffs_dir.rglob("*"), key=lambda p: p.relative_to(handoffs_dir).as_posix())
+    regular_files: list[Path] = []
+    for entry in entries:
+        if entry.is_symlink():
+            raise OSError(f"cannot migrate non-regular entry under handoffs/: {entry.relative_to(wiki_root).as_posix()}")
+        if entry.is_dir():
+            continue
+        if not entry.is_file():
+            raise OSError(f"cannot migrate non-regular entry under handoffs/: {entry.relative_to(wiki_root).as_posix()}")
+        regular_files.append(entry)
+    planned: list[tuple[Path, str, Path | None]] = []
+    taken: dict[str, bytes | None] = {}  # candidate name -> bytes, or None = exists-but-different/unreadable
+    for src in regular_files:
+        if src.name == ".gitkeep":
+            continue
+        rel_posix = src.relative_to(handoffs_dir).as_posix()
+        data = src.read_bytes()
+        if src.name.endswith(".md"):
+            stem, ext = src.name[: -len(".md")], ".md"
+        else:
+            stem, ext = src.name, ""
+        counter = 1
+        while True:
+            candidate = src.name if counter == 1 else f"{stem}-{counter}{ext}"
+            if candidate in taken:
+                existing_bytes = taken[candidate]
+            else:
+                candidate_path = dest_dir / candidate
+                if candidate_path.is_symlink() or candidate_path.is_dir():
+                    existing_bytes = None
+                    taken[candidate] = None
+                elif candidate_path.is_file():
+                    existing_bytes = candidate_path.read_bytes()
+                    taken[candidate] = existing_bytes
+                else:
+                    existing_bytes = data
+                    taken[candidate] = data
+                    planned.append((src, rel_posix, candidate_path))
+                    break
+            if existing_bytes is not None and existing_bytes == data:
+                planned.append((src, rel_posix, None))
+                break
+            counter += 1
+    return bool(regular_files), planned
+
+
+def _preservation_messages(wiki_root: Path, planned: list[tuple[Path, str, Path | None]]) -> list[str]:
+    messages: list[str] = []
+    for src, rel_posix, dest in planned:
+        if dest is None:
+            messages.append(f"handoffs/{rel_posix} -> _raw/sessions/{src.name} (already preserved, identical bytes)")
+        else:
+            messages.append(f"handoffs/{rel_posix} -> _raw/sessions/{dest.name}")
+    return messages
+
+
+def _execute_handoff_preservation_copies(wiki_root: Path, planned: list[tuple[Path, str, Path | None]]) -> list[str]:
+    """Copy planned legacy files verbatim into `_raw/sessions/` (C-6).
+    Each copy lands via a temp name + atomic replace (F-11) so a mid-write
+    failure never leaves a truncated file at the destination name; the
+    temp file is unlinked on failure. Any copy failure propagates as
+    OSError with earlier completed copies left in place."""
+    dest_dir = wiki_root / "_raw" / "sessions"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for src, _rel_posix, dest in planned:
+        if dest is None:
+            continue
+        tmp_dest = dest_dir / f".{dest.name}.tmp.{uuid.uuid4().hex}"
+        try:
+            shutil.copyfile(src, tmp_dest)
+            tmp_dest.replace(dest)
+        except BaseException:
+            try:
+                tmp_dest.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+    return _preservation_messages(wiki_root, planned)
+
+
 def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool = False) -> str:
     """Add frontmatter to legacy articles that lack it and upgrade schema/index layout."""
     from brain79.core.frontmatter import assert_schema_writable, clear_schema_cache
@@ -196,11 +288,51 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
     changes: list[str] = []
     skipped: list[str] = []
 
+    # C-6 preservation (SPEC-202612 S3): copies run BEFORE any SCHEMA write
+    # so a copy failure leaves SCHEMA at v3 and `handoffs/` untouched
+    # (copies already made remain; a rerun completes the rest).
+    handoffs_dir = wiki_root / "handoffs"
+    preservation_messages: list[str] = []
+    remove_handoffs_tree = False
+    if handoffs_dir.is_symlink():
+        raise OSError("cannot migrate handoffs/: entry is a symlink")
+    if handoffs_dir.is_dir():
+        schema_version_now: int | None = None
+        schema_path_now = wiki_root / "SCHEMA.md"
+        if schema_path_now.is_file():
+            try:
+                meta_now, _ = parse_frontmatter(schema_path_now.read_text(encoding="utf-8"))
+                raw_now = meta_now.get("schema_version")
+                if isinstance(raw_now, int) and not isinstance(raw_now, bool):
+                    schema_version_now = raw_now
+            except Exception:
+                schema_version_now = None
+        # Future (>current) schemas are read-only: never plan a downgrade
+        # preservation/removal for them (forward-compat contract).
+        triggered_by_files: bool
+        planned_copies: list[tuple[Path, str, Path | None]]
+        if schema_version_now is not None and schema_version_now > 4:
+            triggered_by_files, planned_copies = False, []
+        else:
+            triggered_by_files, planned_copies = _plan_handoff_preservation_copies(wiki_root)
+        if schema_version_now == 3 or triggered_by_files:
+            if dry_run:
+                preservation_messages = _preservation_messages(wiki_root, planned_copies)
+                preservation_messages.append("handoffs/: would remove after preservation copies")
+            else:
+                preservation_messages = _execute_handoff_preservation_copies(wiki_root, planned_copies)
+                remove_handoffs_tree = True
+
     schema_updated, schema_msg = sync_schema_file(wiki_root, dry_run=dry_run)
     if schema_updated:
         changes.append(f"SCHEMA.md: {schema_msg}")
         if not dry_run:
             clear_schema_cache()
+
+    if remove_handoffs_tree and handoffs_dir.is_dir():
+        shutil.rmtree(handoffs_dir)
+        preservation_messages.append("handoffs/: removed after preservation copies")
+    changes.extend(preservation_messages)
 
     gi_updated, gi_msg = sync_wiki_gitignore(wiki_root, dry_run=dry_run)
     if gi_updated:
@@ -242,7 +374,7 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
         if is_index_path(rel_str) or rel_str == "SCHEMA.md":
             skipped_indexed.append((cur_seq, f"{rel_str}: protected"))
             continue
-        if rel.parts and rel.parts[0] in ("_raw", ".locks", ".cache"):
+        if rel.parts and rel.parts[0] in ("_raw", ".locks", ".cache", "handoffs"):
             skipped_indexed.append((cur_seq, f"{rel_str}: in _raw/ or .locks/"))
             continue
 

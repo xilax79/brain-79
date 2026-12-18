@@ -1,12 +1,11 @@
 """Atomic session commit protocol and multi-phase pre-flight transaction pipeline.
 
-Executes the entire end-of-session finalization workflow in a 4-phase transaction:
+Executes the entire end-of-session finalization workflow in a 3-phase transaction:
 1. Pass 1: In-memory syntax/schema validation, verified_articles format check, and staging in virtual_fs.
 2. Pass 2: Transaction lock (_transaction.lock), target validation (2a), anti-sprawl check (2a),
    digest stamping (2b), bottom-up verified_articles evaluation (Guards A, B, C) (2c),
    and Hard Session Ripple Gate (2d, unresolved_session_ripple).
 3. Pass 3: Atomic disk persistence of articles, .drift_manifest.json, and INDEX.md navigation.
-4. Pass 4: Post-persistence write_handoff() ensuring immediate 'fresh' handoff state.
 """
 
 import json
@@ -43,7 +42,6 @@ from brain79.core.frontmatter import (
     parse_frontmatter,
 )
 from brain79.core.git_ops import GitError, GitSessionCache, GitTimeoutError, NotAGitRepoError, git_dirty_paths
-from brain79.core.handoff import validate_handoff_params, write_handoff
 from brain79.core.locks import (
     acquire_wiki_lock,
     atomic_replace_with_retry,
@@ -92,7 +90,6 @@ def commit_session(
     force_validation_skip: bool = False,
     writes: list[dict[str, Any]] | None = None,
     edits: list[dict[str, Any]] | None = None,
-    handoff: dict[str, Any] | None = None,
     session_summary: str | None = None,
     instructions: str | None = None,
     verified_articles: list[dict[str, str]] | None = None,
@@ -112,8 +109,6 @@ def commit_session(
         payload["writes"] = writes
     if edits is not None and "edits" not in payload:
         payload["edits"] = edits
-    if handoff is not None and "handoff" not in payload:
-        payload["handoff"] = handoff
     if session_summary is not None and "session_summary" not in payload:
         payload["session_summary"] = session_summary
     if instructions is not None and "instructions" not in payload:
@@ -123,18 +118,26 @@ def commit_session(
     if "allow_partial_ripple" not in payload and allow_partial_ripple:
         payload["allow_partial_ripple"] = allow_partial_ripple
 
+    # The top-level `handoff` key was retired (SPEC-202612 S1/C-2): reject on
+    # key presence (any value, including null) before any validation or file
+    # write so it is never silently ignored.
+    if "handoff" in payload:
+        raise ValueError(
+            "Unsupported commit payload key 'handoff': the handoff input was removed; "
+            "commit writes, edits, verified_articles, or a session_summary instead."
+        )
+
     writes_in = payload.get("writes") or []
     edits_in = payload.get("edits") or []
-    handoff_in = payload.get("handoff")
     session_summary = payload.get("session_summary")
     instructions = payload.get("instructions")
     verified_articles_in = payload.get("verified_articles") or []
     allow_partial_ripple_in = bool(payload.get("allow_partial_ripple", False))
 
     # Reject completely empty session commits
-    if not writes_in and not edits_in and not handoff_in and not session_summary and not verified_articles_in:
+    if not writes_in and not edits_in and not session_summary and not verified_articles_in:
         raise ValueError(
-            "Cannot commit an empty session: specify at least one write, edit, handoff, session_summary, or verified_article."
+            "Cannot commit an empty session: specify at least one write, edit, session_summary, or verified_article."
         )
 
     # =========================================================================
@@ -284,49 +287,6 @@ def commit_session(
         except Exception as exc:
             validation_errors.append(f"Verified Article #{idx + 1}: {exc}")
 
-    # 1.4 Validate handoff parameters upfront
-    normalized_handoff_params: dict[str, Any] | None = None
-    if handoff_in:
-        try:
-            has_writes_in_commit = bool(written_article_keys or edited_article_keys or verified_articles_in)
-            normalized_handoff_params = validate_handoff_params(
-                session_type=handoff_in.get("session_type", ""),
-                previous_handoff_ref=handoff_in.get("previous_handoff_ref", "latest"),
-                summary=handoff_in.get("summary") or session_summary or "",
-                session_summary=handoff_in.get("session_summary", ""),
-                completed_work=handoff_in.get("completed_work"),
-                pending_work=handoff_in.get("pending_work"),
-                next_steps=handoff_in.get("next_steps"),
-                pending_tasks=handoff_in.get("pending_tasks"),
-                open_loops=handoff_in.get("open_loops"),
-                action_items=handoff_in.get("action_items"),
-                todo=handoff_in.get("todo"),
-                knowledge_pending_promotion=handoff_in.get("knowledge_pending_promotion"),
-                resources=handoff_in.get("resources"),
-                gotchas=handoff_in.get("gotchas"),
-                open_questions=handoff_in.get("open_questions"),
-                open_issues=handoff_in.get("open_issues"),
-                risks_and_blockers=handoff_in.get("risks_and_blockers"),
-                blockers=handoff_in.get("blockers"),
-                risks=handoff_in.get("risks"),
-                resolved_issues=handoff_in.get("resolved_issues"),
-                files_modified=handoff_in.get("files_modified"),
-                boot_instruction=handoff_in.get("boot_instruction", ""),
-                boot_instructions=handoff_in.get("boot_instructions", ""),
-                decisions=handoff_in.get("decisions"),
-                decisions_made=handoff_in.get("decisions_made"),
-                key_decisions=handoff_in.get("key_decisions"),
-                findings=handoff_in.get("findings"),
-                wiki_deviation_justification=handoff_in.get("wiki_deviation_justification", ""),
-                _has_session_writes=has_writes_in_commit,
-                wiki_root=w_root,
-                agent_id=handoff_in.get("agent_id"),
-                worktree_id=handoff_in.get("worktree_id"),
-                session_id=handoff_in.get("session_id"),
-            )
-        except (ValueError, FileNotFoundError):
-            raise
-
     if validation_errors:
         raise ValidationError(
             rule="session_commit_validation_failed",
@@ -371,7 +331,7 @@ def commit_session(
 
     tx_lock = acquire_wiki_lock(w_root, "_transaction.lock", timeout=timeout)
     with tx_lock:
-        # Unconditional corrupt drift.lock check (R-1.4), including allow_partial_ripple=True & handoff-only
+        # Unconditional corrupt drift.lock check (R-1.4), including allow_partial_ripple=True commits
         drift_lock_data = load_drift_lock(w_root)
         lock_staging: dict[str, Any] = (
             json.loads(json.dumps(drift_lock_data))
@@ -707,35 +667,26 @@ def commit_session(
                 lock_data=lock_staging,
             )
 
-            is_pure_research = False
-            if normalized_handoff_params:
-                sess_type = normalized_handoff_params.get("session_type", "")
-                if sess_type in ("research", "brainstorming", "analysis", "writing"):
-                    touched_keys = list(written_article_keys) + list(edited_article_keys)
-                    if all(k.startswith("topics/") or k.startswith("context/") for k in touched_keys):
-                        is_pure_research = True
-
             dirty_git_paths: set[str] = set()
-            if not is_pure_research:
-                try:
-                    dirty_git_paths = set(
-                        git_dirty_paths(p_root, exclude_prefix=f"{wiki_rel}/", timeout=2.0)
+            try:
+                dirty_git_paths = set(
+                    git_dirty_paths(p_root, exclude_prefix=f"{wiki_rel}/", timeout=2.0)
+                )
+            except NotAGitRepoError:
+                dirty_git_paths = set()
+            except (GitTimeoutError, GitError, OSError, UnicodeDecodeError) as exc:
+                if enforcement == "advisory":
+                    downgraded_warnings.append(
+                        f"[git_status_verification_failed] Operational Git error while checking working-tree ripple: {exc}"
                     )
-                except NotAGitRepoError:
                     dirty_git_paths = set()
-                except (GitTimeoutError, GitError, OSError, UnicodeDecodeError) as exc:
-                    if enforcement == "advisory":
-                        downgraded_warnings.append(
-                            f"[git_status_verification_failed] Operational Git error while checking working-tree ripple: {exc}"
-                        )
-                        dirty_git_paths = set()
-                    else:
-                        raise ValidationError(
-                            rule="git_status_verification_failed",
-                            path="session_commit",
-                            message=f"Operational Git error while checking working-tree ripple: {exc}",
-                            actionable="Resolve the Git error or pass allow_partial_ripple=True if intentionally deferring ripple verification.",
-                        ) from exc
+                else:
+                    raise ValidationError(
+                        rule="git_status_verification_failed",
+                        path="session_commit",
+                        message=f"Operational Git error while checking working-tree ripple: {exc}",
+                        actionable="Resolve the Git error or pass allow_partial_ripple=True if intentionally deferring ripple verification.",
+                    ) from exc
 
             session_ripple_articles: set[str] = set()
             touched_wiki_articles = set(written_article_keys) | set(edited_article_keys)
@@ -791,7 +742,7 @@ def commit_session(
                     and lock_staging["articles"][art_path].get("conflict") is True
                 )
                 is_digest_tracked = (art_path in lock_staging["articles"]) or bool(meta_art.get("applies_to_digest"))
-                if not is_pure_research and (is_digest_tracked or is_conflict_art) and dirty_git_paths:
+                if (is_digest_tracked or is_conflict_art) and dirty_git_paths:
                     for pat in pats:
                         matched_dirty = [
                             df for df in dirty_git_paths
@@ -992,31 +943,6 @@ def commit_session(
                     else:
                         advisories.extend(advisory_msgs)
 
-        # =========================================================================
-        # Pass 4: Post-persistence write_handoff() (guarantees fresh handoff)
-        # =========================================================================
-        handoff_path: str | None = None
-        if normalized_handoff_params:
-            handoff_msg = write_handoff(
-                session_type=normalized_handoff_params["session_type"],
-                previous_handoff_ref=normalized_handoff_params["previous_handoff_ref"],
-                summary=normalized_handoff_params["summary"],
-                completed_work=normalized_handoff_params["completed_work"],
-                pending_work=normalized_handoff_params["pending_work"],
-                knowledge_pending_promotion=normalized_handoff_params["knowledge_pending_promotion"],
-                resources=normalized_handoff_params["resources"],
-                gotchas=normalized_handoff_params["gotchas"],
-                boot_instruction=normalized_handoff_params["boot_instruction"],
-                wiki_deviation_justification=normalized_handoff_params["wiki_deviation_justification"],
-                _has_session_writes=True,
-                wiki_root=w_root,
-                agent_id=normalized_handoff_params.get("agent_id"),
-                worktree_id=normalized_handoff_params.get("worktree_id"),
-                session_id=normalized_handoff_params.get("session_id"),
-            )
-            if "handoffs/" in handoff_msg:
-                handoff_path = "handoffs/" + handoff_msg.split("handoffs/")[-1].strip()
-
     # Collect health diagnostics
     all_warnings: list[str] = list(downgraded_warnings) + list(nav_warnings)
     for rel_str in virtual_fs:
@@ -1061,7 +987,6 @@ def commit_session(
         "written_articles": written_article_keys,
         "edited_articles": edited_article_keys,
         "verified_articles": [v.get("path") for v in verified_articles_in],
-        "handoff_path": handoff_path,
         "health_status": health_status,
         "warnings": all_warnings,
         "advisories": advisories,

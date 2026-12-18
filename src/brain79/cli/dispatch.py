@@ -23,14 +23,11 @@ WHITELIST = {
     "list",
     "search",
     "ingest",
-    "handoff-write",
-    "handoff-read",
     "lint",
     "context",
     "bootstrap",
     "navigate",
     "migrate",
-    "handoff-purge",
     "orient",
     "session-commit",
     "ci-check",
@@ -469,267 +466,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         _write_stdout(saved_path)
         return 0
 
-    elif cmd == "handoff-write":
-        parser = argparse.ArgumentParser(
-            prog="brain79 handoff-write",
-            description="Write an immutable session handoff record to preserve context for the next session.",
-        )
-        parser.add_argument(
-            "--session-type",
-            required=True,
-            help="Session type (e.g., feature, bugfix, research, brainstorming, work, writing, analysis)",
-        )
-        parser.add_argument(
-            "--previous-handoff-ref",
-            default="none",
-            help="Reference or filename of previous handoff (default: none)",
-        )
-        sum_group = parser.add_mutually_exclusive_group(required=True)
-        sum_group.add_argument("--summary-file", help="Path to handoff summary file")
-        sum_group.add_argument(
-            "--summary-stdin", action="store_true", help="Read handoff summary from stdin"
-        )
-        parser.add_argument(
-            "--completed-work",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of completed work items",
-        )
-        parser.add_argument(
-            "--pending-work",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of pending work items",
-        )
-        parser.add_argument(
-            "--knowledge-pending-promotion",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of knowledge insights to promote to permanent articles",
-        )
-        parser.add_argument(
-            "--resources",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="Relevant file paths or references",
-        )
-        parser.add_argument(
-            "--gotchas",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="Known caveats, warnings, or constraints discovered during the session",
-        )
-        parser.add_argument(
-            "--decisions",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of decisions made (alias merged into completed_work)",
-        )
-        parser.add_argument(
-            "--next-steps",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of next steps (alias merged into pending_work)",
-        )
-        parser.add_argument(
-            "--open-questions",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of open questions (alias merged into gotchas)",
-        )
-        parser.add_argument(
-            "--decisions-made",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of decisions made (alias merged into completed_work)",
-        )
-        parser.add_argument(
-            "--open-issues",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of open issues (alias merged into gotchas)",
-        )
-        parser.add_argument(
-            "--resolved-issues",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of resolved issues (alias merged into completed_work)",
-        )
-        parser.add_argument(
-            "--files-modified",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of modified files (alias merged into resources)",
-        )
-        parser.add_argument(
-            "--open-loops",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of open loops (alias merged into pending_work)",
-        )
-        parser.add_argument(
-            "--action-items",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of action items (alias merged into pending_work)",
-        )
-        parser.add_argument(
-            "--todo",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of todo items (alias merged into pending_work)",
-        )
-        parser.add_argument(
-            "--risks-and-blockers",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of risks and blockers (alias merged into gotchas)",
-        )
-        parser.add_argument(
-            "--blockers",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of blockers (alias merged into gotchas)",
-        )
-        parser.add_argument(
-            "--risks",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of risks (alias merged into gotchas)",
-        )
-        parser.add_argument(
-            "--key-decisions",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of key decisions (alias merged into completed_work)",
-        )
-        parser.add_argument(
-            "--findings",
-            nargs="*",
-            action="extend",
-            default=[],
-            help="List of research findings (alias merged into completed_work)",
-        )
-        boot_group = parser.add_mutually_exclusive_group(required=True)
-        boot_group.add_argument(
-            "--boot-instruction-file",
-            "--boot-instructions-file",
-            help="Path to startup instruction file for next session",
-        )
-        boot_group.add_argument(
-            "--boot-instruction-stdin",
-            "--boot-instructions-stdin",
-            action="store_true",
-            help="Read startup instruction from stdin",
-        )
-        dev_group = parser.add_mutually_exclusive_group(required=False)
-        dev_group.add_argument(
-            "--wiki-deviation-justification-file",
-            help="Optional justification file if wiki updates deviated from convention",
-        )
-        dev_group.add_argument(
-            "--wiki-deviation-justification-stdin",
-            action="store_true",
-            help="Read wiki deviation justification from stdin",
-        )
-        parser.add_argument(
-            "--agent-id",
-            default=None,
-            help="Optional agent identifier for scoped handoffs (overrides BRAIN79_AGENT_ID)",
-        )
-        parsed = parser.parse_args(sub_args)
-
-        summary = read_input_field(
-            parsed.summary_file, parsed.summary_stdin, "summary"
-        )
-        boot_instruction = read_input_field(
-            parsed.boot_instruction_file,
-            parsed.boot_instruction_stdin,
-            "boot_instruction",
-        )
-        wiki_dev = read_input_field(
-            parsed.wiki_deviation_justification_file,
-            parsed.wiki_deviation_justification_stdin,
-            "wiki_deviation_justification",
-        )
-
-        from brain79.core.frontmatter import assert_schema_writable
-        from brain79.core.handoff import write_handoff
-
-        assert_schema_writable()
-        rel_path = write_handoff(
-            session_type=parsed.session_type,
-            previous_handoff_ref=parsed.previous_handoff_ref,
-            summary=summary,
-            completed_work=parsed.completed_work,
-            pending_work=parsed.pending_work,
-            knowledge_pending_promotion=parsed.knowledge_pending_promotion,
-            resources=parsed.resources,
-            gotchas=parsed.gotchas,
-            boot_instruction=boot_instruction,
-            wiki_deviation_justification=wiki_dev,
-            decisions=parsed.decisions,
-            next_steps=parsed.next_steps,
-            open_questions=parsed.open_questions,
-            decisions_made=parsed.decisions_made,
-            open_issues=parsed.open_issues,
-            resolved_issues=parsed.resolved_issues,
-            files_modified=parsed.files_modified,
-            open_loops=parsed.open_loops,
-            action_items=parsed.action_items,
-            todo=parsed.todo,
-            risks_and_blockers=parsed.risks_and_blockers,
-            blockers=parsed.blockers,
-            risks=parsed.risks,
-            key_decisions=parsed.key_decisions,
-            findings=parsed.findings,
-            agent_id=parsed.agent_id,
-        )
-        _write_stdout(rel_path)
-        return 0
-
-    elif cmd == "handoff-read":
-        parser = argparse.ArgumentParser(
-            prog="brain79 handoff-read",
-            description="Read a session handoff record to resume context.",
-        )
-        parser.add_argument(
-            "handoff_ref",
-            nargs="?",
-            default="latest",
-            help="Handoff identifier or 'latest' (default: latest)",
-        )
-        parser.add_argument(
-            "--agent-id",
-            default=None,
-            help="Optional agent identifier for scoped handoff resolution (overrides BRAIN79_AGENT_ID)",
-        )
-        parsed = parser.parse_args(sub_args)
-        from brain79.core.handoff import read_handoff
-
-        content, _ = read_handoff(parsed.handoff_ref, agent_id=parsed.agent_id)
-        _write_stdout(content)
-        return 0
-
     elif cmd == "lint":
         parser = argparse.ArgumentParser(
             prog="brain79 lint",
@@ -984,7 +720,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
     elif cmd == "orient":
         parser = argparse.ArgumentParser(
             prog="brain79 orient",
-            description="Provide orientation for a task: loads index, latest handoff, and relevant articles.",
+            description="Provide orientation for a task: loads index and relevant articles.",
         )
         parser.add_argument(
             "--task",
@@ -1006,7 +742,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         parser.add_argument(
             "--agent-id",
             default=None,
-            help="Optional agent identifier for scoped handoff resolution (overrides BRAIN79_AGENT_ID)",
+            help="Optional agent identifier (overrides BRAIN79_AGENT_ID)",
         )
         parsed = parser.parse_args(sub_args)
         from brain79.core.orient import orient
@@ -1020,38 +756,10 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         _write_stdout(report)
         return 0
 
-    elif cmd == "handoff-purge":
-        parser = argparse.ArgumentParser(
-            prog="brain79 handoff-purge",
-            description="Remove temporary session handoffs while preserving permanent wiki articles.",
-        )
-        parser.add_argument(
-            "--dry-run",
-            action="store_true",
-            default=True,
-            help="Preview handoffs that would be deleted without modifying files (default: True)",
-        )
-        parser.add_argument(
-            "--apply",
-            action="store_false",
-            dest="dry_run",
-            help="Actually delete files (destructive, requires explicit flag)",
-        )
-        parsed = parser.parse_args(sub_args)
-        from brain79.config import get_wiki_root
-        from brain79.core.frontmatter import assert_schema_writable
-        from brain79.core.handoff import purge_handoffs
-
-        wiki_root = get_wiki_root()
-        if not parsed.dry_run:
-            assert_schema_writable(wiki_root)
-        _write_stdout(purge_handoffs(wiki_root, apply=not parsed.dry_run))
-        return 0
-
     elif cmd == "session-commit":
         parser = argparse.ArgumentParser(
             prog="brain79 session-commit",
-            description="Finalize a session: commit raw logs, article updates, and handoff in one step.",
+            description="Finalize a session: commit raw logs and article updates in one step.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="""Expected JSON payload schema:
 {
@@ -1059,7 +767,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
   "edits": [{"path": "features/x.md", "edits": [{"old_text": "...", "new_text": "..."}]}],
   "verified_articles": [{"path": "features/x.md", "reason": "Explanation >= 20 chars"}],
   "session_summary": "Optional concise session summary",
-  "handoff": {"session_type": "feature", "summary": "...", "completed_work": ["..."], "pending_work": ["..."], "boot_instruction": "..."},
   "allow_partial_ripple": false
 }""",
         )
@@ -1083,6 +790,12 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         payload_data = json.loads(raw_json)
         if not isinstance(payload_data, dict):
             raise ValueError("session-commit input must be a JSON object.")
+        if "handoff" in payload_data:
+            sys.stderr.write(
+                "Error: Unsupported commit payload key 'handoff': the handoff input was removed; "
+                "commit writes, edits, verified_articles, or a session_summary instead.\n"
+            )
+            return 2
 
         receipt = commit_session(
             payload_data,
@@ -1099,8 +812,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             lines.append(f"- **Edited Articles ({len(receipt['edited_articles'])})**: {', '.join(f'`{a}`' for a in receipt['edited_articles'])}")
         if receipt.get("verified_articles"):
             lines.append(f"- **Verified Articles ({len(receipt['verified_articles'])})**: {', '.join(f'`{a}`' for a in receipt['verified_articles'])}")
-        if receipt.get("handoff_path"):
-            lines.append(f"- **Session Handoff**: `{receipt['handoff_path']}`")
         lines.append(f"- **Inline Health**: `{receipt.get('health_status', 'ok')}`")
         if receipt.get("warnings"):
             lines.append("\n### Warnings:")
@@ -1129,12 +840,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             action="store_true",
             default=False,
             help="Simulate updates without modifying files on disk",
-        )
-        parser.add_argument(
-            "--commit-transition",
-            action="store_true",
-            default=False,
-            help="Write a fresh maintenance handoff after reconditioning project",
         )
         parser.add_argument(
             "--include-desktop",
@@ -1166,7 +871,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         up_res = run_update_project(
             target_root,
             dry_run=parsed.dry_run,
-            commit_transition=parsed.commit_transition,
             include_desktop=parsed.include_desktop,
             install_lifecycle_hooks=parsed.install_lifecycle_hooks,
         )
@@ -1180,8 +884,6 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         ]
         if up_res.get("lifecycle_hooks"):
             lines.append(f"- **Lifecycle hooks**: {', '.join(up_res['lifecycle_hooks'])}")
-        if up_res.get("transition_handoff"):
-            lines.append(f"- **Transition handoff**: `{up_res['transition_handoff']}`")
         if up_res.get("migration_report"):
             lines.append("")
             lines.append(str(up_res["migration_report"]))

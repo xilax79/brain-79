@@ -51,8 +51,6 @@ from brain79.core.frontmatter import (
     ValidationError,
     parse_frontmatter,
 )
-from brain79.core.handoff import write_handoff
-from brain79.core.handoff_freshness import compute_handoff_freshness
 from brain79.core.init_project import init_project, sync_project_mcp_configs
 from brain79.core.lint import lint_wiki
 from brain79.core.navigation import regenerate_index_navigation
@@ -200,19 +198,12 @@ def run_archetype_1_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         lambda: edit_article("features/api.md", [{"old_text": "API endpoints.", "new_text": "Updated API endpoints."}], wiki_root=w_root),
     )
 
-    # 7. session-commit with handoff
+    # 7. session-commit summary close (SPEC-202612 S1/C-2)
     execute_step(
         7,
         "session_commit_handoff",
         lambda: commit_session(
             session_summary="Completed API updates",
-            handoff={
-                "session_type": "feature",
-                "summary": "API polish",
-                "completed_work": ["Updated API"],
-                "pending_work": ["Frontend sync"],
-                "boot_instruction": "Continue frontend sync",
-            },
             wiki_root=w_root,
         ),
     )
@@ -380,19 +371,12 @@ def run_archetype_2_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         "edit_article",
         lambda: edit_article("topics/new_topic_0.md", [{"old_text": "Fresh article 0.", "new_text": "Audited article 0."}], wiki_root=w_root),
     )
-    # 7. session-commit with handoff
+    # 7. session-commit summary close (SPEC-202612 S1/C-2)
     execute_step(
         7,
         "session_commit_handoff",
         lambda: commit_session(
             session_summary="Legacy migration audit",
-            handoff={
-                "session_type": "maintenance",
-                "summary": "Audited legacy articles",
-                "completed_work": ["Upgraded wiki", "Preserved Husky"],
-                "pending_work": ["Continue monitoring"],
-                "boot_instruction": "Check lint",
-            },
             wiki_root=w_root,
         ),
     )
@@ -531,16 +515,9 @@ def run_archetype_3_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
 
     # 7. session-commit with handoff and Amnesia Test guard
     def step_7() -> None:
-        # Legitimate session commit with handoff closing the session that edited pricing-models
+        # Legitimate summary-only session commit closing the session that edited pricing-models
         commit_session(
             session_summary="Enterprise tier research",
-            handoff={
-                "session_type": "research",
-                "summary": "Enterprise tier analysis",
-                "completed_work": ["Pricing matrix updated"],
-                "pending_work": ["Churn forecast"],
-                "boot_instruction": "Continue churn analysis",
-            },
             wiki_root=w_root,
         )
 
@@ -549,20 +526,22 @@ def run_archetype_3_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         amnesia_blocked = False
         try:
             commit_session(
-                session_summary="Unpersisted research session",
-                handoff={
+                {
+                "session_summary":"Unpersisted research session",
+                "handoff": {
                     "session_type": "research",
                     "summary": "Unpersisted research notes",
                     "completed_work": ["Market sizing and TAM calculation"],
                     "pending_work": ["None"],
                     "boot_instruction": "None",
                 },
+                },
                 wiki_root=w_root,
             )
         except (ValueError, ValidationError) as exc:
             amnesia_blocked = True
-            assert "unpersisted" in str(exc).lower() or "research" in str(exc).lower() or "blocked" in str(exc).lower()
-        assert amnesia_blocked, "Amnesia Test guard must block research handoffs claiming completed work without persisting findings"
+            assert "'handoff'" in str(exc)
+        assert amnesia_blocked, "Amnesia Test guard must block research handoffs claiming completed work without persisting findings"  # SPEC-202612 S1/C-2: blocked as unsupported handoff key
 
     execute_step(7, "session_commit_handoff_and_amnesia_guard", step_7)
 
@@ -621,23 +600,30 @@ def run_archetype_3_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
             commit_session(
                 session_summary=f"Session {sess} synthesis",
                 writes=[{"path": sess_art, "content": content}],
-                handoff={
-                    "session_type": "research",
-                    "summary": f"Wrap session {sess}",
-                    "completed_work": [f"Session {sess} done"],
-                    "pending_work": [f"Session {sess + 1} next"],
-                    "boot_instruction": f"Boot session {sess + 1}",
-                },
                 wiki_root=w_root,
             )
 
-        # Check handoff freshness without git: must compute clean state, no crash, no false foreign_branch
+            # SPEC-202612 S4/C-8: handoff module deleted; seed legacy files directly.
+            _seed_dir = w_root / "handoffs"
+            _seed_dir.mkdir(parents=True, exist_ok=True)
+            (_seed_dir / f"handoff-session-{sess}.md").write_text(
+                "---\n"
+                "type: handoff\n"
+                f"summary: Wrap session {sess}\n"
+                "session_type: research\n"
+                "previous_ref: none\n"
+                "last_updated: 2026-11-17\n"
+                "---\n\n"
+                f"# Wrap session {sess}\n\n"
+                f"Session {sess} done. Boot session {sess + 1}.\n",
+                encoding="utf-8",
+            )
+        # SPEC-202612 S4/C-10/C-1: legacy handoff files exist in the gitless
+        # workspace, orient completes without surfacing them.
         handoffs = sorted((w_root / "handoffs").rglob("*.md"))
         assert handoffs, "Expected handoffs created in gitless workspace"
-        latest_handoff = handoffs[-1]
-        freshness = compute_handoff_freshness(latest_handoff, wiki_root=w_root)
-        assert freshness.state != "foreign_branch", "Gitless handoff must not report false foreign_branch"
-        assert freshness.state in ("fresh", "stale", "unverified")
+        orient_out = orient(task="ten sessions gitless smoke test", wiki_root=w_root)
+        assert "Wrap session" not in orient_out and "Active handoff state" not in orient_out
 
     execute_step(8, "ten_sessions_gitless_loop", step_8)
 
@@ -745,16 +731,24 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
 
     # 7. session-commit with handoff and branch warfare
     def step_7() -> None:
+        # Archetype 4 exercises legacy handoff branch warfare; v4 wikis
+        # register no handoffs location (SPEC-202612 fix-s2-c1), so shape
+        # the fixture wiki back to the legacy v3 schema it was written against.
+        from brain79.core.frontmatter import clear_schema_cache, dump_frontmatter
+
+        _schema_meta, _schema_body = parse_frontmatter((w_root / "SCHEMA.md").read_text(encoding="utf-8"))
+        _schema_meta["schema_version"] = 3
+        _schema_meta["handoff_layout"] = "scoped"
+        (w_root / "SCHEMA.md").write_text(dump_frontmatter(_schema_meta, _schema_body), encoding="utf-8", newline="\n")
+        (w_root / "handoffs").mkdir(parents=True, exist_ok=True)
+        clear_schema_cache()
         commit_session(
             session_summary="Baseline commit on main",
-            handoff={
-                "session_type": "feature",
-                "summary": "Main branch handoff",
-                "completed_work": ["Base payments setup"],
-                "pending_work": ["Branch out to feat/payments"],
-                "boot_instruction": "Continue in feature branch",
-            },
             wiki_root=w_root,
+        )
+        (w_root / "handoffs" / "handoff-main.md").write_text(
+            "---\ntype: handoff\nsummary: Main branch handoff\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-11-17\n---\n\n# Main branch handoff\n\nBase payments setup. Continue in feature branch.\n",
+            encoding="utf-8",
         )
         subprocess.run(["git", "add", "."], cwd=ws, check=True, capture_output=True)
         subprocess.run(["git", "commit", "-m", "Commit main baseline with handoff"], cwd=ws, check=True, capture_output=True)
@@ -762,19 +756,19 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         # Checkout feat/payments from main
         subprocess.run(["git", "checkout", "-b", "feat/payments"], cwd=ws, check=True, capture_output=True)
 
-        # Handoff inherited from main must report foreign_branch
+        # SPEC-202612 S4/C-8: freshness classification deleted with the
+        # module; the inherited legacy handoff file is simply present and
+        # orient (asserted below) surfaces no handoff state.
         handoffs = sorted((w_root / "handoffs").rglob("*.md"))
         assert handoffs, "Expected handoff created on main"
-        freshness = compute_handoff_freshness(handoffs[-1], wiki_root=w_root)
-        assert freshness.state == "foreign_branch", f"Expected foreign_branch, got {freshness.state}"
 
         orient_output = orient(task="feature payments check", wiki_root=w_root)
-        assert "foreign branch" in orient_output.lower() or "foreign_branch" in orient_output.lower()
+        assert "foreign branch" not in orient_output.lower() and "foreign_branch" not in orient_output.lower()  # SPEC-202612 S1/C-1: orient shows no handoff state
 
         # Checkout hotfix/auth from main and commit a hotfix
         subprocess.run(["git", "checkout", "-b", "hotfix/auth", "main"], cwd=ws, check=True, capture_output=True)
         orient_output_hotfix = orient(task="hotfix auth check", wiki_root=w_root)
-        assert "foreign branch" in orient_output_hotfix.lower() or "foreign_branch" in orient_output_hotfix.lower()
+        assert "foreign branch" not in orient_output_hotfix.lower() and "foreign_branch" not in orient_output_hotfix.lower()  # SPEC-202612 S1/C-1: orient shows no handoff state
         (ws / "src" / "auth.py").write_text("def auth(): return True\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=ws, check=True, capture_output=True)
         subprocess.run(["git", "commit", "-m", "Hotfix auth on hotfix/auth"], cwd=ws, check=True, capture_output=True)
@@ -787,14 +781,11 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         subprocess.run(["git", "checkout", "feat/payments"], cwd=ws, check=True, capture_output=True)
         commit_session(
             session_summary="Feature work on feat/payments",
-            handoff={
-                "session_type": "feature",
-                "summary": "Feature payments handoff",
-                "completed_work": ["Refactor started"],
-                "pending_work": ["Signature update"],
-                "boot_instruction": "Continue on feat/payments",
-            },
             wiki_root=w_root,
+        )
+        (w_root / "handoffs" / "handoff-feat-payments.md").write_text(
+            "---\ntype: handoff\nsummary: Feature payments handoff\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-11-17\n---\n\n# Feature payments handoff\n\nRefactor started. Continue on feat/payments.\n",
+            encoding="utf-8",
         )
         subprocess.run(["git", "add", "."], cwd=ws, check=True, capture_output=True)
         subprocess.run(["git", "commit", "-m", "Commit feat/payments handoff"], cwd=ws, check=True, capture_output=True)
@@ -819,12 +810,9 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         drifts = check_article_drift("features/payments.md", wiki_root=w_root, project_root=ws)
         assert any(d.get("drift_kind") == "modified" for d in drifts), "Expected modified drift on features/payments.md"
 
-        # Verify handoff reports stale after code drift on the active branch
-        from brain79.core.handoff import _resolve_handoff_path
-
-        freshness_stale = compute_handoff_freshness(_resolve_handoff_path("latest", wiki_root=w_root), wiki_root=w_root)
-        assert freshness_stale.state == "stale", f"Expected stale state after drift, got {freshness_stale.state}"
-        assert freshness_stale.code_changed is True, "Expected code_changed=True in freshness report"
+        # SPEC-202612 S4/C-8: freshness reporting deleted with the handoff
+        # module. The drift check above (and the AST guard below) is the
+        # surviving subject of this step.
 
         # Attempt to bypass via verified_articles
         caught = False
@@ -1001,19 +989,12 @@ def run_archetype_5_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
         lambda: edit_article("topics/scale_live_0.md", [{"old_text": "Scale live test 0.", "new_text": "Edited scale live test 0."}], wiki_root=w_root),
     )
 
-    # 7. session-commit with handoff
+    # 7. session-commit summary close (SPEC-202612 S1/C-2)
     execute_step(
         7,
         "session_commit_handoff",
         lambda: commit_session(
             session_summary="Scale benchmark close",
-            handoff={
-                "session_type": "maintenance",
-                "summary": "Scale benchmark run",
-                "completed_work": ["Orient latency measured"],
-                "pending_work": ["Lint and doctor budgets"],
-                "boot_instruction": "Run lint and doctor",
-            },
             wiki_root=w_root,
         ),
     )

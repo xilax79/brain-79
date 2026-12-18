@@ -478,13 +478,6 @@ Stripe payment processing.
 """,
             }
         ],
-        "handoff": {
-            "session_type": "feature",
-            "summary": "Completed billing integration.",
-            "completed_work": ["Implemented Stripe checkout"],
-            "pending_work": [],
-            "boot_instruction": "No pending tasks.",
-        },
     }
 
     result = commit_session(payload)

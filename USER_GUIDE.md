@@ -19,7 +19,7 @@ How-to workflows, MCP communication protocol, and operational reference for `bra
 | AGENTS.md (Protocol block)  |               | brain-79 FastMCP server (server.py) |
 | - Cold start: orient()      |               | - 9 focused hot-path MCP tools      |
 | - Wrap up: session_commit() |               | - Bounded context ranking           |
-| - On-demand handoff policy  |               | - Mechanical write validation       |
+| - On-demand session policy  |               | - Mechanical write validation       |
 +-----------------------------+               +-------------------------------------+
                                                       |
                                                       v
@@ -57,7 +57,7 @@ When starting any task, the assistant sends a single `brain79_orient` call passi
 }
 ```
 
-The engine inspects the workspace, resolves active handoffs, calculates code-to-doc drift, and ranks relevant articles using three signals (direct code binding, weighted BM25, and 1-hop ADR expansion). It returns a single structured markdown response:
+The engine inspects the workspace, calculates code-to-doc drift, and ranks relevant articles using three signals (direct code binding, weighted BM25, and 1-hop ADR expansion). It returns a single structured markdown response:
 
 ```markdown
 # Brain-79 — Session Cold Start Orientation
@@ -68,10 +68,7 @@ The engine inspects the workspace, resolves active handoffs, calculates code-to-
 - [ADR-001 — Idempotency keys](decisions/adr-001-idempotency.md)
 
 ## 📐 Active Schema Summary
-Profile: software. Managed types: architecture, decisions, features, handoffs, product.
-
-## ⏱️ Active handoff state: fresh (HEAD = 4b1c8f)
-Completed: implemented webhook listener. Next steps: expose refund endpoint.
+Profile: software. Managed types: architecture, decisions, features, product.
 
 ## 📖 Governing Knowledge Articles
 ### === Article: features/payments.md ===
@@ -225,58 +222,33 @@ When closing a research session, the assistant applies the Amnesia Test:
 
 ---
 
-### Scenario 4 — On-demand handoffs and freshness tracking
+### Scenario 4 — Wrap-up notes and session summaries
 
-#### On-demand handoff policy
+Upgrade note: wikis created before this release declared `schema_version: 3` and stored short-term session-transition notes in a dedicated feature that has since been removed, including its `handoffs/` directory, freshness evaluation, and purge command. Run `brain79 migrate --apply` to upgrade such a wiki from v3 to v4: the migration rewrites `SCHEMA.md` to version 4, copies each legacy file verbatim under `_raw/sessions/`, and removes the legacy tree only after every copy succeeds.
 
-In interactive sessions with humans, handoffs are written **only when explicitly requested** (e.g., "save handoff", "wrap up session"). In headless sub-agent workflows, handoffs are written upon process termination. Assistants do not write handoffs after every turn.
+#### How wrap-up notes work now
 
-#### Cryptographic provenance and authority decay
+There is no separate transition-state artifact and no replacement store. At session end, one `brain79_session_commit` call persists everything atomically:
 
-Every handoff written via `brain79 handoff-write` or `brain79_session_commit(handoff=...)` records cryptographic provenance in its frontmatter:
+- **Article writes and edits** update the governing wiki articles in the same transaction as the raw session log.
+- **A summary-only commit** (a `session_summary` with no writes or edits) succeeds on a clean working tree and writes only the raw session log under `_raw/sessions/`.
+- **Research findings** are persisted as articles under `topics/` or `decisions/` (see Scenario 3), following the Amnesia Test triage.
 
-```yaml
----
-type: handoff
-created_at: 2026-11-17T14:30:00Z
-git_branch: feat/payments
-git_head: 4b1c8f39a0d2
-wiki_digest: sha256:8f4b...
-code_digest: sha256:3c2a...
----
-```
-
-When an incoming assistant runs `orient`, the engine calculates freshness against the current repository state:
-
-- **`fresh`**: the current git commit and file digests match the handoff. Instructions are active.
-- **`stale`**: subsequent commits or wiki edits changed the repository state. The handoff is demoted to historical context, alerting the assistant to verify actual code before executing past instructions.
-- **`foreign_branch`**: the handoff originated on a different branch. The assistant is warned not to assume branch-specific progress.
-- **`unverified`**: non-git workspace where git head tracking is unavailable.
-
-#### Purging historical handoffs
-
-When closing a major milestone, purge historical handoff files via CLI:
-
-```bash
-brain79 handoff-purge --apply
-```
+A commit payload carrying the retired top-level key is rejected before any file is written (exit 2 on the CLI, an error result on MCP), and the three legacy subcommands are now unknown commands that exit 2. `brain79_orient` never surfaces transition state; it briefs the session from the routing index and the governing articles ranked by the files about to be touched, capped at 64,000 inline characters.
 
 ---
 
 ## 3. Interface reference: MCP tools and CLI subcommands
 
-`brain-79` exposes a **9-tool focused MCP surface** for session hot paths and a **26-command CLI superset** for all session, authoring, telemetry, CI, and administrative operations.
+`brain-79` exposes a **9-tool focused MCP surface** for session hot paths and a **23-command CLI superset** (23 public `--help` subcommands plus the hidden `merge-drift-lock` driver; 24 `WHITELIST` entries) for all session, authoring, telemetry, CI, and administrative operations.
 
-| Category | FastMCP server tool (9) | CLI subcommand (26) | Purpose |
+| Category | FastMCP server tool (9) | CLI subcommand (23) | Purpose |
 |:---|:---|:---|:---|
 | **Session & workflow** | `brain79_orient` | `orient` | Cold-start orientation and budgeted context assembly. |
-| | `brain79_session_commit` | `session-commit` | Atomic commit of writes, edits, and handoffs with ripple check. |
+| | `brain79_session_commit` | `session-commit` | Atomic commit of writes, edits, and the raw session log with ripple check. |
 | | `brain79_context` | `context` | 3-Signal context search for specific tasks or paths. |
 | | *CLI only* | `index` | Quick read of `INDEX.md` routing table. |
 | | *CLI only* | `ingest` | Ingest external session notes into `_raw/sessions/`. |
-| **Handoff continuity** | *Use `session_commit`* | `handoff-write` | Write an immutable, provenance-stamped session handoff. |
-| | *Included in `orient`* | `handoff-read` | Read the latest handoff with computed freshness state. |
-| | *CLI only* | `handoff-purge` | Purge archived handoff files. |
 | **Reading & writing** | `brain79_read` | `read` | Read a single wiki article by relative path. |
 | | `brain79_read_batch` | `read-batch` | Read multiple wiki articles in one turn with section projection. |
 | | *Use `session_commit`* | `write` | Write or overwrite a single wiki article with schema validation. |

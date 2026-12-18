@@ -1,8 +1,8 @@
 ---
 type: architecture
-summary: enforces MCP-subset / CLI-superset symmetry between the 9 focused FastMCP tools and 27 CLI subcommands
+summary: enforces MCP-subset / CLI-superset symmetry between the 9 focused FastMCP tools and the 23 public CLI subcommands plus hidden merge-drift-lock (24 WHITELIST entries)
 stability: stable
-last_updated: 2026-11-27
+last_updated: 2026-12-18
 applies_to:
   - src/brain79/cli/dispatch.py
   - src/brain79/server.py
@@ -19,18 +19,18 @@ related:
 
 ## General description
 
-`brain-79` enforces an **MCP-subset / CLI-superset** symmetry invariant (ADR-020). The CLI exposes the complete 27-subcommand operational, telemetry, CI, and administrative surface (`WHITELIST`), while the FastMCP server exposes a focused 9-tool hot-path subset (`MCP_TOOLS`).
+`brain-79` enforces an **MCP-subset / CLI-superset** symmetry invariant (ADR-020). The CLI exposes the complete public surface of 23 subcommands listed by `--help` (plus the hidden `merge-drift-lock` driver; 24 `WHITELIST` entries) for operational, telemetry, CI, and administrative work, while the FastMCP server exposes a focused 9-tool hot-path subset (`MCP_TOOLS`).
 
 ## Symmetry guarantee and enforcement
 
 Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite inspects:
-- `len(WHITELIST) == 27` CLI subcommands.
+- `len(WHITELIST) == 24` entries: 23 public subcommands plus the hidden `merge-drift-lock` driver.
 - Every tool registered on `create_mcp_server()` and module-level `mcp` equals `MCP_TOOLS` (9 tools) and maps 1:1 into `WHITELIST` (`mcp_cli_names.issubset(WHITELIST)`).
 - Parameter signatures and defaults for retained MCP tools (`brain79_session_commit`, `brain79_bootstrap`, `brain79_read_batch`) match their `brain79.core.*` implementations.
 
 ## Operational mapping table
 
-| Operational purpose | CLI subcommand (27) | MCP tool (9) |
+| Operational purpose | CLI subcommand (23 public) | MCP tool (9) |
 |---|---|---|
 | Initialize wiki protocol | `brain79 init` | *(CLI only)* |
 | Self-update installation | `brain79 update` | *(CLI only)* |
@@ -46,9 +46,6 @@ Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite 
 | List articles | `brain79 list [--section <name>]` | *(CLI only)* |
 | Search articles | `brain79 search <query>` | `brain79_search(query)` |
 | Ingest session summary | `brain79 ingest` | *(Use `brain79_session_commit`)* |
-| Write session handoff | `brain79 handoff-write` | *(Use `brain79_session_commit`)* |
-| Read session handoff | `brain79 handoff-read [ref]` | *(CLI only; included in `orient`)* |
-| Purge session handoffs | `brain79 handoff-purge [--apply]` | *(CLI only)* |
 | Bootstrap legacy project | `brain79 bootstrap [--auto-map \| --no-auto-map]` | `brain79_bootstrap(scope?, force?, auto_map?, max_modules?)` |
 | Sync navigation registry | `brain79 navigate [--regenerate]` | *(CLI only)* |
 | 3-way `drift.lock` Git merge driver | `brain79 merge-drift-lock <base> <ours> <theirs> [--wiki-root PATH]` | *(CLI only; ADR-020 / ADR-023)* |
@@ -63,13 +60,12 @@ Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite 
 ## Dry-run default invariant
 
 To ensure safety in the CLI, destructive administrative actions default to dry-run preview:
-- `brain79 handoff-purge` defaults to preview (requires `--apply` to execute deletions).
 - `brain79 migrate` defaults to dry-run preview (requires `--apply` to apply frontmatter and `drift.lock` mutations).
 
 ---
 
-SPEC-021 Stage 1: symmetry is preserved (9 MCP tools, 27 CLI subcommands); `advisories` is an additive receipt field rendered on both surfaces.
+SPEC-021 Stage 1: symmetry is preserved (9 MCP tools, 23 public CLI subcommands plus hidden `merge-drift-lock`, 24 `WHITELIST` entries); `advisories` is an additive receipt field rendered on both surfaces.
 
-SPEC-021 Stage 2: symmetry preserved at 9 MCP tools / 27 CLI subcommands; `--anchor-product` is an additive flag on existing `migrate`, and orient anchor sections use `### Product anchor:` so ranked-article parsing stays symmetric with scale benchmarks.
+SPEC-021 Stage 2: symmetry preserved at 9 MCP tools / 23 public CLI subcommands plus hidden `merge-drift-lock` (24 `WHITELIST` entries); `--anchor-product` is an additive flag on existing `migrate`, and orient anchor sections use `### Product anchor:` so ranked-article parsing stays symmetric with scale benchmarks.
 
 [← Back to Index](../INDEX.md)

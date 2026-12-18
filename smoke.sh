@@ -373,43 +373,28 @@ else
     record_fail "REG" "$s2_ac7_desc"
 fi
 
-# [REG] Scoped handoff-write sanitizes traversal, handoff-read resolves, and handoff-purge cleans nested dirs
+# [REG] handoff-write/read/purge are unknown commands exiting 2 (converted SPEC-202612 S1/C-3; was scoped sanitize/resolve/purge)
 S3_H_DIR="$TMP_BASE/s3_handoff"
 mkdir -p "$S3_H_DIR"
 run_b79 "$S3_H_DIR" init --no-git >/dev/null 2>&1
-printf '%s\n' "Scoped handoff smoke summary" > "$S3_H_DIR/sum.txt"
-printf '%s\n' "Run pytest" > "$S3_H_DIR/boot.txt"
-printf '%s\n' "Smoke test" > "$S3_H_DIR/just.txt"
-s3_hw_out="$(run_b79 "$S3_H_DIR" handoff-write \
-    --session-type feature \
-    --summary-file "$S3_H_DIR/sum.txt" \
-    --completed-work "Done" \
-    --pending-work "Next" \
-    --boot-instruction-file "$S3_H_DIR/boot.txt" \
-    --wiki-deviation-justification-file "$S3_H_DIR/just.txt" \
-    --agent-id "agent/../../escape" 2>/dev/null)"
+run_b79 "$S3_H_DIR" handoff-write --session-type feature >/dev/null 2>&1
 s3_hw_rc=$?
-s3_hr_out="$(run_b79 "$S3_H_DIR" handoff-read --agent-id "agent/../../escape" 2>/dev/null)"
+run_b79 "$S3_H_DIR" handoff-read >/dev/null 2>&1
 s3_hr_rc=$?
-ls "$S3_H_DIR/.brain-79/handoffs/agent-escape/handoff-"*.md >/dev/null 2>&1
-s3_hw_file_rc=$?
 run_b79 "$S3_H_DIR" handoff-purge --apply >/dev/null 2>&1
 s3_hp_rc=$?
-s3_ac9_desc="scoped handoff-write sanitizes traversal, handoff-read resolves, and handoff-purge cleans nested dirs while keeping .gitkeep"
-if [ "$s3_hw_rc" -eq 0 ] \
-    && echo "$s3_hw_out" | grep -q "handoffs/agent-escape/handoff-" \
-    && [ "$s3_hw_file_rc" -eq 0 ] \
-    && [ "$s3_hr_rc" -eq 0 ] \
-    && echo "$s3_hr_out" | grep -q "Scoped handoff smoke summary" \
-    && [ "$s3_hp_rc" -eq 0 ] \
+s3_ac9_desc="handoff-write, handoff-read, and handoff-purge exit 2 as unknown commands and create no handoff files"
+if [ "$s3_hw_rc" -eq 2 ] \
+    && [ "$s3_hr_rc" -eq 2 ] \
+    && [ "$s3_hp_rc" -eq 2 ] \
     && [ ! -d "$S3_H_DIR/.brain-79/handoffs/agent-escape" ] \
-    && [ -f "$S3_H_DIR/.brain-79/handoffs/.gitkeep" ]; then
+    && [ -z "$(find "$S3_H_DIR/.brain-79/handoffs" -name 'handoff-*.md' -print -quit 2>/dev/null)" ]; then
     record_pass "REG" "$s3_ac9_desc"
 else
     record_fail "REG" "$s3_ac9_desc"
 fi
 
-# [REG] migrate dry-run is zero-mutation, migrate --apply upgrades v2->v3, and second pass is byte-identical
+# [REG] migrate dry-run is zero-mutation, migrate --apply upgrades v2->v4 (SPEC-202612 S2), and second pass is byte-identical
 S3_MIG_DIR="$TMP_BASE/s3_migrate"
 mkdir -p "$S3_MIG_DIR"
 run_b79 "$S3_MIG_DIR" init --no-git >/dev/null 2>&1
@@ -457,14 +442,15 @@ s3_app2_out="$(run_b79 "$S3_MIG_DIR" migrate --apply 2>/dev/null)"
 s3_app2_rc=$?
 s3_post_schema2="$(cat "$S3_MIG_DIR/.brain-79/SCHEMA.md")"
 s3_post_idx2="$(cat "$S3_MIG_DIR/.brain-79/features/INDEX.md" 2>/dev/null || true)"
-s3_ac10_desc="migrate dry-run makes zero mutations, migrate --apply upgrades v2->v3, passes lint --strict, and second pass is byte-identical"
+s3_ac10_desc="migrate dry-run makes zero mutations, migrate --apply upgrades v2->v4 with no handoff_layout, passes lint --strict, and second pass is byte-identical"
 if [ "$s3_dry_rc" -eq 0 ] \
     && echo "$s3_dry_out" | grep -q "DRY RUN" \
     && echo "$s3_dry_out" | grep -q "SCHEMA.md" \
     && echo "$s3_pre_schema" | grep -q "schema_version: 2" \
     && [ "$s3_pre_idx_absent" -eq 0 ] \
     && [ "$s3_app1_rc" -eq 0 ] \
-    && grep -q "schema_version: 3" "$S3_MIG_DIR/.brain-79/SCHEMA.md" \
+    && grep -q "schema_version: 4" "$S3_MIG_DIR/.brain-79/SCHEMA.md" \
+    && ! grep -q "handoff_layout" "$S3_MIG_DIR/.brain-79/SCHEMA.md" \
     && grep -q "*/INDEX.md merge=brain79-index" "$S3_MIG_DIR/.brain-79/.gitattributes" \
     && [ -f "$S3_MIG_DIR/.brain-79/features/INDEX.md" ] \
     && run_b79 "$S3_MIG_DIR" lint --strict >/dev/null 2>&1 \
@@ -477,14 +463,14 @@ else
     record_fail "REG" "$s3_ac10_desc"
 fi
 
-# [REG] version parity (dynamic), migrated repo v3 + lint/ci-check, and XS scale measure budget
+# [REG] version parity (dynamic), migrated repo v4 + lint/ci-check, and XS scale measure budget
 S4_SCALE_DIR="$TMP_BASE/s4_scale"
 mkdir -p "$S4_SCALE_DIR"
 s4_ver_out="$(run_b79 "$REPO_ROOT" --version 2>/dev/null || true)"
 expected_version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO_ROOT/src/brain79/__init__.py" | head -n 1)"
-s4_ac11_desc="version parity ($expected_version), repo schema_version 3 lint/ci-check, and XS scale measure index_share <= 0.25"
+s4_ac11_desc="version parity ($expected_version), repo schema_version 4 lint/ci-check, and XS scale measure index_share <= 0.25"
 if echo "$s4_ver_out" | grep -q "$expected_version" \
-    && grep -q "schema_version: 3" "$REPO_ROOT/.brain-79/SCHEMA.md" \
+    && grep -q "schema_version: 4" "$REPO_ROOT/.brain-79/SCHEMA.md" \
     && run_b79 "$REPO_ROOT" lint --strict >/dev/null 2>&1 \
     && run_b79 "$REPO_ROOT" ci-check --enforcement strict >/dev/null 2>&1 \
     && (cd "$REPO_ROOT" && uv run --project "$REPO_ROOT" python scripts/run_scale_benchmark.py --mode measure --tiers XS --repeat 1 --skip-soak --out "$S4_SCALE_DIR" >/dev/null 2>&1) \
@@ -1272,7 +1258,7 @@ else
     record_fail "REG" "$s3p22_ac9_desc"
 fi
 
-# [REG] handoff code_digest equals pre-change hash-object algorithm (parity-class)
+# [REG] writes commit vehicle creates no handoff artifact (converted SPEC-202612 S1/C-2; was code_digest parity)
 S3P22_AC10_DIR="$TMP_BASE/s3p22_ac10"
 s3p22_setup "$S3P22_AC10_DIR"
 python3 - "$S3P22_AC10_DIR" <<'PYEOF'
@@ -1282,57 +1268,14 @@ d = Path(sys.argv[1])
 content = (d / "auth_article.md").read_text(encoding="utf-8")
 payload = {
     "writes": [{"path": "features/auth.md", "content": content.replace("Auth governance.", "Auth governance noted.")}],
-    "handoff": {
-        "session_type": "feature",
-        "summary": "smoke handoff",
-        "completed_work": ["smoke setup"],
-        "pending_work": ["next smoke step"],
-        "boot_instruction": "continue smoke",
-    },
+    "session_summary": "smoke writes commit",
 }
 (d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
 PYEOF
 run_b79 "$S3P22_AC10_DIR" session-commit --file "$S3P22_AC10_DIR/payload.json" >/dev/null 2>&1
-s3p22_ac10_desc="handoff code_digest equals independent git hash-object stdin-paths recomputation over the same tree"
-if python3 - "$S3P22_AC10_DIR" <<'PYEOF' >/dev/null 2>&1
-import hashlib, os, subprocess, sys
-from pathlib import Path
-d = Path(sys.argv[1])
-handoffs = sorted((d / ".brain-79" / "handoffs").rglob("*.md"))
-recorded = None
-for h in handoffs:
-    for line in h.read_text(encoding="utf-8").splitlines():
-        if line.startswith("code_digest:"):
-            recorded = line.split(":", 1)[1].strip()
-assert recorded and recorded not in ("none", "unknown"), recorded
-out = subprocess.run(["git", "-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=d, check=True, capture_output=True, text=True).stdout
-files = []
-for f in out.splitlines():
-    norm = f.strip().strip('"').strip("'").replace("\\", "/")
-    if norm and not norm.startswith(".brain-79/") and not norm.startswith(".git/") and norm not in (".brain-79", ".git"):
-        files.append(norm)
-existing, tokens = [], []
-for f in sorted(set(files)):
-    p = d / f
-    if p.is_symlink():
-        tokens.append((f, f"symlink:{os.readlink(p)}"))
-    elif not p.exists():
-        tokens.append((f, "deleted"))
-    elif p.is_dir():
-        tokens.append((f, "submodule:unknown"))
-    elif p.is_file():
-        existing.append(f)
-entries = []
-if existing:
-    proc = subprocess.run(["git", "hash-object", "--stdin-paths"], cwd=d, input="\n".join(existing) + "\n", check=True, capture_output=True, text=True)
-    entries.extend(zip(existing, [h.strip() for h in proc.stdout.splitlines() if h.strip()]))
-entries.extend(tokens)
-h = hashlib.sha256()
-for f, tok in sorted(entries, key=lambda x: x[0]):
-    h.update(f"{f}:{tok}\n".encode("utf-8"))
-assert h.hexdigest() == recorded, (h.hexdigest(), recorded)
-PYEOF
-then
+s3p22_ac10_desc="writes commit applies the article update and creates no handoff artifact (converted SPEC-202612 S1/C-2)"
+if grep -q "Auth governance noted." "$S3P22_AC10_DIR/.brain-79/features/auth.md" 2>/dev/null \
+    && [ -z "$(find "$S3P22_AC10_DIR/.brain-79/handoffs" -name '*.md' -print -quit 2>/dev/null)" ]; then
     record_pass "REG" "$s3p22_ac10_desc"
 else
     record_fail "REG" "$s3p22_ac10_desc"
@@ -1543,13 +1486,7 @@ import json, sys
 from pathlib import Path
 d = Path(sys.argv[1])
 payload = {
-    "handoff": {
-        "session_type": "feature",
-        "summary": "smoke fts5 build",
-        "completed_work": ["smoke setup"],
-        "pending_work": ["next smoke step"],
-        "boot_instruction": "continue smoke",
-    }
+    "session_summary": "smoke fts5 build",
 }
 (d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
 PYEOF
@@ -1645,13 +1582,7 @@ import json, sys
 from pathlib import Path
 d = Path(sys.argv[1])
 payload = {
-    "handoff": {
-        "session_type": "feature",
-        "summary": "smoke cache clean-tree check",
-        "completed_work": ["smoke setup"],
-        "pending_work": ["next cache step"],
-        "boot_instruction": "continue smoke",
-    }
+    "session_summary": "smoke cache clean-tree check",
 }
 (d / "payload.json").write_text(json.dumps(payload), encoding="utf-8")
 PYEOF
@@ -1664,6 +1595,555 @@ if [ -f "$S5P22_AC19_DIR/.brain-79/.cache/content-hashes.json" ] \
     record_pass "REG" "$s5p22_ac19_desc"
 else
     record_fail "REG" "$s5p22_ac19_desc"
+fi
+
+
+# [REG] orient surfaces no handoff section on a legacy wiki
+S1_AC1_DIR="$TMP_BASE/s1_ac1"
+mkdir -p "$S1_AC1_DIR"
+run_b79 "$S1_AC1_DIR" init --no-git >/dev/null 2>&1
+# fix-s2-c1/F-3: build a true legacy v3 fixture (fresh v4 init creates no
+# handoffs/ dir; the stale file and the v3 schema row must both be planted).
+mkdir -p "$S1_AC1_DIR/.brain-79/handoffs"
+python3 - "$S1_AC1_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+s = Path(sys.argv[1]) / ".brain-79" / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+PYEOF
+printf '%s\n' '---' 'type: handoff' 'summary: Foreign stale handoff' 'session_type: feature' 'previous_ref: none' 'last_updated: 2026-01-01' '---' '' '# Stale' '' 'FOREIGN-STALE-HANDOFF-TOKEN-9f3 boot instruction.' > "$S1_AC1_DIR/.brain-79/handoffs/stale-foreign.md"
+s1_ac1_out="$(run_b79 "$S1_AC1_DIR" orient 2>/dev/null)"
+s1_ac1_rc=$?
+s1_ac1_desc="orient output contains no handoff section, body, or pointer on a legacy wiki and keeps the legacy handoffs schema row"
+if [ "$s1_ac1_rc" -eq 0 ] \
+    && ! printf '%s' "$s1_ac1_out" | grep -q "FOREIGN-STALE-HANDOFF-TOKEN-9f3" \
+    && ! printf '%s' "$s1_ac1_out" | grep -q "Active handoff state" \
+    && ! printf '%s' "$s1_ac1_out" | grep -q "stale-foreign" \
+    && printf '%s' "$s1_ac1_out" | grep -q '`handoffs/`'; then
+    record_pass "REG" "$s1_ac1_desc"
+else
+    record_fail "REG" "$s1_ac1_desc"
+fi
+
+# [REG] session-commit rejects a top-level handoff key before writing
+S1_AC2_DIR="$TMP_BASE/s1_ac2"
+mkdir -p "$S1_AC2_DIR"
+run_b79 "$S1_AC2_DIR" init --no-git >/dev/null 2>&1
+printf '%s' '{"session_summary":"ac2 check","handoff":{"session_type":"feature","summary":"x","completed_work":["a"],"pending_work":[],"boot_instruction":"b"}}' > "$S1_AC2_DIR/payload.json"
+run_b79 "$S1_AC2_DIR" session-commit --file "$S1_AC2_DIR/payload.json" >/dev/null 2>"$S1_AC2_DIR/err.txt"
+s1_ac2_rc=$?
+s1_ac2_desc="session-commit with a top-level handoff key exits 2 naming handoff and writes no raw session"
+if [ "$s1_ac2_rc" -eq 2 ] \
+    && grep -qi "handoff" "$S1_AC2_DIR/err.txt" \
+    && [ -z "$(find "$S1_AC2_DIR/.brain-79/_raw/sessions" -name '*.md' -print -quit 2>/dev/null)" ]; then
+    record_pass "REG" "$s1_ac2_desc"
+else
+    record_fail "REG" "$s1_ac2_desc"
+fi
+
+# [REG] handoff CLI subcommands are unknown and absent from help
+S1_AC3_DIR="$TMP_BASE/s1_ac3"
+mkdir -p "$S1_AC3_DIR"
+run_b79 "$S1_AC3_DIR" --help >"$S1_AC3_DIR/help.txt" 2>/dev/null
+s1_ac3_help_rc=$?
+run_b79 "$S1_AC3_DIR" handoff-write >/dev/null 2>&1
+s1_ac3_rc=$?
+run_b79 "$S1_AC3_DIR" handoff-read >/dev/null 2>&1
+s1_ac3_rc2=$?
+run_b79 "$S1_AC3_DIR" handoff-purge >/dev/null 2>&1
+s1_ac3_rc3=$?
+s1_ac3_desc="handoff-write, handoff-read, and handoff-purge exit 2 as unknown commands and appear nowhere in --help"
+if [ "$s1_ac3_help_rc" -eq 0 ] \
+    && ! grep -q "handoff-write" "$S1_AC3_DIR/help.txt" \
+    && ! grep -q "handoff-read" "$S1_AC3_DIR/help.txt" \
+    && ! grep -q "handoff-purge" "$S1_AC3_DIR/help.txt" \
+    && [ "$s1_ac3_rc" -eq 2 ] && [ "$s1_ac3_rc2" -eq 2 ] && [ "$s1_ac3_rc3" -eq 2 ]; then
+    record_pass "REG" "$s1_ac3_desc"
+else
+    record_fail "REG" "$s1_ac3_desc"
+fi
+
+# [REG] commit validation rejections unchanged minus the handoff pass
+S1_AC12_DIR="$TMP_BASE/s1_ac12"
+mkdir -p "$S1_AC12_DIR"
+run_b79 "$S1_AC12_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S1_AC12_DIR" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+bad = "---\ntype: feature\nstatus: invalid_status_value\nversion: 1.0.0\n---\n\n# Broken Feature\n"
+(d / "bad.json").write_text(json.dumps({"session_summary": "ac12 check", "writes": [{"path": "features/broken.md", "content": bad}]}), encoding="utf-8")
+(d / "bad_handoff.json").write_text(json.dumps({"session_summary": "ac12 check", "writes": [{"path": "features/broken.md", "content": bad}], "handoff": {"session_type": "feature", "summary": "x", "completed_work": ["a"], "pending_work": [], "boot_instruction": "b"}}), encoding="utf-8")
+PYEOF
+run_b79 "$S1_AC12_DIR" session-commit --file "$S1_AC12_DIR/bad.json" >/dev/null 2>&1
+s1_ac12_rc=$?
+run_b79 "$S1_AC12_DIR" session-commit --file "$S1_AC12_DIR/bad_handoff.json" >/dev/null 2>&1
+s1_ac12_rc2=$?
+s1_ac12_desc="invalid write still rejects nonzero with no file written, and the same payload with a handoff key exits 2 first"
+if [ "$s1_ac12_rc" -ne 0 ] && [ "$s1_ac12_rc2" -eq 2 ] \
+    && [ ! -f "$S1_AC12_DIR/.brain-79/features/broken.md" ]; then
+    record_pass "REG" "$s1_ac12_desc"
+else
+    record_fail "REG" "$s1_ac12_desc"
+fi
+
+# [REG] orient inline budget stays 64000 chars via stats surface
+S1_AC15_DIR="$TMP_BASE/s1_ac15"
+mkdir -p "$S1_AC15_DIR"
+run_b79 "$S1_AC15_DIR" init --no-git >/dev/null 2>&1
+s1_ac15_desc="stats reports orient_budget_chars 64000 on a fresh wiki"
+if run_b79 "$S1_AC15_DIR" stats --format json >"$S1_AC15_DIR/stats.json" 2>/dev/null \
+    && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["context_budget"]["orient_budget_chars"] == 64000' "$S1_AC15_DIR/stats.json"; then
+    record_pass "REG" "$s1_ac15_desc"
+else
+    record_fail "REG" "$s1_ac15_desc"
+fi
+
+# [REG] MCP session_commit schema declares no handoff parameter (stdio tools/list)
+S1_AC16_DIR="$TMP_BASE/s1_ac16"
+mkdir -p "$S1_AC16_DIR"
+run_b79 "$S1_AC16_DIR" init --no-git >/dev/null 2>&1
+s1_ac16_desc="MCP tools/list schema for brain79_session_commit declares no handoff property"
+if python3 - "$REPO_ROOT" "$S1_AC16_DIR" <<'PYEOF' >/dev/null 2>&1
+import json, subprocess, sys
+repo, workdir = sys.argv[1], sys.argv[2]
+proc = subprocess.Popen(["uv", "run", "--project", repo, "brain79"], cwd=workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def send(obj):
+    proc.stdin.write(json.dumps(obj) + "\n")
+    proc.stdin.flush()
+try:
+    send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}}})
+    send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+    props = None
+    while True:
+        line = proc.stdout.readline()
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except Exception:
+            continue
+        if msg.get("id") == 2:
+            tool = next(x for x in msg["result"]["tools"] if x["name"] == "brain79_session_commit")
+            props = tool["inputSchema"]["properties"]
+            break
+    assert props is not None and "handoff" not in props, props
+finally:
+    proc.terminate()
+PYEOF
+then
+    record_pass "REG" "$s1_ac16_desc"
+else
+    record_fail "REG" "$s1_ac16_desc"
+fi
+
+# [REG] empty-session error text omits handoff
+S1_AC17_DIR="$TMP_BASE/s1_ac17"
+mkdir -p "$S1_AC17_DIR"
+run_b79 "$S1_AC17_DIR" init --no-git >/dev/null 2>&1
+printf '%s' '{}' > "$S1_AC17_DIR/payload.json"
+run_b79 "$S1_AC17_DIR" session-commit --file "$S1_AC17_DIR/payload.json" >"$S1_AC17_DIR/out.txt" 2>&1
+s1_ac17_rc=$?
+s1_ac17_desc="empty session-commit payload fails nonzero with an error that does not mention handoff"
+if [ "$s1_ac17_rc" -ne 0 ] && ! grep -qi "handoff" "$S1_AC17_DIR/out.txt"; then
+    record_pass "REG" "$s1_ac17_desc"
+else
+    record_fail "REG" "$s1_ac17_desc"
+fi
+
+# [REG] fresh init/bootstrap wikis born at schema v4 without handoffs/
+S2_AC4_DIR="$TMP_BASE/s2_ac4"
+mkdir -p "$S2_AC4_DIR"
+run_b79 "$S2_AC4_DIR" init --no-git >/dev/null 2>&1
+s2_ac4_ok=1
+[ ! -d "$S2_AC4_DIR/.brain-79/handoffs" ] || s2_ac4_ok=0
+grep -q "^schema_version: 4$" "$S2_AC4_DIR/.brain-79/SCHEMA.md" || s2_ac4_ok=0
+! grep -q "handoff_layout" "$S2_AC4_DIR/.brain-79/SCHEMA.md" || s2_ac4_ok=0
+run_b79 "$S2_AC4_DIR" bootstrap --force >/dev/null 2>&1 || s2_ac4_ok=0
+[ ! -d "$S2_AC4_DIR/.brain-79/handoffs" ] || s2_ac4_ok=0
+mkdir -p "$S2_AC4_DIR/general"
+run_b79 "$S2_AC4_DIR/general" init --no-git --profile general >/dev/null 2>&1 || s2_ac4_ok=0
+[ ! -d "$S2_AC4_DIR/general/.brain-79/handoffs" ] || s2_ac4_ok=0
+grep -q "^schema_version: 4$" "$S2_AC4_DIR/general/.brain-79/SCHEMA.md" || s2_ac4_ok=0
+s2_ac4_desc="fresh software and general init (plus bootstrap) create no handoffs/ directory and declare schema_version 4 without handoff_layout"
+if [ "$s2_ac4_ok" -eq 1 ]; then
+    record_pass "REG" "$s2_ac4_desc"
+else
+    record_fail "REG" "$s2_ac4_desc"
+fi
+
+# [REG] templates, version constant, and gitattributes carry no handoff element
+s2_ac13_desc="SCHEMA templates declare v4 with no handoff text, CURRENT_SCHEMA_VERSION is 4, and fresh .gitattributes has no handoffs rule"
+if grep -q "^schema_version: 4$" "$REPO_ROOT/src/brain79/templates/SCHEMA.md" \
+    && grep -q "^schema_version: 4$" "$REPO_ROOT/src/brain79/templates/SCHEMA_GENERAL.md" \
+    && ! grep -qi "handoff" "$REPO_ROOT/src/brain79/templates/SCHEMA.md" \
+    && ! grep -qi "handoff" "$REPO_ROOT/src/brain79/templates/SCHEMA_GENERAL.md" \
+    && grep -q "^CURRENT_SCHEMA_VERSION = 4$" "$REPO_ROOT/src/brain79/core/frontmatter.py" \
+    && ! grep -q "handoffs" "$S2_AC4_DIR/.brain-79/.gitattributes"; then
+    record_pass "REG" "$s2_ac13_desc"
+else
+    record_fail "REG" "$s2_ac13_desc"
+fi
+
+# [REG] SCHEMA writers never re-add handoff_layout (update-project on a v3 wiki)
+S2_AC20_DIR="$TMP_BASE/s2_ac20"
+mkdir -p "$S2_AC20_DIR"
+run_b79 "$S2_AC20_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S2_AC20_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped\nx_custom_probe: keep-me", 1)
+t += "\n## Project-specific schema extensions\n\nCustom extension prose keep-me.\n"
+s.write_text(t, encoding="utf-8")
+PYEOF
+run_b79 "$S2_AC20_DIR" update-project >/dev/null 2>&1
+s2_ac20_rc=$?
+s2_ac20_desc="update-project rewrites a v3 SCHEMA to v4 with no handoff_layout key, no handoffs row, and x_* plus custom extensions preserved"
+if [ "$s2_ac20_rc" -eq 0 ] \
+    && grep -q "^schema_version: 4$" "$S2_AC20_DIR/.brain-79/SCHEMA.md" \
+    && ! grep -q "handoff_layout" "$S2_AC20_DIR/.brain-79/SCHEMA.md" \
+    && ! grep -q '`handoffs/`' "$S2_AC20_DIR/.brain-79/SCHEMA.md" \
+    && grep -q "x_custom_probe: keep-me" "$S2_AC20_DIR/.brain-79/SCHEMA.md" \
+    && grep -q "Custom extension prose keep-me." "$S2_AC20_DIR/.brain-79/SCHEMA.md"; then
+    record_pass "REG" "$s2_ac20_desc"
+else
+    record_fail "REG" "$s2_ac20_desc"
+fi
+
+# [REG] legacy v3 wiki dual-read: orient and lint tolerate handoffs/ files
+S2_AC5_DIR="$TMP_BASE/s2_ac5"
+mkdir -p "$S2_AC5_DIR"
+run_b79 "$S2_AC5_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S2_AC5_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+(w / "handoffs").mkdir(exist_ok=True)
+(w / "handoffs" / "legacy.md").write_text("---\ntype: handoff\nsummary: Legacy fixture\nsession_type: feature\nprevious_ref: none\nlast_updated: 2026-01-01\n---\n\n# Legacy\n\n## Overview\n\nLEGACY-SMOKE-TOKEN\n", encoding="utf-8")
+(w / "handoffs" / "mistyped.md").write_text("---\ntype: topic\nsummary: Mistyped fixture\nstatus: active\nlast_updated: 2026-01-01\n---\n\n# Mistyped\n\n## Overview\n\nMistyped body.\n", encoding="utf-8")
+PYEOF
+run_b79 "$S2_AC5_DIR" orient >"$S2_AC5_DIR/orient.txt" 2>/dev/null
+s2_ac5_orient_rc=$?
+run_b79 "$S2_AC5_DIR" lint --strict >"$S2_AC5_DIR/lint.txt" 2>/dev/null
+s2_ac5_lint_rc=$?
+s2_ac5_desc="on a v3 wiki with legacy handoffs files, orient exits 0 with no legacy body (v3 row kept) and lint --strict exits 0 with no type-location errors"
+if [ "$s2_ac5_orient_rc" -eq 0 ] && [ "$s2_ac5_lint_rc" -eq 0 ] \
+    && ! grep -q "LEGACY-SMOKE-TOKEN" "$S2_AC5_DIR/orient.txt" \
+    && grep -q '`handoffs/`' "$S2_AC5_DIR/orient.txt" \
+    && [ -f "$S2_AC5_DIR/.brain-79/handoffs/legacy.md" ]; then
+    record_pass "REG" "$s2_ac5_desc"
+else
+    record_fail "REG" "$s2_ac5_desc"
+fi
+
+# [REG] migrate dry-run lists v3-to-v4 changes and modifies nothing
+S3_AC19_DIR="$TMP_BASE/s3_ac19"
+mkdir -p "$S3_AC19_DIR"
+run_b79 "$S3_AC19_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S3_AC19_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+(w / "handoffs" / "nested").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / "one.md").write_bytes(b"ONE-BYTES\n")
+(w / "handoffs" / "nested" / "one.md").write_bytes(b"ONE-DIFFERENT\n")
+PYEOF
+python3 - "$S3_AC19_DIR" <<'PYEOF' > "$S3_AC19_DIR/snap-before.txt"
+import hashlib, sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+for p in sorted(w.rglob("*")):
+    if p.is_file() and not p.is_symlink():
+        print(p.relative_to(w).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+PYEOF
+s3_ac19_out="$(run_b79 "$S3_AC19_DIR" migrate 2>/dev/null)"
+s3_ac19_rc=$?
+python3 - "$S3_AC19_DIR" <<'PYEOF' > "$S3_AC19_DIR/snap-after.txt"
+import hashlib, sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+for p in sorted(w.rglob("*")):
+    if p.is_file() and not p.is_symlink():
+        print(p.relative_to(w).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+PYEOF
+s3_ac19_desc="migrate dry-run on a v3 wiki lists the SCHEMA v4 change and planned preservation copies and modifies no file"
+if [ "$s3_ac19_rc" -eq 0 ] && cmp -s "$S3_AC19_DIR/snap-before.txt" "$S3_AC19_DIR/snap-after.txt" \
+    && echo "$s3_ac19_out" | grep -q "handoffs/one.md" \
+    && echo "$s3_ac19_out" | grep -q "_raw/sessions/one.md" \
+    && echo "$s3_ac19_out" | grep -q "_raw/sessions/one-2.md" \
+    && [ -f "$S3_AC19_DIR/.brain-79/handoffs/one.md" ]; then
+    record_pass "REG" "$s3_ac19_desc"
+else
+    record_fail "REG" "$s3_ac19_desc"
+fi
+
+# [REG] migrate --apply preserves legacy bytes under _raw/sessions with collision naming; second pass byte-identical
+S3_AC6_DIR="$TMP_BASE/s3_ac6"
+mkdir -p "$S3_AC6_DIR"
+run_b79 "$S3_AC6_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S3_AC6_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped\nx_custom_probe: keep-me", 1)
+t += "\n## Project-specific schema extensions\n\nCustom extension prose keep-me.\n"
+s.write_text(t, encoding="utf-8")
+(w / "handoffs" / "nested" / "deep").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / "sub").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / ".gitkeep").write_bytes(b"")
+(w / "handoffs" / "aaa.md").write_bytes(b"AAA-BYTES\n")
+(w / "handoffs" / "nested" / "bbb.md").write_bytes(b"BBB-BYTES\n")
+(w / "handoffs" / "nested" / "deep" / "bbb.md").write_bytes(b"BBB-DIFFERENT-BYTES\n")
+(w / "handoffs" / "rawnote").write_bytes(b"RAWNOTE-BYTES\n")
+(w / "handoffs" / "sub" / "rawnote").write_bytes(b"RAWNOTE-DIFFERENT-BYTES\n")
+sessions = w / "_raw" / "sessions"
+sessions.mkdir(parents=True, exist_ok=True)
+seeded = sessions / ".gitkeep"
+if seeded.exists():
+    seeded.unlink()
+PYEOF
+run_b79 "$S3_AC6_DIR" migrate --apply >/dev/null 2>&1
+s3_ac6_rc1=$?
+python3 - "$S3_AC6_DIR" <<'PYEOF' > "$S3_AC6_DIR/snap1.txt"
+import hashlib, sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+for p in sorted(w.rglob("*")):
+    if p.is_file() and not p.is_symlink():
+        print(p.relative_to(w).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+PYEOF
+run_b79 "$S3_AC6_DIR" migrate --apply >/dev/null 2>&1
+s3_ac6_rc2=$?
+python3 - "$S3_AC6_DIR" <<'PYEOF' > "$S3_AC6_DIR/snap2.txt"
+import hashlib, sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+for p in sorted(w.rglob("*")):
+    if p.is_file() and not p.is_symlink():
+        print(p.relative_to(w).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+PYEOF
+s3_ac6_desc="migrate --apply rewrites SCHEMA to v4 (no handoff_layout, extensions kept), preserves handoffs bytes under _raw/sessions with -2 collision names, removes handoffs/, and a second apply is byte-identical"
+if [ "$s3_ac6_rc1" -eq 0 ] && [ "$s3_ac6_rc2" -eq 0 ] && cmp -s "$S3_AC6_DIR/snap1.txt" "$S3_AC6_DIR/snap2.txt" \
+    && [ ! -e "$S3_AC6_DIR/.brain-79/handoffs" ] \
+    && grep -q "^schema_version: 4$" "$S3_AC6_DIR/.brain-79/SCHEMA.md" \
+    && ! grep -q "handoff_layout" "$S3_AC6_DIR/.brain-79/SCHEMA.md" \
+    && grep -q "x_custom_probe: keep-me" "$S3_AC6_DIR/.brain-79/SCHEMA.md" \
+    && grep -q "Custom extension prose keep-me." "$S3_AC6_DIR/.brain-79/SCHEMA.md" \
+    && [ "$(cat "$S3_AC6_DIR/.brain-79/_raw/sessions/aaa.md" 2>/dev/null)" = "AAA-BYTES" ] \
+    && [ "$(cat "$S3_AC6_DIR/.brain-79/_raw/sessions/bbb-2.md" 2>/dev/null)" = "BBB-DIFFERENT-BYTES" ] \
+    && [ "$(cat "$S3_AC6_DIR/.brain-79/_raw/sessions/rawnote-2" 2>/dev/null)" = "RAWNOTE-DIFFERENT-BYTES" ] \
+    && [ ! -e "$S3_AC6_DIR/.brain-79/_raw/sessions/.gitkeep" ]; then
+    record_pass "REG" "$s3_ac6_desc"
+else
+    record_fail "REG" "$s3_ac6_desc"
+fi
+
+# [REG] failed migrate copy aborts nonzero leaving SCHEMA and handoffs untouched; rerun completes
+S3_AC18_DIR="$TMP_BASE/s3_ac18"
+mkdir -p "$S3_AC18_DIR"
+run_b79 "$S3_AC18_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S3_AC18_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+(w / "handoffs").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / "01-first.md").write_bytes(b"FIRST-BYTES\n")
+(w / "handoffs" / "02-second.md").write_bytes(b"SECOND-BYTES\n")
+PYEOF
+cp "$S3_AC18_DIR/.brain-79/SCHEMA.md" "$S3_AC18_DIR/schema-before.md"
+rm -rf "$S3_AC18_DIR/.brain-79/_raw/sessions"
+printf 'blocked\n' > "$S3_AC18_DIR/.brain-79/_raw/sessions"
+run_b79 "$S3_AC18_DIR" migrate --apply >/dev/null 2>&1
+s3_ac18_rc_fail=$?
+s3_ac18_schema_intact=0
+cmp -s "$S3_AC18_DIR/schema-before.md" "$S3_AC18_DIR/.brain-79/SCHEMA.md" && s3_ac18_schema_intact=1
+s3_ac18_handoffs_intact=0
+[ "$(cat "$S3_AC18_DIR/.brain-79/handoffs/01-first.md" 2>/dev/null)" = "FIRST-BYTES" ] && [ "$(cat "$S3_AC18_DIR/.brain-79/handoffs/02-second.md" 2>/dev/null)" = "SECOND-BYTES" ] && s3_ac18_handoffs_intact=1
+rm -f "$S3_AC18_DIR/.brain-79/_raw/sessions"
+mkdir -p "$S3_AC18_DIR/.brain-79/_raw/sessions"
+run_b79 "$S3_AC18_DIR" migrate --apply >/dev/null 2>&1
+s3_ac18_rc_ok=$?
+s3_ac18_desc="migrate --apply with _raw/sessions blocked exits nonzero with SCHEMA byte-identical at v3 and handoffs/ untouched; after repair a rerun completes the migration"
+if [ "$s3_ac18_rc_fail" -ne 0 ] && [ "$s3_ac18_schema_intact" -eq 1 ] && [ "$s3_ac18_handoffs_intact" -eq 1 ] \
+    && [ "$s3_ac18_rc_ok" -eq 0 ] \
+    && [ ! -e "$S3_AC18_DIR/.brain-79/handoffs" ] \
+    && [ "$(cat "$S3_AC18_DIR/.brain-79/_raw/sessions/01-first.md" 2>/dev/null)" = "FIRST-BYTES" ] \
+    && [ "$(cat "$S3_AC18_DIR/.brain-79/_raw/sessions/02-second.md" 2>/dev/null)" = "SECOND-BYTES" ] \
+    && grep -q "^schema_version: 4$" "$S3_AC18_DIR/.brain-79/SCHEMA.md"; then
+    record_pass "REG" "$s3_ac18_desc"
+else
+    record_fail "REG" "$s3_ac18_desc"
+fi
+
+# [REG] doctor warns once on a legacy wiki (none on clean v4); doctor --fix migrates
+S3_AC7_DIR="$TMP_BASE/s3_ac7"
+mkdir -p "$S3_AC7_DIR"
+run_b79 "$S3_AC7_DIR" init --no-git >/dev/null 2>&1
+run_b79 "$S3_AC7_DIR" doctor --format json > "$S3_AC7_DIR/clean.json" 2>/dev/null
+python3 - "$S3_AC7_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+(w / "handoffs").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / "legacy.md").write_bytes(b"LEGACY-DOCTOR-BYTES\n")
+PYEOF
+run_b79 "$S3_AC7_DIR" doctor --format json > "$S3_AC7_DIR/legacy.json" 2>/dev/null
+run_b79 "$S3_AC7_DIR" doctor --fix --force >/dev/null 2>&1
+s3_ac7_fix_rc=$?
+s3_ac7_warn_ok=0
+python3 - "$S3_AC7_DIR" <<'PYEOF' && s3_ac7_warn_ok=1
+import json, sys
+from pathlib import Path
+base = Path(sys.argv[1])
+clean = json.loads((base / "clean.json").read_text())
+legacy = json.loads((base / "legacy.json").read_text())
+clean_warnings = [c for c in clean["checks"] if c["category"] == "legacy_schema_migration" and c["status"] == "warning"]
+legacy_warnings = [c for c in legacy["checks"] if c["category"] == "legacy_schema_migration" and c["status"] == "warning"]
+assert clean_warnings == [], clean_warnings
+assert len(legacy_warnings) == 1, legacy_warnings
+combined = (legacy_warnings[0]["message"] + " " + (legacy_warnings[0].get("actionable") or "")).lower()
+assert "migrat" in combined and "schema_version 4" in combined
+PYEOF
+s3_ac7_desc="doctor emits exactly one legacy_schema_migration warning naming the v3-to-v4 migration on a legacy wiki and none on clean v4; doctor --fix migrates and preserves the legacy file"
+if [ "$s3_ac7_warn_ok" -eq 1 ] && [ "$s3_ac7_fix_rc" -eq 0 ] \
+    && [ ! -e "$S3_AC7_DIR/.brain-79/handoffs" ] \
+    && grep -q "^schema_version: 4$" "$S3_AC7_DIR/.brain-79/SCHEMA.md" \
+    && ! grep -q "handoff_layout" "$S3_AC7_DIR/.brain-79/SCHEMA.md" \
+    && [ "$(cat "$S3_AC7_DIR/.brain-79/_raw/sessions/legacy.md" 2>/dev/null)" = "LEGACY-DOCTOR-BYTES" ]; then
+    record_pass "REG" "$s3_ac7_desc"
+else
+    record_fail "REG" "$s3_ac7_desc"
+fi
+
+# [REG] handoff modules deleted; handoff-write CLI unknown (exit 2)
+S4_AC8_DIR="$TMP_BASE/s4_ac8"
+mkdir -p "$S4_AC8_DIR"
+run_b79 "$S4_AC8_DIR" init --no-git >/dev/null 2>&1
+run_b79 "$S4_AC8_DIR" handoff-write >/dev/null 2>&1
+s4_ac8_rc=$?
+s4_ac8_desc="src/brain79/core/handoff.py and handoff_freshness.py are absent and brain79 handoff-write exits 2 as an unknown command"
+if [ ! -e "$REPO_ROOT/src/brain79/core/handoff.py" ] \
+    && [ ! -e "$REPO_ROOT/src/brain79/core/handoff_freshness.py" ] \
+    && [ "$s4_ac8_rc" -eq 2 ]; then
+    record_pass "REG" "$s4_ac8_desc"
+else
+    record_fail "REG" "$s4_ac8_desc"
+fi
+
+# [REG] summary-only commit succeeds writing only the raw session log
+S4_AC9_DIR="$TMP_BASE/s4_ac9"
+mkdir -p "$S4_AC9_DIR"
+run_b79 "$S4_AC9_DIR" init --no-git >/dev/null 2>&1
+printf '%s' '{"session_summary": "smoke summary-only close"}' > "$S4_AC9_DIR/payload.json"
+run_b79 "$S4_AC9_DIR" session-commit --file "$S4_AC9_DIR/payload.json" >/dev/null 2>&1
+s4_ac9_rc=$?
+s4_ac9_desc="summary-only session-commit exits 0, writes a raw session log under _raw/sessions/, and creates no handoffs/ directory"
+if [ "$s4_ac9_rc" -eq 0 ] \
+    && ls "$S4_AC9_DIR/.brain-79/_raw/sessions/"*.md >/dev/null 2>&1 \
+    && [ ! -e "$S4_AC9_DIR/.brain-79/handoffs" ]; then
+    record_pass "REG" "$s4_ac9_desc"
+else
+    record_fail "REG" "$s4_ac9_desc"
+fi
+
+# [REG] lifecycle hooks touch no handoff artifact on a legacy wiki
+S4_AC10_DIR="$TMP_BASE/s4_ac10"
+mkdir -p "$S4_AC10_DIR"
+run_b79 "$S4_AC10_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S4_AC10_DIR" <<'PYEOF'
+import sys
+from pathlib import Path
+w = Path(sys.argv[1]) / ".brain-79"
+s = w / "SCHEMA.md"
+t = s.read_text(encoding="utf-8")
+t = t.replace("schema_version: 4", "schema_version: 3\nhandoff_layout: scoped", 1)
+s.write_text(t, encoding="utf-8")
+(w / "handoffs").mkdir(parents=True, exist_ok=True)
+(w / "handoffs" / "legacy.md").write_bytes(b"LEGACY-HOOK-SMOKE-BYTES\n")
+PYEOF
+printf '%s' '{"prompt": "smoke hook probe"}' | run_b79 "$S4_AC10_DIR" ci-check --lifecycle-hook session-start --client claude >/dev/null 2>&1
+s4_ac10_start_rc=$?
+printf '%s' '{"session_id": "smoke-s4"}' | run_b79 "$S4_AC10_DIR" ci-check --lifecycle-hook stop --client claude >/dev/null 2>&1
+s4_ac10_stop_rc=$?
+s4_ac10_desc="session-start and stop lifecycle hooks exit 0 on a legacy v3 wiki and leave the legacy handoff file byte-identical"
+if [ "$s4_ac10_start_rc" -eq 0 ] && [ "$s4_ac10_stop_rc" -eq 0 ] \
+    && [ "$(cat "$S4_AC10_DIR/.brain-79/handoffs/legacy.md" 2>/dev/null)" = "LEGACY-HOOK-SMOKE-BYTES" ]; then
+    record_pass "REG" "$s4_ac10_desc"
+else
+    record_fail "REG" "$s4_ac10_desc"
+fi
+
+# [REG] C-11 zero-surface docs sweep
+s5_ac11_desc="root docs and templates carry zero handoff occurrences outside the closed exception set (one USER_GUIDE upgrade paragraph, historical CHANGELOG entries)"
+if python3 - "$REPO_ROOT" <<'PYEOF'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+bad = []
+for rel in ("README.md", "llms.txt", "ARCHITECTURE.md", "AGENTS.md", "CLAUDE.md"):
+    if "handoff" in (root / rel).read_text(encoding="utf-8").lower():
+        bad.append(rel)
+for p in sorted((root / "src/brain79/templates").rglob("*")):
+    if p.is_file() and "__pycache__" not in p.parts and p.suffix in (".md", ".txt", ""):
+        if "handoff" in p.read_text(encoding="utf-8", errors="ignore").lower():
+            bad.append(str(p.relative_to(root)))
+guide = (root / "USER_GUIDE.md").read_text(encoding="utf-8")
+paras = [x for x in guide.split("\n\n") if "handoff" in x.lower()]
+if len(paras) != 1 or "migrat" not in paras[0].lower() or "v3" not in paras[0].lower() or "v4" not in paras[0].lower():
+    bad.append("USER_GUIDE.md upgrade paragraph")
+changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+head = changelog.split("## [0.23.0]", 1)[0]
+if "handoff" in head.lower():
+    bad.append("CHANGELOG.md Unreleased")
+sys.exit(1 if bad else 0)
+PYEOF
+then
+    record_pass "REG" "$s5_ac11_desc"
+else
+    record_fail "REG" "$s5_ac11_desc"
+fi
+
+# [REG] ADR-025 supersession, article retirement, dogfood wiki at schema v4
+# doctor tolerates only a linked-worktree git_hooks failure (same tolerance
+# as the REG doctor check above); any other failing check line still FAILs.
+s5_ac14_desc="ADR-025 exists, features/handoff-continuity.md is retired from disk and INDEX, repo wiki SCHEMA is v4, and lint --strict + doctor pass on the repo wiki (linked-worktree git_hooks warning tolerated)"
+s5_ac14_doctor_out="$(run_b79 "$REPO_ROOT" doctor 2>&1)"
+s5_ac14_doctor_rc=$?
+s5_ac14_doctor_bad="$(printf '%s\n' "$s5_ac14_doctor_out" | grep -E '^\[(!|✗)\]' | grep -v 'git_hooks' || true)"
+if [ -f "$REPO_ROOT/.brain-79/decisions/adr-025-session-transition-feature-removal.md" ] \
+    && [ ! -e "$REPO_ROOT/.brain-79/features/handoff-continuity.md" ] \
+    && ! grep -q "handoff-continuity" "$REPO_ROOT/.brain-79/features/INDEX.md" \
+    && grep -q "^schema_version: 4" "$REPO_ROOT/.brain-79/SCHEMA.md" \
+    && run_b79 "$REPO_ROOT" lint --strict >/dev/null 2>&1 \
+    && { [ "$s5_ac14_doctor_rc" -eq 0 ] || [ "$s5_ac14_doctor_rc" -eq 2 ]; } \
+    && printf '%s' "$s5_ac14_doctor_out" | grep -q '\[✓\]' \
+    && [ -z "$s5_ac14_doctor_bad" ]; then
+    record_pass "REG" "$s5_ac14_desc"
+else
+    record_fail "REG" "$s5_ac14_desc"
 fi
 
 echo "pass=$pass fail=$fail"

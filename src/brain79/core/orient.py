@@ -3,7 +3,7 @@ Single-call cold start orientation orchestrator and 3-signal context ranker.
 
 Combines:
 1. Routing Table (INDEX.md).
-2. Active Handoff State (latest handoff summary, pending work, boot instruction, and promo warnings).
+2. Active Schema Summary.
 3. Governing Knowledge Articles (inlining content of top ranked articles via 3-signal context ranker).
 """
 
@@ -14,13 +14,6 @@ from typing import Any
 from brain79.config import get_project_root, get_wiki_root
 from brain79.core.context import rank_context_articles
 from brain79.core.frontmatter import parse_frontmatter
-from brain79.core.handoff import (
-    HANDOFF_ESCALATION_AGE_DAYS,
-    HANDOFF_ESCALATION_COMMITS,
-    _resolve_handoff_path,
-    read_handoff,
-)
-from brain79.core.handoff_freshness import compute_handoff_freshness
 from brain79.core.locks import normalize_posix_input
 from brain79.core.navigation import extract_title_and_summary
 from brain79.core.wiki import get_index, read_article
@@ -135,7 +128,7 @@ def orient(
         git_cache: Optional pre-built GitSessionCache to reuse.
 
     Returns:
-        Structured markdown combining navigation, handoff state, and governing articles.
+        Structured markdown combining navigation, active schema summary, and governing articles.
     """
     w_root = (wiki_root or get_wiki_root()).resolve()
     if workspace_index is not None:
@@ -231,62 +224,6 @@ def orient(
     if git_cache is None:
         git_cache = getattr(workspace_index, "git_cache", None) or GitSessionCache()
     ws = workspace_index if workspace_index is not None else WorkspaceIndex.build(p_root, w_root, git_cache=git_cache)
-
-    # 3. Latest Handoff
-    try:
-        target_handoff = _resolve_handoff_path(
-            "latest",
-            wiki_root=w_root,
-            agent_id=agent_id,
-            worktree_id=worktree_id,
-        )
-        freshness = compute_handoff_freshness(
-            target_handoff,
-            wiki_root=w_root,
-            workspace_index=ws,
-            git_cache=git_cache,
-        )
-        handoff_content, has_promotion_pending = read_handoff(
-            "latest",
-            wiki_root=w_root,
-            for_orient=True,
-            freshness=freshness,
-            agent_id=agent_id,
-            worktree_id=worktree_id,
-        )
-        if has_promotion_pending:
-            sections.append(
-                "> ⚠️ **Knowledge pending promotion**: the prior session noted critical insights "
-                "pending distillation into the permanent wiki. Review and promote when appropriate.\n"
-            )
-        sections.append(handoff_content.strip())
-
-        # Escalation of aging pending work
-        raw_handoff_text = target_handoff.read_text(encoding="utf-8")
-        has_pending_work = (
-            "## Pending work" in raw_handoff_text
-            or "## Trabajo pendiente" in raw_handoff_text
-        )
-        age_exceeded = freshness.age_seconds >= 86400 * HANDOFF_ESCALATION_AGE_DAYS
-        commits_exceeded = (
-            freshness.commits_since is not None
-            and freshness.commits_since >= HANDOFF_ESCALATION_COMMITS
-        )
-        if has_pending_work and (age_exceeded or (commits_exceeded and freshness.state != "fresh")):
-            sections.append(
-                "\n> ⚠️ **Pending work in this handoff is aging**: promote long-lived items "
-                "to the roadmap or backlog (architecture/ or topics/), or run `brain79 handoff-purge`."
-            )
-    except FileNotFoundError:
-        sections.extend([
-            "## ⏱️ Active handoff state",
-            "No prior handoff found (`handoffs/` is empty). Ready for first session.",
-        ])
-    except Exception as exc:
-        sections.extend([
-            "## ⏱️ Active handoff state",
-            f"*Could not load latest handoff: {exc}*",
-        ])
 
     # 3. Governing Knowledge Articles (3-Signal Ranker)
     if workspace_index is not None:

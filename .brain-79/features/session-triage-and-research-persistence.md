@@ -1,6 +1,6 @@
 ---
 type: feature
-summary: "session knowledge triage (Amnesia Test), zero-code research persistence guard, profile-aware curation guide, path prefix normalization, and handoff schema ergonomics"
+summary: "session knowledge triage (Amnesia Test), zero-code research persistence, profile-aware curation guide, path prefix normalization, and session-summary ergonomics"
 status: shipped
 version: 0.8.0
 applies_to:
@@ -14,8 +14,7 @@ applies_to:
 related:
   - architecture/roadmap-industrial-scale.md
   - architecture/defect-backlog.md
-  - features/handoff-continuity.md
-last_updated: 2026-11-26
+last_updated: 2026-12-18
 ---
 
 # Feature — Session knowledge triage and research persistence
@@ -32,14 +31,11 @@ At the conclusion of each session, knowledge is triaged into three deterministic
 - **Type B — Zero-code research, analysis, and discovery**: domain research, benchmarks, market forecasts, or strategic decisions where zero source code files changed. The distilled knowledge is the primary deliverable and must be persisted into structured wiki articles (`topics/`, `decisions/`, etc.) via `brain79_session_commit`.
 - **Type C — Workspace and code mutation**: source code, tests, or configuration were modified. Governing articles (`features/`, `architecture/`, `decisions/`, `changelog/`) must be updated and committed atomically.
 
-### 2. Unpersisted research engine guard
-In `handoff.py` and `session_commit.py`, attempting to finalize a session of type `research`, `brainstorming`, `analysis`, or `writing` without writing or updating at least one wiki article is blocked mechanically unless:
-1. One or more items are flagged in `knowledge_pending_promotion`, or
-2. An explicit operational justification is supplied in `wiki_deviation_justification`.
+### 2. Summary-only session commits
+A commit carrying only a `session_summary` (no writes, edits, or verified articles) succeeds on a clean working tree and writes only the raw session log; on a dirty tree the hard ripple gate still applies unchanged. The former knowledge-session rejection was retired with the removed session-transition feature (ADR-025) and is not re-implemented at any other surface.
 
-### 3. Handoff schema ergonomics and path tolerance
-- **Native parameter aliases**: FastMCP, core engines, and CLI dispatch accept `decisions` (merged into `completed_work`), `next_steps` (merged into `pending_work`), and `open_questions` (merged into `gotchas`).
-- **Filler and placeholder filtering**: conversational placeholders (such as `"None"`, `"Ninguna"`, or `"Wait for user"`) are stripped automatically so empty queues remain truly empty.
+### 3. Session-summary schema ergonomics and path tolerance
+- **Summary-only commits**: a `session_summary` without writes or edits follows the behavior described in section 2; a payload carrying the retired top-level transition key is rejected before any file is written.
 - **Path prefix normalization (`normalize_wiki_rel_path`) & batch ergonomics (`wiki.py`)**: strips redundant leading `.brain-79/` or `./.brain-79/` prefixes so paths passed by agents resolve seamlessly; `normalize_batch_requests()` and `format_batch_results()` power ergonomic `paths`/`requests` batch reads.
 
 ### 4. Profile-aware curation guide (`curate.py`)

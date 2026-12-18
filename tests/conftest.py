@@ -43,6 +43,24 @@ def strip_seeded_foundational_articles(wiki_root: Path) -> None:
     clear_schema_cache()
 
 
+def downgrade_wiki_to_v3(wiki_root: Path) -> None:
+    """SPEC-202612 S2 fix-s2-c1: fresh wikis are born at v4 (no handoffs
+    location registered); legacy handoff-module fixtures downgrade their
+    SCHEMA to v3 (+ scoped layout, handoffs/ dir with .gitkeep) so the
+    retired-in-S4 module behavior is exercised on a legacy dual-read wiki."""
+    from brain79.core.frontmatter import clear_schema_cache, dump_frontmatter, parse_frontmatter
+
+    schema_path = wiki_root / "SCHEMA.md"
+    meta, body = parse_frontmatter(schema_path.read_text(encoding="utf-8"))
+    meta["schema_version"] = 3
+    meta["handoff_layout"] = "scoped"
+    schema_path.write_text(dump_frontmatter(meta, body), encoding="utf-8", newline="\n")
+    handoffs_dir = wiki_root / "handoffs"
+    handoffs_dir.mkdir(parents=True, exist_ok=True)
+    (handoffs_dir / ".gitkeep").touch(exist_ok=True)
+    clear_schema_cache()
+
+
 @pytest.fixture(autouse=True)
 def clean_env() -> Generator[None, None, None]:
     """Purge environment variables related to FastMCP and Brain79 before each test."""

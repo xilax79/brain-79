@@ -76,4 +76,6 @@ SPEC-021 fix-s1-c1 (F-1): the Pass 2c verified-only lock-staging site now also s
 
 SPEC-021 Stage 2: no `commit_session()` protocol change; the governed CLI gained `migrate --anchor-product`, whose anchoring writes flow through the existing two-phase `migrate_wiki()` and drift-lock staging.
 
+SPEC-202612 S5 (2026-12-18): documentation updated for the session-transition removal governed here (changed public signature for `commit_session`: the retired top-level transition key is now rejected before any write; see ADR-025); digests restamped by this commit.
+
 [← Back to Index](../INDEX.md)

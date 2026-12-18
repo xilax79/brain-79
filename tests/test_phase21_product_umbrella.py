@@ -690,8 +690,8 @@ def test_ac3_severity_optin_and_invalid_schema(tmp_path: Path) -> None:
     _p, w_root = _init_project(tmp_path, sub="sev_warn")
     _disk_article(w_root, "features/auth.md", _feature_md("Auth", ["src/auth.py"], status="planned"))
     (w_root / "SCHEMA.md").write_text(
-        "---\nprofile: software\nenforcement: strict\nschema_version: 3\nindex_layout: hierarchical\n"
-        "handoff_layout: scoped\nunknown_key_policy: strict\nfoundational_anchor_severity: warning\n---\n\n# Schema\n",
+        "---\nprofile: software\nenforcement: strict\nschema_version: 4\nindex_layout: hierarchical\n"
+        "unknown_key_policy: strict\nfoundational_anchor_severity: warning\n---\n\n# Schema\n",
         encoding="utf-8", newline="\n",
     )
     clear_schema_cache()
@@ -783,14 +783,17 @@ def test_ac4_session_commit_advisories_and_curate(tmp_path: Path) -> None:
         wiki_root=w2,
     )
     assert r_verified["advisories"] == [] and r_verified["warnings"] == []
-    r_handoff = commit_session(
-        handoff={
-            "session_type": "feature", "summary": "handoff only commit",
-            "completed_work": ["Checked the app"], "boot_instruction": "Continue.",
-        },
-        wiki_root=w2,
-    )
-    assert r_handoff["advisories"] == [] and r_handoff["warnings"] == []
+    # SPEC-202612 S1/C-2: a handoff-only commit payload now rejects pre-write.
+    with pytest.raises(ValueError, match="handoff"):
+        commit_session(
+            {
+                "handoff": {
+                    "session_type": "feature", "summary": "handoff only commit",
+                    "completed_work": ["Checked the app"], "boot_instruction": "Continue.",
+                }
+            },
+            wiki_root=w2,
+        )
     r_changelog = commit_session(
         writes=[{"path": "changelog/v0-1-0.md", "content": (
             "---\ntype: changelog\nsummary: release notes for early version\nversion: 0.1.0\ndate: "

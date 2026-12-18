@@ -1,8 +1,8 @@
 # brain-79
 
-> Code-coupled Markdown documentation governance for AI coding agents. brain-79 keeps architecture notes, feature manuals, and ADRs in a `.brain-79/` Markdown wiki inside the target repo (plain Markdown in Git, no external database, no embeddings). One call (`brain79_orient`) briefs the assistant at session start with the index, active handoff, and governing articles ranked by touched paths. One atomic commit (`brain79_session_commit`) updates the wiki at session end and rejects the save when a public signature changed without its governing article changing. `brain79 ci-check` applies the same drift gate to pull requests.
+> Code-coupled Markdown documentation governance for AI coding agents. brain-79 keeps architecture notes, feature manuals, and ADRs in a `.brain-79/` Markdown wiki inside the target repo (plain Markdown in Git, no external database, no embeddings). One call (`brain79_orient`) briefs the assistant at session start with the index and governing articles ranked by touched paths. One atomic commit (`brain79_session_commit`) updates the wiki at session end and rejects the save when a public signature changed without its governing article changing. `brain79 ci-check` applies the same drift gate to pull requests.
 
-Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79` planned, Phase 20); current version `0.22.0` from `src/brain79/__init__.py` (pre-GA `0.y.z`, owner-decided 1.0.0). License MIT. Requires Python >= 3.11 and `uv`; no standalone binary.
+Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79` planned, Phase 20); current version `0.23.0` from `src/brain79/__init__.py` (pre-GA `0.y.z`, owner-decided 1.0.0). License MIT. Requires Python >= 3.11 and `uv`; no standalone binary.
 
 ## Install and init
 
@@ -14,8 +14,8 @@ Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79`
 
 ## MCP tools (9, hot path)
 
-- `brain79_orient` — one-call cold start: routing index + handoff state/freshness + top governing articles.
-- `brain79_session_commit` — atomic end-of-session commit: raw logs, article writes/edits, handoff, INDEX sync, drift validation, all-or-nothing.
+- `brain79_orient` — one-call cold start: routing index + top governing articles.
+- `brain79_session_commit` — atomic end-of-session commit: raw logs, article writes/edits, INDEX sync, drift validation, all-or-nothing.
 - `brain79_read` / `brain79_read_batch` — full or section-projected article reads.
 - `brain79_edit` — targeted text replacement in one article.
 - `brain79_context` — ranked article search for a task description/paths.
@@ -25,7 +25,7 @@ Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79`
 
 ## CLI
 
-`brain79 --help` is authoritative (public subcommands plus hidden `merge-drift-lock` merge driver; prose counts are advisory). Key commands: `init`, `orient`, `session-commit`, `read`, `read-batch`, `edit`, `context`, `search`, `lint`, `doctor`, `doctor --fix`, `stats`, `ci-check`, `update`, `update-project`, `migrate`, `schema`, `handoff-read`, `handoff-write`. Composite GitHub Action: `action.yml` in repo root.
+`brain79 --help` is authoritative (public subcommands plus hidden `merge-drift-lock` merge driver; prose counts are advisory). Key commands: `init`, `orient`, `session-commit`, `read`, `read-batch`, `edit`, `context`, `search`, `lint`, `doctor`, `doctor --fix`, `stats`, `ci-check`, `update`, `update-project`, `migrate`, `schema`. Composite GitHub Action: `action.yml` in repo root.
 
 ## Mechanisms (verifiable in repo)
 
@@ -34,7 +34,7 @@ Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79`
 - Drift: SHA-256 Merkle `drift.lock` (git-tracked, v2) over governed files; public API signature diffs via AST Guard C (Python built-in; Tree-sitter with `[polyglot]`).
 - Rejection example (documented and test-asserted): `Commit Validation Failed: Cannot verify article 'features/payments.md' without documentation update: public function 'refund_transaction' signature changed.`
 - Enforcement caveat: gates fire on `session_commit` and `ci-check`. Blocking a merge requires opt-in lifecycle/git hooks or CI enabled. Checks verify an article was updated; they do not semantically verify prose truth.
-- Wiki ontology (software profile): `product/`, `architecture/`, `features/`, `decisions/` (immutable ADRs), `changelog/`, `handoffs/` (scoped, freshness-checked). Living manuals capped (20 KB class rules in SCHEMA.md); summaries required; sentence-case headings.
+- Wiki ontology (software profile): `product/`, `architecture/`, `features/`, `decisions/` (immutable ADRs), `changelog/`, `_raw/sessions/` (raw session logs). Living manuals capped (20 KB class rules in SCHEMA.md); summaries required; sentence-case headings.
 
 ## Benchmarks (dated, fixed fixtures — not a promise for your repo)
 

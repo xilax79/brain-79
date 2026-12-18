@@ -15,7 +15,7 @@ applies_to:
 related:
   - architecture/roadmap-industrial-scale.md
   - features/version-governance.md
-last_updated: 2026-11-26
+last_updated: 2026-12-18
 ---
 
 # ADR-013 — Architecture — Single-source semantic versioning and mechanical release governance
@@ -80,5 +80,9 @@ SPEC-021 Stage 1: additive schema/receipt contracts only (`foundational_anchor_s
 SPEC-021 Stage 2 distillation: updated to reflect Capabilities 3-4 and v0.21.0 governance in governed articles (orient anchor inlining, primary-only unanchored lint, safe migrate anchoring).
 
 SPEC-202612 Phase 22 closure: the hot-path performance engine shipped ahead of Phase 20 and carries the `v0.22.0` placement at release time (Phase 20/PyPI moves to `v0.23.0`, Phase 23 stays `v0.24.0`); no version bump lands in the engine slices, and this article governs `README.md`, so its digest is restamped by the closure `session_commit`.
+
+SPEC-202612 S5 (2026-12-18): documentation updated for the S5 sweep governed here (`README.md`/`USER_GUIDE.md` command counts and harness paths restated for the 23-public-command CLI (24 WHITELIST entries); no version bump); digests restamped by this commit.
+
+SPEC-202612 release mechanics (2026-12-18): `v0.23.0` shipped the session-transition removal under the ADR-017 pre-GA minor policy; this article governs `README.md`, so its digest is restamped by this commit.
 
 [← Back to Index](../INDEX.md)

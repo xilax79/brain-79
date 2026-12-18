@@ -3,7 +3,7 @@ type: feature
 summary: model Context Protocol server exposing 9 focused hot-path tools over stdio JSON-RPC
 status: shipped
 version: 0.16.0
-last_updated: 2026-11-26
+last_updated: 2026-12-18
 applies_to:
   - src/brain79/server.py
 related:
@@ -18,7 +18,7 @@ related:
 
 The Model Context Protocol (MCP) server feature exposes `brain-79` hot-path operations as 9 focused tools over JSON-RPC stdio, integrating with AI clients such as Antigravity, Pi, OpenCode, Claude Desktop, and Cursor.
 
-Built using `FastMCP 2.0+`, it suppresses standard error banners during initialization, configures `output_schema=None` across tools to prevent redundant response wrapping, and keeps per-turn schema token overhead minimal. Administrative commands are invoked through the 26-command `brain79 <command>` CLI.
+Built using `FastMCP 2.0+`, it suppresses standard error banners during initialization, configures `output_schema=None` across tools to prevent redundant response wrapping, and keeps per-turn schema token overhead minimal. Administrative commands are invoked through the 23-command public `brain79 <command>` CLI (plus the hidden `merge-drift-lock` driver; 24 `WHITELIST` entries).
 
 ## MCP tools reference (`MCP_TOOLS`)
 
@@ -39,7 +39,7 @@ Built using `FastMCP 2.0+`, it suppresses standard error banners during initiali
 In an AI assistant session:
 - Call `brain79_orient(task=..., paths=...)` at cold-start.
 - Call `brain79_read("architecture/mcp-server.md")` or `brain79_read_batch(paths=["architecture/mcp-server.md", "features/mcp-server.md"])` to inspect system design.
-- Call `brain79_session_commit(writes=[...], edits=[...], handoff={...})` to persist architectural updates atomically.
+- Call `brain79_session_commit(writes=[...], edits=[...], session_summary=...)` to persist architectural updates atomically.
 
 ## Known edge cases
 

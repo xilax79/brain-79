@@ -37,7 +37,7 @@ def brain79_orient(
     """
     1-call complete cold start orientation.
 
-    Combines INDEX.md routing table, latest handoff state (with promotion warnings),
+    Combines INDEX.md routing table, active schema summary,
     and inlined content of top governing articles (via 3-signal path matching, weighted TF-IDF,
     and 1-hop ADR graph expansion).
 
@@ -255,7 +255,6 @@ def brain79_bootstrap(
 def brain79_session_commit(
     writes: list[dict[str, str]] | None = None,
     edits: list[dict[str, Any]] | None = None,
-    handoff: dict[str, Any] | None = None,
     session_summary: str | None = None,
     instructions: str | None = None,
     verified_articles: list[dict[str, str]] | None = None,
@@ -267,22 +266,16 @@ def brain79_session_commit(
     """
     1-call atomic end-of-session finalization transaction.
 
-    ON-DEMAND HANDOFF POLICY:
-    Pass the `handoff` argument ONLY when explicitly requested by the user (e.g. 'wrap up session', 'save handoff',
-    'haz handoff') or when terminating an autonomous headless sub-agent process. During normal interactive
-    turns, omit `handoff` and commit only writes/edits/raw logs.
-
     Executes the entire end-of-session wrap-up in a single all-or-nothing call:
-    1. Pre-flight validation of all writes, in-memory simulated edits, and handoff rules.
+    1. Pre-flight validation of all writes and in-memory simulated edits.
        If ANY validation check fails, zero files on disk are modified.
     2. Atomic execution: saves raw session log (if session_summary provided), writes articles,
-       applies edits, saves immutable handoff (if handoff provided), and syncs navigation registry and INDEX.md once.
+       applies edits, and syncs navigation registry and INDEX.md once.
     3. Runs inline health checks on all touched articles and returns a unified receipt.
 
     Args:
         writes: Optional list of articles to create/overwrite [{"path": "...", "content": "..."}]
         edits: Optional list of targeted text replacements [{"path": "...", "edits": [{"old_text": "...", "new_text": "..."}]}]
-        handoff: Optional dict with handoff fields (session_type, summary, completed_work, pending_work, boot_instruction)
         session_summary: Optional high-level summary for raw session archiving (_raw/sessions/)
         instructions: Optional user prompt instructions for raw session archiving
         verified_articles: Optional list of internal non-breaking refactors [{"path": "...", "reason": "..."}]
@@ -299,7 +292,11 @@ def brain79_session_commit(
         unpacked = _unpack_nested_args(args)
         writes = writes if writes is not None else unpacked.get("writes")
         edits = edits if edits is not None else unpacked.get("edits")
-        handoff = handoff if handoff is not None else unpacked.get("handoff")
+        if "handoff" in unpacked:
+            return (
+                "Commit Aborted: Unsupported commit payload key 'handoff': the handoff input was removed; "
+                "commit writes, edits, verified_articles, or a session_summary instead."
+            )
         session_summary = session_summary or unpacked.get("session_summary")
         instructions = instructions or unpacked.get("instructions")
         verified_articles = verified_articles if verified_articles is not None else unpacked.get("verified_articles")
@@ -309,7 +306,6 @@ def brain79_session_commit(
     payload: dict[str, Any] = {
         "writes": writes or [],
         "edits": edits or [],
-        "handoff": handoff,
         "session_summary": session_summary,
         "instructions": instructions,
         "verified_articles": verified_articles or [],
@@ -332,8 +328,6 @@ def brain79_session_commit(
             lines.append(f"- **Edited Articles ({len(receipt['edited_articles'])})**: {', '.join(f'`{a}`' for a in receipt['edited_articles'])}")
         if receipt.get("verified_articles"):
             lines.append(f"- **Verified Articles ({len(receipt['verified_articles'])})**: {', '.join(f'`{a}`' for a in receipt['verified_articles'])}")
-        if receipt.get("handoff_path"):
-            lines.append(f"- **Session Handoff**: `{receipt['handoff_path']}`")
         lines.append(f"- **Inline Health**: `{receipt.get('health_status', 'ok')}`")
         if receipt.get("warnings"):
             lines.append("\n### Warnings:")
@@ -365,12 +359,12 @@ MCP_TOOLS: frozenset[str] = frozenset({
 _SERVER_INSTRUCTIONS = (
     "brain79 is a per-project AI memory system exposing 9 focused hot-path MCP tools. "
     "Always call brain79_orient(task?, paths?) at the start of a session for complete cold start orientation "
-    "(including INDEX.md, active schema summary, latest handoff, and governing articles). "
+    "(including INDEX.md, active schema summary, and governing articles). "
     "Use brain79_read, brain79_read_batch, brain79_context, and brain79_search to inspect knowledge, "
     "brain79_bootstrap to scan an empty wiki, brain79_edit for targeted single-article edits, "
-    "brain79_session_commit(writes?, edits?, handoff?) to apply article writes, edits, and handoffs atomically, "
+    "brain79_session_commit(writes?, edits?) to apply article writes and edits atomically, "
     "and brain79_lint() to verify wiki health. "
-    "For administrative operations (migrate, doctor, update-project, navigate, handoff-read, handoff-purge, schema), "
+    "For administrative operations (migrate, doctor, update-project, navigate, schema), "
     "run the `brain79 <command>` CLI."
 )
 

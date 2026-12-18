@@ -7,7 +7,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,7 +25,6 @@ from brain79.core.frontmatter import (
     parse_frontmatter,
     validate_location_consistency,
 )
-from brain79.core.handoff_freshness import compute_wiki_digest
 from brain79.core.init_project import ensure_gitattributes, init_project
 from brain79.core.lint import collect_wiki_lint_results
 from brain79.core.lint_organizational import (
@@ -209,13 +207,9 @@ def test_is_index_path_and_16_subsystem_exclusion(tmp_path: Path) -> None:
         searched = search_articles("Quick navigation")
     assert all(r["path"] != "features/INDEX.md" for r in searched)
 
-    # handoff_freshness.py: compute_wiki_digest excludes section indexes
-    digest_before = compute_wiki_digest(wiki_root)
     (wiki_root / "features" / "INDEX.md").write_text(
         sec_index_text + "\n", encoding="utf-8", newline="\n"
     )
-    digest_after = compute_wiki_digest(wiki_root)
-    assert digest_before == digest_after
 
     # stats.py: total_articles counts only real articles (auth.md + umbrella.md)
     # plus the two SPEC-202612 init-seeded articles (product/overview.md,
@@ -229,27 +223,6 @@ def test_is_index_path_and_16_subsystem_exclusion(tmp_path: Path) -> None:
     curate_state = analyze_wiki_state(wiki_root)
     # auth.md, umbrella.md, SCHEMA.md + 2 seeded articles (excludes INDEX.md & features/INDEX.md)
     assert curate_state.article_count == 5
-
-    # handoff_freshness.py: changed_wiki_articles excludes section/shard indexes
-    from brain79.core.handoff import write_handoff
-    from brain79.core.handoff_freshness import compute_handoff_freshness
-
-    write_handoff(
-        session_summary="handoff baseline",
-        pending_work=["next"],
-        session_type="feature",
-        boot_instruction="resume",
-        wiki_root=wiki_root,
-    )
-    _write_leaf(wiki_root, "features/new_feat.md", "New Feat", "New feature summary")
-    # Advance mtime past the 1-second ISO-8601 created_at resolution on non-git filesystems.
-    future_ts = time.time() + 5.0
-    os.utime(wiki_root / "features" / "new_feat.md", (future_ts, future_ts))
-    regenerate_index_navigation(wiki_root, rebuild=True)
-    h_files = sorted((wiki_root / "handoffs").rglob("*.md"))
-    freshness = compute_handoff_freshness(h_files[-1], wiki_root=wiki_root)
-    assert "features/INDEX.md" not in freshness.changed_wiki_articles
-    assert "features/new_feat.md" in freshness.changed_wiki_articles
 
     # ci_check.py: clean on hierarchical wiki (only umbrella drift if any, no index_desync/index_size)
     ci_report = run_ci_check(project_root, enforcement="strict")
@@ -641,10 +614,11 @@ def test_gitattributes_depth_bounded_rules(tmp_path: Path) -> None:
         "*/INDEX-[0-9a-f].md merge=brain79-index",
         "drift.lock merge=brain79-drift-lock",
         "_raw/** !merge",
-        "handoffs/** !merge",
     ]
     for line in expected_lines:
         assert line in content.splitlines()
+    # SPEC-202612 S2/C-4: the handoffs gitattributes rule is retired.
+    assert "handoffs/** !merge" not in content.splitlines()
 
 
 # ---------------------------------------------------------------------------

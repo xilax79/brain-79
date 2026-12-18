@@ -220,7 +220,8 @@ def test_cache_operations_leave_tracked_tree_clean(tmp_path: Path) -> None:
         assert (w_root / ".gitignore").read_bytes() == gitignore_before
 
     with project_context(repo, w_root):
-        result = commit_session(handoff=_handoff("populate caches"), wiki_root=w_root)
+        # SPEC-202612 S1/C-2: summary-only commit drives cache population.
+        result = commit_session({"session_summary": "populate caches"}, wiki_root=w_root)
     assert result["success"] is True
     assert oid_cache.is_file() and fts_db.is_file()
     assert_clean_throughout()
@@ -233,7 +234,7 @@ def test_cache_operations_leave_tracked_tree_clean(tmp_path: Path) -> None:
     assert_clean_throughout()
 
     with project_context(repo, w_root):
-        result = commit_session(handoff=_handoff("repopulate caches"), wiki_root=w_root)
+        result = commit_session({"session_summary": "repopulate caches"}, wiki_root=w_root)
     assert result["success"] is True
     assert oid_cache.is_file() and fts_db.is_file()
     assert_clean_throughout()

@@ -226,7 +226,9 @@ def check_type_location_mismatch(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel_str in ("SCHEMA.md",) or rel.parts[0] in ("_raw", ".locks"):
+        # C-5 dual-read: legacy files under handoffs/ (schema v3 wikis, until
+        # migration) never emit type-location errors.
+        if rel_str in ("SCHEMA.md",) or rel.parts[0] in ("_raw", ".locks", "handoffs"):
             continue
 
         try:
@@ -1372,7 +1374,7 @@ def check_git_repository(
     project_root: Path | None = None,
 ) -> list[OrganizationalIssue]:
     """Flag software profile wiki lacking an active git repository."""
-    from brain79.core.handoff_freshness import is_git_workspace
+    from brain79.core.git_workspace import is_git_workspace
 
     schema = load_active_schema(wiki_root)
     if schema.profile != "software":

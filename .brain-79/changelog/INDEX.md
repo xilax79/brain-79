@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: changelog
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 ---
 
 # Changelog index
@@ -29,6 +29,7 @@ last_updated: 2026-12-17
 - [Changelog — v0.20.0](v0-20-0.md) — release notes for v0.20.0 (Phase 19 scale-ready on-disk contract, hierarchical bounded index, unified schema\_version 3, scoped handoffs, and format freeze)
 - [Changelog — v0.21.0](v0-21-0.md) — release notes for v0.21.0 (Phase 21 product umbrella governance, foundational anchors, and cold-start product orientation)
 - [Changelog — v0.22.0](v0-22-0.md) — release notes for v0.22.0 (Phase 22 hot-path performance engine, SPEC-202612-phase-22)
+- [Changelog — v0.23.0](v0-23-0.md) — release notes for v0.23.0 (session-transition feature removal, schema\_version 4)
 - [Release v0.11.0 — Core refactoring and hardening](v0-11-0.md) — core architectural refactoring, concurrency hardening, centralized Git layer, security fixes, and modular decomposition
 
 [← Back to Index](../INDEX.md)
