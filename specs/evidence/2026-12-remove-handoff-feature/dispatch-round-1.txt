@@ -1,0 +1,13 @@
+Task: adversarial SPEC REVIEW (schema-2 priced pass 1, budget 10 credits) for specs/2026-12-remove-handoff-feature.md. You are blind to the author transcript: judge only from the spec file, the repository, and the spec's context_refs. Write NO edits to the spec or code.
+
+Read first: specs/2026-12-remove-handoff-feature.md, its dossier at specs/evidence/2026-12-remove-handoff-feature/dossier.md (evidence ledger claims must be verified against current code at the cited path:line before trusting them), and the rubric at /Users/xilax/.agents/skills/spec79/references/spec-rubric.md (schema-2 priced protocol section).
+
+Review rules (schema-2 pass 1):
+- Two-implementers-diverge test on every C item: subject, trigger, observable outcome, deciding value or closed set must be hostile-reader-proof. Banned undefined terms (appropriate, valid, proper, reasonable, as needed, etc., similar, fast, small, usual) are findings.
+- Every major finding MUST carry a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`.
+- Severity: blocker (4 credits) = wrong, unsafe, or unimplementable as written; major (2 credits) = divergence, missing case, or broken traceability likely; minor (0 credits) = prose clarity that changes no decidable behavior. A finding whose fix changes decidable behavior is at least major.
+- Verify traceability: every C item verified by exactly the ACs listed, every AC assigned to exactly one slice, slices contiguous from S1.
+- Verify claims against code: orient/session_commit surfaces, SCHEMA templates, frontmatter schema versioning, migrate/doctor machinery, CLI whitelist, lifecycle hooks, research guard location, doc occurrence claims. Flag any citation you cannot reproduce.
+- Check density and scope: contract caps, split signals, hidden assumptions, rollback story, data-loss paths in C-6 migration.
+
+Deliverable: write your full report to specs/evidence/2026-12-remove-handoff-feature/review-round-1.md containing: (1) one findings table with columns ID | Severity | Provenance | Location | Evidence | Required change (provenance pre-existing unless you mean otherwise), every major with its Witness line; (2) your credit total vs budget 10; (3) exactly one final verdict line: PASS or CHANGES. Then report completion via worker_done with the verdict and credit total. Do not edit any other file.

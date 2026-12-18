@@ -1,0 +1,64 @@
+# brain-79
+
+> Code-coupled Markdown documentation governance for AI coding agents. brain-79 keeps architecture notes, feature manuals, and ADRs in a `.brain-79/` Markdown wiki inside the target repo (plain Markdown in Git, no external database, no embeddings). One call (`brain79_orient`) briefs the assistant at session start with the index, active handoff, and governing articles ranked by touched paths. One atomic commit (`brain79_session_commit`) updates the wiki at session end and rejects the save when a public signature changed without its governing article changing. `brain79 ci-check` applies the same drift gate to pull requests.
+
+Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79` planned, Phase 20); current version `0.22.0` from `src/brain79/__init__.py` (pre-GA `0.y.z`, owner-decided 1.0.0). License MIT. Requires Python >= 3.11 and `uv`; no standalone binary.
+
+## Install and init
+
+- Install: `uv tool install git+https://github.com/xilax79/brain-79.git`
+- Verify: `brain79 --version`
+- Init software project: `brain79 init`
+- Init non-code project: `brain79 init --profile general` (most enforcement inactive without code/Git)
+- Optional polyglot extra: `uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git"` — signature checks for TypeScript/TSX, JavaScript/JSX, Go, Rust, Java, C#, PHP, Ruby, Bash (Python is built in).
+
+## MCP tools (9, hot path)
+
+- `brain79_orient` — one-call cold start: routing index + handoff state/freshness + top governing articles.
+- `brain79_session_commit` — atomic end-of-session commit: raw logs, article writes/edits, handoff, INDEX sync, drift validation, all-or-nothing.
+- `brain79_read` / `brain79_read_batch` — full or section-projected article reads.
+- `brain79_edit` — targeted text replacement in one article.
+- `brain79_context` — ranked article search for a task description/paths.
+- `brain79_search` — lexical search over the wiki.
+- `brain79_lint` — structural/frontmatter/link health checks.
+- `brain79_bootstrap` — seed a new wiki in an empty project.
+
+## CLI
+
+`brain79 --help` is authoritative (public subcommands plus hidden `merge-drift-lock` merge driver; prose counts are advisory). Key commands: `init`, `orient`, `session-commit`, `read`, `read-batch`, `edit`, `context`, `search`, `lint`, `doctor`, `doctor --fix`, `stats`, `ci-check`, `update`, `update-project`, `migrate`, `schema`, `handoff-read`, `handoff-write`. Composite GitHub Action: `action.yml` in repo root.
+
+## Mechanisms (verifiable in repo)
+
+- 3-signal ranking: `applies_to` path binding (highest weight), field-weighted BM25 with TF-IDF fallback (title/summary weighted), 1-hop expansion to linked active ADRs. No embeddings.
+- `orient` inline budget: 64,000 characters (`MAX_ORIENT_INLINE_CHARS` in `src/brain79/core/orient.py`); beyond budget, a mandatory reading manifest is returned instead of silent truncation.
+- Drift: SHA-256 Merkle `drift.lock` (git-tracked, v2) over governed files; public API signature diffs via AST Guard C (Python built-in; Tree-sitter with `[polyglot]`).
+- Rejection example (documented and test-asserted): `Commit Validation Failed: Cannot verify article 'features/payments.md' without documentation update: public function 'refund_transaction' signature changed.`
+- Enforcement caveat: gates fire on `session_commit` and `ci-check`. Blocking a merge requires opt-in lifecycle/git hooks or CI enabled. Checks verify an article was updated; they do not semantically verify prose truth.
+- Wiki ontology (software profile): `product/`, `architecture/`, `features/`, `decisions/` (immutable ADRs), `changelog/`, `handoffs/` (scoped, freshness-checked). Living manuals capped (20 KB class rules in SCHEMA.md); summaries required; sentence-case headings.
+
+## Benchmarks (dated, fixed fixtures — not a promise for your repo)
+
+Phase 16 anti-rot benchmark (v0.16-era build; source: `.brain-79/topics/phase-16-anti-rot-benchmark-results.md`), brain-79 arm vs instructions-only arm over 24 sessions:
+
+- Stale references: 0 of 118 checked (0.0%) vs 2 of 179 (1.12%).
+- Canonical source coverage: 14/14 vs 7/14.
+- Context use: 2,479 vs 14,649 document-read tokens (83.1% fewer).
+- Blind recall of governed facts with source reads denied: 24/24 both arms.
+
+Phase 22 hot-path gating (`phase22-scale/results.json`, fixture version 0.21.0, Apple M2, 16/16 verdicts PASS):
+
+- Tier M (120 articles / 10k files): orient p95 0.59 s vs 2.0 s budget; distractor-heavy recall@4 0.75 vs 0.70 floor.
+- Tier L (500 articles / 50k files): orient p95 ~3.06 s vs 4.0 s budget; lint p95 ~3.19 s vs 60 s budget; recall@4 0.50 vs amended 0.50 floor.
+
+## Documents
+
+- [README](README.md): positioning, two-call session flow, install, limitations.
+- [User and protocol guide](USER_GUIDE.md): harness setup, worked scenarios, full command reference.
+- [Architecture](ARCHITECTURE.md): system design, invariants, on-disk contract.
+- [AGENTS.md](AGENTS.md): agent behavior protocol (managed block inside target projects).
+- [Changelog](CHANGELOG.md): release history.
+- `.brain-79/INDEX.md` in this repo: the project's own governing wiki routing table.
+
+## Optional
+
+- [Contributing](README.md#contributing): `uv run pytest`, `uv run mypy src tests`, `uv run brain79 lint --strict`.
