@@ -14,7 +14,7 @@ related_wiki:
   - architecture/benchmark-harnesses.md
   - features/organizational-enforcement.md
   - features/team-collaboration-and-onboarding.md
-  - features/handoff-continuity.md
+  - decisions/adr-025-session-transition-feature-removal.md
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/transitive-drift-and-ripple-guards.md
   - features/lifecycle-hooks-and-ci-gate.md
@@ -28,7 +28,7 @@ related_wiki:
 target_wiki:
   - decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md
   - features/organizational-enforcement.md
-  - features/handoff-continuity.md
+  - decisions/adr-025-session-transition-feature-removal.md
   - features/team-collaboration-and-onboarding.md
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/transitive-drift-and-ripple-guards.md
@@ -325,7 +325,7 @@ No new MCP tools (`MCP_TOOLS == 9`) and no new CLI subcommands (`WHITELIST == 27
 |---|---|---|
 | Format stability policy & hierarchical index architecture | `decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md` | `create` |
 | `src/brain79/core/navigation.py`, `validation.py`, `frontmatter.py`, `lint.py`, `lint_organizational.py`, `orient.py`, `curate.py`, `context.py`, `wiki.py` | `features/organizational-enforcement.md` | `update` |
-| `src/brain79/core/handoff.py`, `handoff_freshness.py` | `features/handoff-continuity.md` | `update` |
+| `src/brain79/core/handoff.py`, `handoff_freshness.py` | `decisions/adr-025-session-transition-feature-removal.md` | `update` |
 | `src/brain79/core/navigation.py` (merge driver), `init_project.py` (`.gitattributes`) | `features/team-collaboration-and-onboarding.md` | `update` |
 | `src/brain79/core/migration.py`, `doctor.py`, `init_project.py` | `features/project-upgrade-and-multi-harness-doctor.md` | `update` |
 | `src/brain79/core/drift.py`, `session_commit.py` | `features/transitive-drift-and-ripple-guards.md` | `update` |

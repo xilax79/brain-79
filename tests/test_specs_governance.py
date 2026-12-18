@@ -137,7 +137,16 @@ def validate_spec_file(
     meta, body = parse_frontmatter(content)
     meta = meta or {}
 
-    for field in ("spec_id", "title", "status", "owner", "last_updated", "related_wiki"):
+    # spec79 schema-2 specs are governed by the spec79 contract (frozen_sha256 hash
+    # over the C-n behavioral contract, validated by the spec79 validator), not by
+    # the ADR-019 legacy format (related_wiki/target_wiki, R-X.Y <-> AC traceability,
+    # wiki distillation checklist). Only those legacy-format requirements are skipped
+    # below for schema-2 specs; all other checks still apply.
+    is_spec_schema_2 = str(meta.get("spec_schema", "")).strip() == "2"
+    required_fields: tuple[str, ...] = ("spec_id", "title", "status", "owner", "last_updated")
+    if not is_spec_schema_2:
+        required_fields = (*required_fields, "related_wiki")
+    for field in required_fields:
         if not meta.get(field):
             errors.append(f"{spec_path.name}: missing required frontmatter field '{field}'.")
 
@@ -171,7 +180,7 @@ def validate_spec_file(
 
     # target_wiki: relative format always checked; non-empty & existing required when status == implemented
     target_wiki = _normalize_list(meta.get("target_wiki"))
-    if status == "implemented" and not target_wiki:
+    if status == "implemented" and not target_wiki and not is_spec_schema_2:
         errors.append(
             f"{spec_path.name}: implemented spec must declare at least one target_wiki entry to verify distillation."
         )
@@ -180,7 +189,7 @@ def validate_spec_file(
             errors.append(
                 f"{spec_path.name}: target_wiki entry '{tgt_str}' must be relative to .brain-79/ (omit prefix)."
             )
-        elif status == "implemented" and not (wiki_root / tgt_str).is_file():
+        elif status == "implemented" and not is_spec_schema_2 and not (wiki_root / tgt_str).is_file():
             errors.append(
                 f"{spec_path.name}: implemented spec target_wiki '{tgt_str}' does not exist under {wiki_root.name}/."
             )
@@ -194,8 +203,8 @@ def validate_spec_file(
             )
 
     # Requirements and Acceptance Criteria traceability
-    req_ids = REQ_ID_RE.findall(body)
-    if not req_ids:
+    req_ids = [] if is_spec_schema_2 else REQ_ID_RE.findall(body)
+    if not req_ids and not is_spec_schema_2:
         errors.append(f"{spec_path.name}: no requirements matching '- **R-X.Y**:' found.")
     req_id_set = set(req_ids)
     if len(req_ids) != len(req_id_set):
@@ -216,7 +225,7 @@ def validate_spec_file(
         verifies_match = VERIFIES_RE.search(block)
         if not verifies_match:
             errors.append(f"{spec_path.name}: {ac_id} is missing '- **Verifies**: R-X.Y'.")
-        else:
+        elif not is_spec_schema_2:
             referenced = REQ_TOKEN_RE.findall(verifies_match.group(1))
             if not referenced:
                 errors.append(f"{spec_path.name}: {ac_id} Verifies line contains no valid R-X.Y IDs.")
@@ -253,12 +262,12 @@ def validate_spec_file(
                                 f"{spec_path.name}: {ac_id} Test ref file '{file_part}' does not exist."
                             )
 
-    uncovered = sorted(req_id_set - verified_reqs)
+    uncovered = sorted(req_id_set - verified_reqs) if not is_spec_schema_2 else []
     if uncovered:
         errors.append(f"{spec_path.name}: requirements not covered by any AC: {uncovered}.")
 
     # Closure gate for implemented specs: distillation checklist and wiki impact map
-    if status == "implemented":
+    if status == "implemented" and not is_spec_schema_2:
         checklist_section = _extract_section(body, "## Wiki distillation checklist (post-implementation)")
         if not re.search(r"(?m)^-\s+\[[xX]\]\s+", checklist_section):
             errors.append(
@@ -292,10 +301,21 @@ def validate_specs_directory(specs_root: Path, *, wiki_root: Path, repo_root: Pa
     archive_dir = specs_root / "archive"
     if archive_dir.is_dir():
         for child in sorted(archive_dir.iterdir()):
-            if child.is_dir() and child.name != "legacy":
-                all_errors.append(
-                    f"Unexpected subdirectory 'specs/archive/{child.name}/'; only 'specs/archive/legacy/' is allowed."
-                )
+            if not child.is_dir() or child.name == "legacy":
+                continue
+            # spec79 closure bundle: specs/archive/<stem>/ beside specs/archive/<stem>.md,
+            # holding archived evidence under its evidence/ subtree only.
+            if (archive_dir / f"{child.name}.md").is_file():
+                for bundle_child in sorted(child.iterdir()):
+                    if bundle_child.name != "evidence" or not bundle_child.is_dir():
+                        all_errors.append(
+                            f"Unexpected content '{bundle_child.name}' in closure bundle 'specs/archive/{child.name}/'; "
+                            "only its 'evidence/' subtree is allowed."
+                        )
+                continue
+            all_errors.append(
+                f"Unexpected subdirectory 'specs/archive/{child.name}/'; only 'specs/archive/legacy/' is allowed."
+            )
 
     candidates: list[tuple[Path, bool]] = []
     for spec_file in sorted(specs_root.glob("*.md")):
@@ -487,6 +507,30 @@ def test_validate_spec_file_accepts_valid_active_and_implemented_specs(tmp_path:
     )
     assert validate_spec_file(impl_spec, wiki_root=wiki, repo_root=tmp_path, is_archived=True) == []
 
+    # 3. Archived implemented spec79 schema-2 spec: no ADR-019 legacy fields
+    # (related_wiki/target_wiki, R-X.Y, distillation checklist); Verifies cites C-n.
+    schema2_spec = tmp_path / "2026-11-schema2-sample.md"
+    schema2_spec.write_text(
+        "---\n"
+        "spec_schema: 2\n"
+        "spec_id: SPEC-202611-schema2-sample\n"
+        "title: Schema-2 sample\n"
+        "status: implemented\n"
+        "owner: maintainer\n"
+        "last_updated: 2026-11-21\n"
+        "frozen_sha256: abc123\n"
+        "---\n\n"
+        "## Behavioral contract\n\n"
+        "- **C-1**: WHEN invoked, THE system SHALL emit deterministic output.\n\n"
+        "## Acceptance criteria (Given / When / Then)\n\n"
+        "### AC-1 — Happy path\n"
+        "- **Verifies**: C-1\n"
+        "- **Method**: `inspection`\n"
+        "- **Test ref**: `inspection`\n",
+        encoding="utf-8",
+    )
+    assert validate_spec_file(schema2_spec, wiki_root=wiki, repo_root=tmp_path, is_archived=True) == []
+
 
 def test_validate_spec_file_catches_negative_cases(tmp_path: Path) -> None:
     """Negative tests: missing related_wiki, open questions, broken R<->AC, naming mismatch, and incomplete closure."""
@@ -575,9 +619,23 @@ def test_validate_specs_directory_detects_duplicates_and_illegal_subdirs(tmp_pat
     (specs / "archive" / "phase-13-second.md").write_text(
         _sample_spec_markdown(spec_id="SPEC-013", status="abandoned"), encoding="utf-8"
     )
+    # spec79 closure bundle beside its spec: only its evidence/ subtree is allowed;
+    # an archive subdirectory without a sibling spec file stays rejected.
+    (specs / "archive" / "orphan-bundle").mkdir(parents=True)
+    (specs / "archive" / "2026-11-bundle-sample.md").write_text(
+        _sample_spec_markdown(spec_id="SPEC-202611-bundle-sample", status="abandoned"), encoding="utf-8"
+    )
+    bundle_dir = specs / "archive" / "2026-11-bundle-sample"
+    (bundle_dir / "evidence").mkdir(parents=True)
+    (bundle_dir / "evidence" / "dossier.md").write_text("# Dossier\n", encoding="utf-8")
+    (bundle_dir / "stray.txt").write_text("stray\n", encoding="utf-8")
+
     errors = "\n".join(validate_specs_directory(specs, wiki_root=wiki, repo_root=tmp_path))
     assert "Duplicate spec_id 'SPEC-013'" in errors
     assert "Unexpected subdirectory 'specs/drafts/'" in errors
+    assert "Unexpected subdirectory 'specs/archive/orphan-bundle/'" in errors
+    assert "Unexpected subdirectory 'specs/archive/2026-11-bundle-sample/'" not in errors
+    assert "only its 'evidence/' subtree is allowed" in errors
 
 
 def test_pattern_targets_specs_catches_relative_hidden_and_broad_globs() -> None:

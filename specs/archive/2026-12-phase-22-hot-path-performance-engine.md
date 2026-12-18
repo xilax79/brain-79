@@ -46,13 +46,13 @@ related_wiki:
   - features/version-governance.md
   - architecture/benchmark-harnesses.md
   - features/transitive-drift-and-ripple-guards.md
-  - features/handoff-continuity.md
+  - decisions/adr-025-session-transition-feature-removal.md
 target_wiki:
   - features/hot-path-performance.md
   - features/lifecycle-hooks-and-ci-gate.md
   - features/polyglot-ast-guards-and-stats.md
   - features/transitive-drift-and-ripple-guards.md
-  - features/handoff-continuity.md
+  - decisions/adr-025-session-transition-feature-removal.md
   - architecture/benchmark-harnesses.md
   - architecture/roadmap-industrial-scale.md
   - features/version-governance.md
@@ -464,7 +464,7 @@ Diff-scoped drift set (Capability 2): `only_articles = changed_wiki_articles ∪
 | `src/brain79/core/drift.py`, `src/brain79/core/content_hash_cache.py` | `features/transitive-drift-and-ripple-guards.md` | `update` |
 | `src/brain79/core/ci_check.py`, `src/brain79/core/lint.py`, `src/brain79/core/lint_organizational.py` | `features/lifecycle-hooks-and-ci-gate.md` | `update` |
 | `src/brain79/core/git_ops.py`, `src/brain79/core/ast_guards/orchestrator.py` | `features/polyglot-ast-guards-and-stats.md` | `update` |
-| `src/brain79/core/handoff_freshness.py`, `src/brain79/core/orient.py` | `features/handoff-continuity.md` | `update` |
+| `src/brain79/core/handoff_freshness.py`, `src/brain79/core/orient.py` | `decisions/adr-025-session-transition-feature-removal.md` | `update` |
 | `src/brain79/core/context.py`, `src/brain79/core/fts_index.py` | `features/hot-path-performance.md` | `create` |
 | `benchmarks/scale/evaluator.py`, `scripts/run_scale_benchmark.py` | `architecture/benchmark-harnesses.md` | `update` |
 | `src/brain79/__init__.py`, `CHANGELOG.md` | `features/version-governance.md` | `update` |

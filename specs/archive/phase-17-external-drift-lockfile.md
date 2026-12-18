@@ -14,7 +14,7 @@ related_wiki:
   - features/cross-platform-and-lock-isolation.md
   - features/lifecycle-hooks-and-ci-gate.md
   - features/polyglot-ast-guards-and-stats.md
-  - features/handoff-continuity.md
+  - decisions/adr-025-session-transition-feature-removal.md
   - features/project-upgrade-and-multi-harness-doctor.md
 target_wiki:
   - architecture/roadmap-industrial-scale.md
