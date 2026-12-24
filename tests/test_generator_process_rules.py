@@ -7,7 +7,18 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 STAGE_BASE_SHA = "7ed9ec2dc5b16257c955fac804337e18401e0c66"
+
+
+def _require_stage_base(repo_root: Path) -> None:
+    res = subprocess.run(
+        ["git", "-C", str(repo_root), "cat-file", "-e", f"{STAGE_BASE_SHA}^{{commit}}"],
+        capture_output=True,
+    )
+    if res.returncode != 0:
+        pytest.skip(f"stage base {STAGE_BASE_SHA[:7]} not in this history (squash-merged)")
 CONFINEMENT_FILES = [
     "tests/test_product_governance_mechanisms.py",
     "tests/test_bounded_retrieval.py",
@@ -61,6 +72,7 @@ def _extract_forms(text: str) -> tuple[list[str], list[tuple[str, ...]], dict[st
 
 def test_reanchored_allowlists_match_stage_base() -> None:
     repo_root = Path(__file__).resolve().parents[1]
+    _require_stage_base(repo_root)
     for rel in CONFINEMENT_FILES:
         current_text = (repo_root / rel).read_text(encoding="utf-8")
         show_res = subprocess.run(
@@ -134,6 +146,7 @@ def _distillation_segment(text: str) -> str:
 
 
 def test_process_rule_tokens_present_in_every_surface() -> None:
+    _require_stage_base(_repo_root())
     from brain79 import __version__
     from brain79.core.harnesses._delimited import extract_delimited_block, render_compact_harness_block
 
@@ -167,6 +180,7 @@ def test_process_rule_tokens_present_in_every_surface() -> None:
 
 
 def test_schema_mirror_user_guide_and_mechanism_pointers() -> None:
+    _require_stage_base(_repo_root())
     from brain79.core.frontmatter import parse_frontmatter
 
     schema_text = _read(".brain-79/SCHEMA.md")

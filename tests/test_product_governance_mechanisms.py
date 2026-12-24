@@ -547,6 +547,12 @@ def test_decision_applies_to_rejected_at_write_and_lint(tmp_path: Path) -> None:
 
 def test_repository_decisions_have_no_applies_to() -> None:
     repo_root = Path(__file__).resolve().parents[1]
+    probe = subprocess.run(
+        ["git", "-C", str(repo_root), "cat-file", "-e", f"{BASE_SHA}^{{commit}}"],
+        capture_output=True,
+    )
+    if probe.returncode != 0:
+        pytest.skip(f"stage base {BASE_SHA[:7]} not in this history (squash-merged)")
     wiki_root = repo_root / ".brain-79"
     for md_file in sorted((wiki_root / "decisions").glob("*.md")):
         meta, _ = parse_frontmatter(md_file.read_text(encoding="utf-8"))

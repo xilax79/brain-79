@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from brain79 import __version__
@@ -439,6 +440,12 @@ def _status_section(body: str) -> str:
 def _git_show_base(rel_posix: str) -> str:
     import subprocess
 
+    probe = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{STAGE_BASE_SHA}^{{commit}}"],
+        capture_output=True,
+    )
+    if probe.returncode != 0:
+        pytest.skip(f"stage base {STAGE_BASE_SHA[:7]} not in this history (squash-merged)")
     res = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "show", f"{STAGE_BASE_SHA}:{rel_posix}"],
         capture_output=True,
@@ -609,6 +616,13 @@ def test_candidate_diff_confinement() -> None:
     allowlist (including the scar-lint erratum file), product code and
     pyproject stay untouched, and the dossier records the erratum."""
     import subprocess
+
+    probe = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{STAGE_BASE_SHA}^{{commit}}", f"{CANDIDATE_SHA}^{{commit}}"],
+        capture_output=True,
+    )
+    if probe.returncode != 0:
+        pytest.skip("stage anchors not in this history (squash-merged)")
 
     def _diff_names(*extra: str) -> list[str]:
         res = subprocess.run(
