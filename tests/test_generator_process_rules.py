@@ -63,10 +63,13 @@ def _extract_forms(text: str) -> tuple[list[str], list[tuple[str, ...]], dict[st
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
                 if isinstance(target, ast.Name) and target.id in ADMITTED_NAMES:
+                    value = node.value
+                    if value is None:
+                        continue
                     try:
-                        admitted[target.id] = ast.literal_eval(node.value)
+                        admitted[target.id] = ast.literal_eval(value)
                     except (ValueError, SyntaxError):
-                        admitted[target.id] = ast.dump(node.value)
+                        admitted[target.id] = ast.dump(value)
     return patterns, protected, admitted
 
 
