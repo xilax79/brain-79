@@ -3,7 +3,7 @@ type: architecture
 summary: project roadmap covering completed foundation (phases 0-17 and v0.18.0) and prioritized evolution (phases 18-23)
 stability: stable
 applies_to:
-  - .brain-79/features/*.md
+  - .brain-79/architecture/*.md
 related:
   - decisions/adr-009-declarative-schema-and-dual-ontologies.md
   - decisions/adr-010-orient-and-3-signal-context-ranking.md

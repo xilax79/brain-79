@@ -98,22 +98,44 @@ def test_changelog_entry_parity() -> None:
 
 
 def test_root_changelog_entry_parity() -> None:
-    """Verify root CHANGELOG.md contains a section for the active __version__ and an Unreleased section."""
+    """Verify root CHANGELOG.md is a short pointer to the canonical wiki changelog.
+
+    Per SPEC-202612-content-synchronization C-8/C-10/C-26, the root file
+    carries no duplicated version sections; the active-version entry is the
+    single wiki changelog article whose frontmatter version equals __version__.
+    """
     assert ROOT_CHANGELOG_PATH.exists(), f"Missing root CHANGELOG.md at {ROOT_CHANGELOG_PATH}"
     content = ROOT_CHANGELOG_PATH.read_text(encoding="utf-8")
 
-    version_header = f"## [{__version__}]"
-    assert version_header in content, (
-        f"Root CHANGELOG.md is missing entry header '{version_header}'."
+    assert len(content.splitlines()) <= 40, (
+        "Root CHANGELOG.md must be reduced to a pointer of at most 40 lines."
     )
-    assert "## [Unreleased]" in content, (
-        "Root CHANGELOG.md is missing '## [Unreleased]' section header."
+    assert ".brain-79/changelog/INDEX.md" in content, (
+        "Root CHANGELOG.md pointer must name .brain-79/changelog/INDEX.md."
+    )
+    assert "wiki changelog article at release" in content.lower(), (
+        "Root CHANGELOG.md pointer must state that unreleased notes become a "
+        "wiki changelog article at release."
+    )
+    assert not re.search(r"^## \[[0-9]", content, re.MULTILINE), (
+        "Root CHANGELOG.md must not duplicate wiki version sections."
     )
 
-    unreleased_idx = content.index("## [Unreleased]")
-    version_idx = content.index(version_header)
-    assert unreleased_idx < version_idx, (
-        "Root CHANGELOG.md must position '## [Unreleased]' before released versions."
+    matching: list[Path] = []
+    for md_file in CHANGELOG_DIR.glob("*.md"):
+        if md_file.name == "INDEX.md":
+            continue
+        parts = md_file.read_text(encoding="utf-8").split("---", 2)
+        if len(parts) < 3:
+            continue
+        try:
+            meta = yaml.safe_load(parts[1])
+        except Exception:
+            continue
+        if isinstance(meta, dict) and str(meta.get("version")) == __version__:
+            matching.append(md_file)
+    assert len(matching) == 1, (
+        f"Exactly one wiki changelog article must carry version '{__version__}': {matching}."
     )
 
 

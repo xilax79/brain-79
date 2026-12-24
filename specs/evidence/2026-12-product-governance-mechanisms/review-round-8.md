@@ -1,0 +1,18 @@
+# Adversarial review round 8 (scoped Amendment 2 confirmatory, priced protocol) — SPEC-202612-product-governance-mechanisms
+
+Reviewer: pi/opencode-go/deepseek-v4.1-flash@high. Restricted scope: the Amendment 2 patch lines — `specs/2026-12-product-governance-mechanisms.md` diffed against `specs/evidence/2026-12-product-governance-mechanisms/contract-snapshot-amendment2.md` (C-42 smoke segment removed, new C-43 smoke clause, renumbered C-44..C-47, AC-11 Verifies) plus the aligned Amendment 2 row in the dossier. Base merge precondition satisfied via `git merge --ff-only feat/wiki-quality-e3-governance` (post-merge HEAD `363bcc1`; the untracked round-7 file was byte-identical to the incoming tracked copy and was removed before the fast-forward). The `frozen_sha256` mismatch remains expected until re-freeze and is out of scope.
+
+Round-7 closure verification:
+- C-43 spells out all three repairs, with check tags/descriptions verbatim and byte-identical residual lines required in contract text; items (2) and (3) cite C-44 for both superseded protected lists; item (2) is marked anticipatory of C-29 at S3. The dossier Amendment 2 row mirrors these repairs.
+- C-44..C-47 renumbering and C-47's `C-44` cross-reference are consistent inside the spec; AC-11 `Verifies` adds C-47.
+- Defects found below: C-42 dropped the `smoke.sh` allowlist entry while C-43 permits `smoke.sh` changes, and C-43 items (2)/(3) cite a malformed 37-character base SHA.
+
+Budget: scoped Amendment 2 round, 6 credits (blocker 4, major 2, minor 0). Counted findings: 1 blocker + 1 major = 6 credits; 1 uncounted minor.
+
+| ID | Severity | Provenance | Location | Evidence | Required change |
+|---|---|---|---|---|---|
+| R8-1 | blocker | introduced-by Amendment 2 round-8 split | C-42 (spec line 91) and C-43 (spec line 92); dossier Amendment 2 row | C-42 confines all candidate changed paths to an exhaustive list that no longer includes `smoke.sh` (the round-7 `NEW smoke.sh blocks + Amendment 2 repairs` entry was deleted), while C-43 explicitly permits `smoke.sh` changes: additive NEW-tagged blocks plus the three required repairs. The two normative clauses contradict each other: any `smoke.sh` repair permitted by C-43 violates C-42. Witness: apply repair (1) to `smoke.sh`; `git diff --name-only 8c700afcce240ba613eb79d02b99f7c5b15b1255` includes `smoke.sh`, which is absent from C-42's allowlist, so C-42 fails for a candidate following C-43. | Keep a bounded `smoke.sh` path in C-42's allowlist (e.g. `smoke.sh` confined to C-43) or add an explicit C-43 exception/cross-reference so both clauses admit the same `smoke.sh` scope. |
+| R8-2 | major | introduced-by Amendment 2 round-8 patch | C-43 items (2) and (3) (spec line 92) | Both repair clauses cite base `8c700afcce240ba613eb79d02b99f7c5b1255` (37 hex chars), which is not the base SHA named in C-42/C-43's preamble (`8c700afcce240ba613eb79d02b99f7c5b15b1255`, 40 hex chars): the `15b` segment is missing. Witness: `git rev-parse 8c700afcce240ba613eb79d02b99f7c5b1255^{commit}` exits 128 ("unknown revision"), so repairs (2) and (3) name an unresolvable base. | Replace both malformed SHAs in C-43 items (2) and (3) with `8c700afcce240ba613eb79d02b99f7c5b15b1255`. |
+| R8-3 | minor | introduced-by Amendment 2 round-8 renumbering | dossier line 42 (patched in the same renumbering alignment) | The line was updated from `C-46` to `C-47` but still says the frozen legacy spec "stays byte-identical per C-43"; after the renumbering that empty-diff clause is C-44 and C-43 is the new smoke clause. Witness: spec line 93 (C-44) is the empty-diff clause for `specs/2026-12-opencode-mcp-harness.md`; C-43 is the smoke clause. | Change `per C-43` to `per C-44` in that dossier line. |
+
+CHANGES

@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer in a scoped amendment round 3 (pass 1 scope) for SPEC-202612-bounded-retrieval Amendment 2. Review the current spec and dossier in your worktree only (already reset to the patched commit).
+
+Scope restriction: review ONLY the C-35 src-exclusions patch (diff against git commit 62cb88c) and whether the three named smoke.sh checks can pass at HEAD and at REF (f676b18 + candidate smoke.sh) under the patched C-35 without weakening protected surfaces.
+
+Budget 10 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by amendment-2-round3 | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-amendment2-round3.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

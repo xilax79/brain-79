@@ -31,7 +31,7 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 
 1. **`code and git > wiki`**: source code is physical reality. The wiki is the governed project truth built on top of it.
 2. **Drift visibility**: when governed code or wiki files mutate, drift detection flags the affected articles, instructing incoming agents to verify current code before trusting recorded guidance.
-3. **Chesterton's Fence for ADRs**: architectural decisions are immutable. When replaced, older ADRs receive `status: superseded` pointing to the successor ADR (`supersedes:` / `superseded_by:`), preserving rationale at zero token cost during orientation.
+3. **Chesterton's Fence for ADRs**: architectural decisions are immutable. When a successor replaces only enumerated clauses, the successor carries `supersedes:` and the replaced ADR keeps `status: accepted` with a scoped `## Status` note naming the successor; whole-decision replacement sets `status: superseded`. Rationale is preserved at zero token cost during orientation.
 4. **Living manual timelessness**: manuals in `features/`, `architecture/`, and `product/` describe current state. Transient project management markers are rejected synchronously at write time.
 
 ---
@@ -54,8 +54,10 @@ Technical design, component architecture, and mechanical invariants of `brain-79
 ```
 .brain-79/
 ├── SCHEMA.md                 <- Authoritative schema rules and frontmatter definitions
-├── INDEX.md                  <- Central automated routing table (read first by agents)
-├── .drift_manifest.json      <- Merkle leaf manifest tracking SHA-256 target digests
+├── INDEX.md                  <- Bounded root routing table (read first by agents)
+├── drift.lock                <- Primary git-tracked SHA-256 drift store over governed targets
+├── <section>/INDEX.md        <- Per-section routing tables (hierarchical bounded indexes, deterministic shards above the section threshold)
+├── .drift_manifest.json      <- Legacy derived cache only (read-only fallback, superseded by drift.lock)
 ├── .navigation_registry.json <- Thread-safe navigation registry for O(1) lookups
 ├── .locks/                   <- Centralized mutex directory (excluded from git and search)
 ├── product/                  <- Product vision, domain models, and personas
@@ -69,54 +71,65 @@ Technical design, component architecture, and mechanical invariants of `brain-79
     └── commits/              <- Raw commit metadata
 ```
 
+The routing index is hierarchical and bounded: the root `INDEX.md` links to per-section `<section>/INDEX.md` tables, and a section index shards deterministically into `<section>/INDEX-<0..f>.md` files above its configured line threshold (`index_layout: hierarchical`). The flat single-index layout is not used on `schema_version >= 3` wikis.
+
 ---
 
 ## 4. Source code map (`src/brain79/`)
 
-The implementation is organized across root, CLI, templates, and core layers (including modular `ast_guards/` and `harnesses/` subpackages):
+The implementation is organized across root, CLI, templates, and core layers (including the modular `ast_guards/` and `harnesses/` subpackages). Every live module is named below by full relative path, exactly once:
 
-```
-src/brain79/
-├── __init__.py                 <- Package metadata and single-source __version__ declaration
-├── __main__.py                 <- CLI entrypoint, global flag parser, and FastMCP fallback
-├── config.py                   <- Dynamic ancestor root discovery and path resolution
-├── server.py                   <- FastMCP stdio server registering 9 focused JSON-RPC tools
-├── cli/
-│   ├── __init__.py             <- Whitelist registration and CLI runner entrypoint
-│   ├── dispatch.py             <- Subcommand argument parsing, POSIX exit codes, and routing
-│   └── io.py                   <- Stdio streaming, stdin ingest, and JSON formatting
-├── templates/
-│   └── __init__.py             <- Package resource loader for protocol and skill templates
-└── core/
-    ├── __init__.py             <- Core package marker
-    ├── ast_guards/             <- Language-agnostic Guard C orchestrator, Python + polyglot parsers
-    │   ├── __init__.py         <- Inspector registry, lazy find_spec discovery, thread-safe init
-    │   ├── base.py             <- LanguageInspector protocol and SignatureDiff dataclass
-    │   ├── orchestrator.py     <- Generalized has_public_api_changes() with 2 MB size guard
-    │   ├── python_inspector.py <- Built-in Python AST public signature extractor
-    │   ├── treesitter_inspector.py <- Optional Tree-sitter AST engine and comment-node stripper
-    │   └── polyglot.py         <- Qualified signature extractors for 10 polyglot parsers
-    ├── bootstrap.py            <- Scan manifest generator and initial wiki scaffolding
-    ├── ci_check.py             <- Read-only CI governance gate and lifecycle hook runtime
-    ├── context.py              <- 3-Signal context search (applies_to, BM25, 1-hop ADR)
-    ├── curate.py               <- Amnesia Test triage and zero-code research persistence
-    ├── doctor.py               <- 9-Check operational diagnostics with AST guard reporting
-    ├── drift.py                <- Merkle leaf manifest, SHA-256 streaming, and DAG ripple
-    ├── frontmatter.py          <- YAML frontmatter parsing, validation, and serialization
-    ├── git_workspace.py        <- Shared Git-presence check for doctor, init, drift, and lint
-    ├── init_project.py         <- Project initialization, AGENTS.md blocks, and MCP harnesses
-    ├── lint_organizational.py  <- Code-fence masked regex linter for decisions and debt
-    ├── lint.py                 <- Structural wiki linter (schemas, links, sections, drift)
-    ├── locks.py                <- Centralized .brain-79/.locks/ file mutexes
-    ├── migration.py            <- Schema v2 transformation and legacy wiki reconditioning
-    ├── navigation.py           <- Thread-safe navigation registry and pure INDEX.md routing
-    ├── orient.py               <- 1-Call cold-start engine (budgeted context assembly)
-    ├── session_commit.py       <- 3-Phase transactional commit pipeline with ripple gates
-    ├── stats.py                <- Read-only context budget telemetry and governance coverage
-    ├── update.py               <- Self-update engine (zero-clone Git and editable dev checkouts)
-    ├── validation.py           <- Synchronous write validation, size caps, and anti-sprawl
-    └── wiki.py                 <- Atomic article I/O (read, write, edit, search) with retry
-```
+- `src/brain79/__init__.py`: package metadata and single-source __version__ declaration
+- `src/brain79/__main__.py`: CLI entrypoint, global flag parser, and FastMCP fallback
+- `src/brain79/cli/__init__.py`: whitelist registration and CLI runner entrypoint
+- `src/brain79/cli/dispatch.py`: subcommand argument parsing, POSIX exit codes, and routing
+- `src/brain79/cli/io.py`: stdio streaming, stdin ingest, and JSON formatting
+- `src/brain79/config.py`: dynamic ancestor root discovery and path resolution
+- `src/brain79/core/__init__.py`: core package marker
+- `src/brain79/core/ast_guards/__init__.py`: inspector registry, lazy find_spec discovery, thread-safe init
+- `src/brain79/core/ast_guards/base.py`: LanguageInspector protocol and SignatureDiff dataclass
+- `src/brain79/core/ast_guards/orchestrator.py`: generalized has_public_api_changes() with 2 MB size guard
+- `src/brain79/core/ast_guards/polyglot.py`: qualified signature extractors for 10 polyglot parsers
+- `src/brain79/core/ast_guards/python_inspector.py`: built-in Python AST public signature extractor
+- `src/brain79/core/ast_guards/treesitter_inspector.py`: optional Tree-sitter AST engine and comment-node stripper
+- `src/brain79/core/auto_map.py`: deterministic brownfield repository boundary mapper for bootstrap
+- `src/brain79/core/bootstrap.py`: scan manifest generator and initial wiki scaffolding
+- `src/brain79/core/ci_check.py`: read-only CI governance gate and lifecycle hook runtime
+- `src/brain79/core/content_hash_cache.py`: git-OID content-hash cache over derived state at .brain-79/.cache/content-hashes.json
+- `src/brain79/core/context.py`: 3-signal context search (applies_to, BM25, 1-hop ADR)
+- `src/brain79/core/curate.py`: Amnesia Test triage and zero-code research persistence
+- `src/brain79/core/doctor.py`: 9-check operational diagnostics with AST guard reporting
+- `src/brain79/core/drift.py`: Merkle leaf manifest, SHA-256 streaming, and DAG ripple over drift.lock
+- `src/brain79/core/drift_merge.py`: deterministic 3-way Git merge driver for .brain-79/drift.lock
+- `src/brain79/core/frontmatter.py`: YAML frontmatter parsing, validation, and serialization
+- `src/brain79/core/fts_index.py`: SQLite FTS5 lexical index for Signal 2 ranking over derived state
+- `src/brain79/core/git_ops.py`: centralized Git execution layer and per-session lookup cache
+- `src/brain79/core/git_workspace.py`: shared Git-presence check for doctor, init, drift, and lint
+- `src/brain79/core/harnesses/__init__.py`: declarative harness adapter registry
+- `src/brain79/core/harnesses/_delimited.py`: shared delimited protocol block engine for native harnesses
+- `src/brain79/core/harnesses/agents_md.py`: AGENTS.md harness adapter
+- `src/brain79/core/harnesses/antigravity.py`: Antigravity plugin and MCP harness adapter
+- `src/brain79/core/harnesses/base.py`: base protocol for declarative Tier 1 harness adapters
+- `src/brain79/core/harnesses/claude_code.py`: Claude Code CLAUDE.md native instruction harness adapter
+- `src/brain79/core/harnesses/copilot.py`: GitHub Copilot instruction harness adapter
+- `src/brain79/core/harnesses/cursor.py`: Cursor MCP harness adapter
+- `src/brain79/core/harnesses/cursor_rules.py`: Cursor rules instruction harness adapter
+- `src/brain79/core/harnesses/lifecycle_hooks.py`: opt-in native lifecycle hook harness adapters
+- `src/brain79/core/harnesses/mcp_json.py`: standard .mcp.json harness adapter
+- `src/brain79/core/init_project.py`: project initialization, AGENTS.md blocks, and MCP harnesses
+- `src/brain79/core/lint.py`: structural wiki linter (schemas, links, sections, drift)
+- `src/brain79/core/lint_organizational.py`: code-fence masked regex linter for decisions and debt
+- `src/brain79/core/locks.py`: centralized .brain-79/.locks/ file mutexes
+- `src/brain79/core/migration.py`: schema v2 transformation and legacy wiki reconditioning
+- `src/brain79/core/navigation.py`: thread-safe navigation registry and pure INDEX.md routing
+- `src/brain79/core/orient.py`: 1-call cold-start engine (budgeted context assembly)
+- `src/brain79/core/session_commit.py`: 3-phase transactional commit pipeline with ripple gates
+- `src/brain79/core/stats.py`: read-only context budget telemetry and governance coverage
+- `src/brain79/core/update.py`: self-update engine (zero-clone Git and editable dev checkouts)
+- `src/brain79/core/validation.py`: synchronous write validation, size caps, and anti-sprawl
+- `src/brain79/core/wiki.py`: atomic article I/O (read, write, edit, search) with retry
+- `src/brain79/server.py`: FastMCP stdio server registering 9 focused JSON-RPC tools
+- `src/brain79/templates/__init__.py`: package resource loader for protocol and skill templates
 
 ---
 
@@ -128,7 +141,7 @@ When an agent executes `brain79_orient(task, paths)` during cold start, executio
    - Inspects `AGENTS.md` for `<!-- brain79:start v{version} -->` and `SCHEMA.md` for `schema_version >= 2`.
    - Emits non-blocking advisory warnings if repository files lag behind the running binary.
 2. **Table of contents and schema ingest**:
-   - Reads pure routing table from `INDEX.md`.
+   - Reads the bounded root routing table from `INDEX.md` and the per-section `<section>/INDEX.md` tables.
    - Appends Active Schema Summary (profile, allowed types, required frontmatter keys) and ADR deficit alerts if decisions lack governing links.
 3. **Filesystem caching (`WorkspaceIndex.build`)**:
    - Executes a single-pass filesystem crawl caching workspace file paths and SHA-256 digests.
@@ -170,10 +183,10 @@ Session finalization runs under a centralized process lock (`.brain-79/.locks/_t
    - Evaluates the transitive documentation DAG.
    - If any child leaf or composite umbrella article remains in a drifted state without simultaneous update or verification, halts the transaction with an actionable list of unresolved articles.
 7. **Pass 3 — Atomic persistence**:
-   - Writes updated `.drift_manifest.json`.
+   - Writes updated `.brain-79/drift.lock`.
    - Records session transcript under `_raw/sessions/`.
    - Writes all validated articles to disk with `_skip_nav_regen=True`.
-   - Rebuilds `.navigation_registry.json` and `INDEX.md` once in a single thread-safe pass.
+   - Rebuilds `.navigation_registry.json` and the hierarchical indexes once in a single thread-safe pass.
 8. **Lock release**:
    - Releases the transaction lock and returns the structured commit receipt.
 
@@ -203,4 +216,4 @@ Session finalization runs under a centralized process lock (`.brain-79/.locks/_t
 | **Anti-sprawl subsumption** | Article creation | Rejects articles whose target scopes are completely contained in existing sibling docs. |
 | **Path traversal containment** | File I/O | All paths validated via `is_relative_to(project_root)` before filesystem access. |
 | **Atomic state replacement** | File mutations | Writes staged to `.tmp` files and committed via atomic rename with retry. |
-| **Strict backlink invariant** | Wiki articles | Every article must terminate with `[← Volver al Índice](../INDEX.md)`. |
+| **Strict backlink invariant** | Wiki articles | Every article must terminate with `[← Back to Index](../INDEX.md)`. |

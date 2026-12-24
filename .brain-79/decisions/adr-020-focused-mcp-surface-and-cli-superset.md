@@ -1,6 +1,6 @@
 ---
 type: decision
-summary: prune redundant MCP wrappers and dual-profile branching to formalize a focused 9-tool MCP surface as a strict subset of the 24-command CLI
+summary: prune redundant MCP wrappers and dual-profile branching to formalize a focused 9-tool MCP surface as a strict subset of 23 public CLI commands plus the hidden merge-drift-lock driver (24 WHITELIST entries)
 status: accepted
 date: 2026-11-23
 deciders:
@@ -9,7 +9,9 @@ related:
   - decisions/adr-001-hybrid-cli.md
   - decisions/adr-010-orient-and-3-signal-context-ranking.md
   - decisions/adr-011-session-commit-and-batch-reading.md
-last_updated: 2026-11-23
+supersedes:
+  - decisions/adr-001-hybrid-cli.md
+last_updated: 2026-12-23
 ---
 
 # ADR-020 — Focused MCP surface and CLI superset

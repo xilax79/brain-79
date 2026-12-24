@@ -1,0 +1,7 @@
+You are a spec79 priced-protocol pass-1 adversarial reviewer (independent, blind to the author transcript). Review only: specs/2026-12-scar-eradication-roadmap-compaction.md and its dossier specs/evidence/2026-12-scar-eradication-roadmap-compaction/dossier.md, plus the repo files named in context_refs. Do not edit the spec or any product file.
+
+Protocol: pass 1 budget 10 credits (blocker = 4, major = 2, minor = 0 credits; minors recorded to dossier only, never patched mid-loop). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major finding MUST carry a witness: Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>. Apply the spec79 rubric (two-implementers-diverge test, atomicity, decidable ACs, contradictions with current code, scope creep vs non-goals, no dossier pins, one behavior per C item, AC bundling limits). Verify every path:line claim against the current tree before trusting it.
+
+Write your full report to specs/evidence/2026-12-scar-eradication-roadmap-compaction/review-round-1.md in your worktree (create it; do not commit). Report format: a table with one row per finding: ID | Severity | Provenance | Location | Evidence | Required change, then counts (blockers, majors, minors, credits spent), then exactly one final verdict line: PASS or CHANGES.
+
+Finish with worker_done summarizing verdict, counts, and credits, and naming the report path you wrote. Follow the Orca worker preamble (Task and Dispatch IDs in your preamble).

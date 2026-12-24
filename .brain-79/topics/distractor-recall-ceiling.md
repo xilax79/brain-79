@@ -2,7 +2,7 @@
 type: topic
 summary: "tier L distractor Recall@4 ceiling under the pinned BM25 contract — field-dominance proof, ruled-out variants, and future scoring research"
 status: active
-last_updated: 2026-12-17
+last_updated: 2026-12-23
 ---
 
 # Tier L distractor recall ceiling: field dominance under the pinned scoring contract
@@ -29,7 +29,7 @@ last_updated: 2026-12-17
 ## Resolution (2026-12-17)
 
 - **Amendment**: tier L distractor floor lowered 0.60 -> 0.50 in R-6.10/R-A6.10 and AC-18 of SPEC-202612-phase-22-hot-path-performance-engine, with this dominance evidence recorded in the spec Amendments section. Tier M floor (0.70) and all other budgets unchanged.
-- **No engine change**: Signal 2 stays pinned BM25 with TF-IDF fallback.
+- **No engine change**: signal 2 stays pinned BM25 with TF-IDF fallback.
 
 ## Future research directions
 

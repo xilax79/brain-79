@@ -5,10 +5,10 @@ status: superseded
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-12-18
+last_updated: 2026-12-23
 ---
 
-# ADR-002 — Handoffs — Immutable session transition records
+# ADR-002 — Immutable session transition records
 
 ## Status
 
@@ -27,13 +27,13 @@ We chose to enforce strict immutability for session handoffs:
 
 ## Consequences
 
-- **Positive**: Complete, tamper-proof audit trail of agent session transitions.
-- **Positive**: Retains historical pending work items across multi-session tasks.
-- **Negative**: Handoff files accumulate over time until explicitly purged via `brain79 handoff-purge`.
+- **Positive**: complete, tamper-proof audit trail of agent session transitions.
+- **Positive**: retains historical pending work items across multi-session tasks.
+- **Negative**: handoff files accumulate over time until explicitly purged via `brain79 handoff-purge`.
 
 ## Alternatives considered
 
-- **Single mutable `handoff.md` file**: Rejected due to frequent context loss and accidental overwrites during multi-turn sessions.
+- **Single mutable `handoff.md` file**: rejected due to frequent context loss and accidental overwrites during multi-turn sessions.
 
 ---
 

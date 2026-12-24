@@ -2,7 +2,7 @@
 type: architecture
 summary: "FastMCP server architecture, logging suppression, focused 9-tool surface, and lifecycle management"
 stability: stable
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 applies_to:
   - src/brain79/server.py
   - src/brain79/__main__.py
@@ -35,7 +35,7 @@ To prevent connection drops:
 
 The 9 focused MCP tools are named with the `brain79_` prefix:
 - `brain79_orient(task?, paths?, max_articles?)`: 1-call cold start orientation with inlined governing articles, `Active Schema Summary` `applies_to` strictness parity, and the bounded unread-active-articles reminder.
-- `brain79_session_commit(...)`: 1-call atomic session finalization with Hard Session Ripple Gate and strict-mode `unanchored_governance_article` pre-flight parity.
+- `brain79_session_commit(...)`: 1-call atomic session finalization with Hard Session Ripple Gate, strict-mode `unanchored_governance_article` pre-flight parity, and an additive `### Advisories:` receipt section (the 9-tool surface is unchanged).
 - `brain79_read(path, sections?)`: reads a wiki article safely with optional section projection.
 - `brain79_read_batch(requests?, paths?)`: reads multiple articles in a single call; exposes flat `requests: list[Any] | None = None` and `paths: list[Any] | None = None` (avoiding nested `anyOf` wire schemas), normalizes `.brain-79/` prefixes, deduplicates preserving order, and returns actionable usage errors on empty or invalid inputs.
 - `brain79_edit(path, edits, force_validation_skip?)`: performs targeted in-place text replacements without re-emitting entire articles, enforcing strict-mode `unanchored_governance_article` pre-flight validation and `check_file_health()` warnings.
@@ -49,9 +49,5 @@ Administrative operations (`migrate`, `doctor`, `update-project`, `navigate`, `s
 ## File descriptor teardown (`mcp.close()`)
 
 During shutdown or client disconnection, `FastMCP` closes associated file descriptors cleanly to prevent socket or lock leaks.
-
----
-
-SPEC-021 Stage 1: `brain79_session_commit` renders the additive `### Advisories:` receipt section; the 9-tool MCP surface is unchanged.
 
 [← Back to Index](../INDEX.md)

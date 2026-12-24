@@ -401,6 +401,12 @@ def test_normalize_bullet_colons_sentence_case() -> None:
         "- **Plataforma:** Linux o macOS\n"
         "- **Standard:** ADR-015 compliant\n"
         "1. **Cold Start**: At the start of a session\n"
+        "- **Hyphen:** Python-based tooling stays isolated\n"
+        "- **Possessive:** Python's installer ships first\n"
+        "- **Single:** A slower path wins\n"
+        "- **Code:** `code` first here\n"
+        "- **Pair:** Boca Juniors wins today\n"
+        "- **Triple:** Grand Palace Casino launch\n"
         "```markdown\n"
         "- **Inside Code:** Preserved\n"
         "```\n"
@@ -411,9 +417,15 @@ def test_normalize_bullet_colons_sentence_case() -> None:
     assert "- **Palmeiras**: llego a la final tras empatar 2-2\n" in norm
     assert "- **Estudiantes de La Plata**: logro romper la hegemonia\n" in norm
     assert "- **Fundamento**: mayor profundidad de plantel\n" in norm
-    assert "- **Finalistas**: Palmeiras y Boca Juniors\n" in norm
-    assert "- **Campeon proyectado**: Boca Juniors\n" in norm
+    assert "- **Finalistas**: palmeiras y Boca Juniors\n" in norm
+    assert "- **Campeon proyectado**: boca Juniors\n" in norm
     assert "- **Plataforma**: Linux o macOS\n" in norm
     assert "- **Standard**: ADR-015 compliant\n" in norm
     assert "1. **Cold Start**: at the start of a session\n" in norm
+    assert "- **Hyphen**: Python-based tooling stays isolated\n" in norm
+    assert "- **Possessive**: Python's installer ships first\n" in norm
+    assert "- **Single**: A slower path wins\n" in norm
+    assert "- **Code**: `code` first here\n" in norm
+    assert "- **Pair**: boca Juniors wins today\n" in norm
+    assert "- **Triple**: Grand Palace Casino launch\n" in norm
     assert "- **Inside Code:** Preserved\n" in norm

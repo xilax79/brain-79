@@ -43,8 +43,8 @@ def adversarial_wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return wiki_root
 
 
-def test_defect_1_adr_expansion_never_truncated_by_effective_max(adversarial_wiki: Path) -> None:
-    """Defect 1: When 4 articles match paths/keywords, a 1-hop linked ADR MUST still appear in orient() and context."""
+def test_defect_1_adr_expansion_counts_inside_effective_max(adversarial_wiki: Path) -> None:
+    """Defect 1 (superseded by bounded retrieval): the 1-hop ADR expansion counts inside the effective cap."""
     # Write an accepted ADR
     write_article(
         "decisions/adr-042-security.md",
@@ -81,11 +81,19 @@ Handles authentication flow step {i}.
 """,
         )
 
-    # Call orient with max_articles=4
+    # At max_articles=4 the four matching features surface within the cap and
+    # the linked ADR counts inside that same cap, so it does not appear.
     res = orient(task="authentication flow step", max_articles=4)
-    # The governing ADR-042 MUST be present in the output, not dropped as a 5th item!
-    assert "decisions/adr-042-security.md" in res
-    assert "All auth tokens must be signed with RS256" in res
+    for i in range(1, 5):
+        assert f"Article: features/auth-part{i}.md" in res
+    assert res.count("=== Article:") == 4
+    assert "Article: decisions/adr-042-security.md" not in res
+    assert "All auth tokens must be signed with RS256" not in res
+
+    # At max_articles=8 the linked ADR surfaces within the larger cap.
+    res8 = orient(task="authentication flow step", max_articles=8)
+    assert "Article: decisions/adr-042-security.md" in res8
+    assert "All auth tokens must be signed with RS256" in res8
 
 
 def test_defect_2_h1_and_h2_weighting_works_without_frontmatter_title(adversarial_wiki: Path) -> None:

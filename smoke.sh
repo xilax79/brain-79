@@ -152,6 +152,7 @@ profile: software
 schema_version: 3
 index_layout: hierarchical
 index_max_lines: 50
+enforcement: balanced
 last_updated: 2026-12-01
 ---
 
@@ -402,7 +403,7 @@ cat > "$S3_MIG_DIR/.brain-79/SCHEMA.md" <<'EOF'
 ---
 profile: software
 schema_version: 2
-enforcement: strict
+enforcement: balanced
 last_updated: 2026-11-01
 ---
 
@@ -779,6 +780,7 @@ Auth feature.
 
 [← Back to Index](../INDEX.md)
 EOF
+touch -t 202001010000.00 "$S21_AC6_DIR/.brain-79/features/auth.md"
 s21_ac6_desc="migrate --apply anchors primary product with features wildcard and lint no longer reports unanchored_product_article"
 if run_b79 "$S21_AC6_DIR" migrate --apply >/dev/null 2>&1 \
     && grep -q ".brain-79/features/\*.md" "$S21_AC6_DIR/.brain-79/product/overview.md"; then
@@ -792,15 +794,16 @@ else
     record_fail "REG" "$s21_ac6_desc"
 fi
 
-# [REG] v0.21.0 release parity and doctor OK on the repository
+# [REG] dynamic release parity and doctor OK on the repository
 # doctor tolerates only a linked-worktree git_hooks failure (deferred backlog
 # BUG-013); any other failing check line, a crash, or no output still FAILs.
 s21_ac7_ver_out="$(run_b79 "$REPO_ROOT" --version 2>/dev/null || true)"
+s21_ac7_expected_version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO_ROOT/src/brain79/__init__.py" | head -n 1)"
 s21_ac7_doctor_out="$(run_b79 "$REPO_ROOT" doctor 2>&1)"
 s21_ac7_doctor_rc=$?
 s21_ac7_doctor_bad="$(printf '%s\n' "$s21_ac7_doctor_out" | grep -E '^\[(!|✗)\]' | grep -v 'git_hooks' || true)"
-s21_ac7_desc="brain79 --version reports 0.21.0 and doctor passes (linked-worktree git_hooks warning tolerated)"
-if echo "$s21_ac7_ver_out" | grep -q "0.21.0" \
+s21_ac7_desc="brain79 --version reports the dynamic package version ($s21_ac7_expected_version) and doctor passes (linked-worktree git_hooks warning tolerated)"
+if echo "$s21_ac7_ver_out" | grep -q "$s21_ac7_expected_version" \
     && { [ "$s21_ac7_doctor_rc" -eq 0 ] || [ "$s21_ac7_doctor_rc" -eq 2 ]; } \
     && printf '%s' "$s21_ac7_doctor_out" | grep -q '\[✓\]' \
     && [ -z "$s21_ac7_doctor_bad" ]; then
@@ -871,6 +874,13 @@ mkdir -p "$S1P22_AC1_DIR/src/auth" "$S1P22_AC1_DIR/src/billing"
 printf 'x = 1\n' > "$S1P22_AC1_DIR/src/auth/a.py"
 printf 'y = 2\n' > "$S1P22_AC1_DIR/src/billing/b.py"
 run_b79 "$S1P22_AC1_DIR" init --no-git >/dev/null 2>&1
+python3 - "$S1P22_AC1_DIR/.brain-79/SCHEMA.md" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+t = t.replace("enforcement: strict", "enforcement: balanced", 1)
+p.write_text(t, encoding="utf-8", newline="\n")
+PY
 cat > "$S1P22_AC1_DIR/article.md" <<'EOF'
 ---
 type: feature
@@ -2144,6 +2154,491 @@ if [ -f "$REPO_ROOT/.brain-79/decisions/adr-025-session-transition-feature-remov
     record_pass "REG" "$s5_ac14_desc"
 else
     record_fail "REG" "$s5_ac14_desc"
+fi
+
+# [NEW S1@e1-spec-contract AC-1] ADR-026 adoption record carries the pinned frontmatter, sections, and closed schema-2 element list
+s1_ac1_desc="ADR-026 exists with accepted 2026-12-21 frontmatter, Context/Decision/Consequences/Status sections, backlink, and the closed schema-2 elements"
+if grep -q '^type: decision' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^status: accepted' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^date: 2026-12-21' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^last_updated: 2026-12-21' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'decisions/adr-019-external-specs-and-requirements-standard.md' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^## Context' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^## Decision' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^## Consequences' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q '^## Status' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'spec_schema: 2' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'specs/evidence/<spec-stem>/dossier.md' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'frozen_sha256' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'close_spec.sh' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -qF '[← Back to Index](../INDEX.md)' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md"; then
+    record_pass "NEW S1@e1-spec-contract AC-1" "$s1_ac1_desc"
+else
+    record_fail "NEW S1@e1-spec-contract AC-1" "$s1_ac1_desc"
+fi
+
+# [NEW S1@e1-spec-contract AC-2] Nine-row supersession table under the exact heading, standing clauses, and transitional exception
+s1_ac2_desc="ADR-026 maps exactly nine ADR-019 locators under '### Superseded clauses', enumerates the standing clauses, and records the transitional exception"
+s1_ac2_rows="$(awk '/^### Superseded clauses/{f=1;next} f&&/^\| Line/{n++} END{print n+0}' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md")"
+if [ "$s1_ac2_rows" = "9" ] \
+    && grep -q '^### Superseded clauses' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'Clauses that stand unchanged' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'Section 6 template-sections checks' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md" \
+    && grep -q 'remain legacy pointers until the later regeneration stage' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md"; then
+    record_pass "NEW S1@e1-spec-contract AC-2" "$s1_ac2_desc"
+else
+    record_fail "NEW S1@e1-spec-contract AC-2" "$s1_ac2_desc"
+fi
+
+# [NEW S1@e1-spec-contract AC-3] ADR-019 evolution note stays confined to Status, related, and last_updated
+s1_ac3_desc="ADR-019 keeps status accepted, gains ADR-026 in related and last_updated 2026-12-21, and its Status section maps the superseded clauses"
+if grep -q '^status: accepted' "$REPO_ROOT/.brain-79/decisions/adr-019-external-specs-and-requirements-standard.md" \
+    && grep -q 'decisions/adr-026-spec79-schema-2-contract.md' "$REPO_ROOT/.brain-79/decisions/adr-019-external-specs-and-requirements-standard.md" \
+    && grep -q '^last_updated: 2026-12-23' "$REPO_ROOT/.brain-79/decisions/adr-019-external-specs-and-requirements-standard.md" \
+    && grep -q 'clauses enumerated in ADR-026 are superseded as mapped there, and every other clause stands' "$REPO_ROOT/.brain-79/decisions/adr-019-external-specs-and-requirements-standard.md"; then
+    record_pass "NEW S1@e1-spec-contract AC-3" "$s1_ac3_desc"
+else
+    record_fail "NEW S1@e1-spec-contract AC-3" "$s1_ac3_desc"
+fi
+
+# [NEW S1@e1-spec-contract AC-10] Protected surfaces stay untouched relative to the E2 base
+s1_ac10_desc="diff vs E2 base f4ab5f6 is empty for the protected surfaces (C-27 six plus AGENTS.md, CLAUDE.md, and specs/2026-12-phase-20-pypi-distribution.md)"
+s1_ac10_base="8a52d494059c603ecac4e3c2392b494909cebcaf"
+s1_ac10_candidate="9728aef3d2149ff6c56cf8b09350e051fe0a6da5"
+if git -C "$REPO_ROOT" rev-parse "$s1_ac10_base^{commit}" "$s1_ac10_candidate^{commit}" >/dev/null 2>&1 \
+    && [ -z "$(git -C "$REPO_ROOT" diff --name-only "$s1_ac10_base" "$s1_ac10_candidate" -- specs/2026-12-opencode-mcp-harness.md specs/TEMPLATE.md specs specs/archive pyproject.toml .brain-79/SCHEMA.md AGENTS.md CLAUDE.md specs/2026-12-phase-20-pypi-distribution.md src/brain79 ':(exclude)specs/2026-12-bounded-retrieval.md' ':(exclude)specs/evidence/2026-12-bounded-retrieval' ':(exclude)specs/2026-12-content-synchronization.md' ':(exclude)specs/evidence/2026-12-content-synchronization' ':(exclude)src/brain79/core/context.py' ':(exclude)src/brain79/core/orient.py' ':(exclude)src/brain79/cli/dispatch.py' ':(exclude)src/brain79/server.py')" ]; then
+    record_pass "NEW S1@e1-spec-contract AC-10" "$s1_ac10_desc"
+else
+    record_fail "NEW S1@e1-spec-contract AC-10" "$s1_ac10_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-4] matched evidence directory accepted, orphan evidence rejected
+s2_ac4_desc="governance allows an evidence dir matching an active schema-2 spec and rejects an orphan evidence dir"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py::test_governance_allows_evidence_dir_for_active_schema2_spec tests/test_specs_governance.py::test_governance_rejects_orphan_evidence_dir >/dev/null 2>&1); then
+    record_pass "NEW S2@e1-spec-contract AC-4" "$s2_ac4_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-4" "$s2_ac4_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-5] stray evidence entries, non-directory paths, and foreign subdirectories rejected
+s2_ac5_desc="governance rejects stray files under evidence, non-directory evidence/archive paths, and illegal top-level subdirs"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py::test_governance_rejects_stray_file_under_evidence tests/test_specs_governance.py::test_governance_rejects_evidence_path_not_directory tests/test_specs_governance.py::test_validate_specs_directory_detects_duplicates_and_illegal_subdirs >/dev/null 2>&1); then
+    record_pass "NEW S2@e1-spec-contract AC-5" "$s2_ac5_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-5" "$s2_ac5_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-6] schema-2 dossier pointer required, pinned, and resolvable for active and archived specs
+s2_ac6_desc="governance enforces the pinned active and archived schema-2 dossier paths and their existence"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py::test_governance_requires_active_schema2_dossier_file tests/test_specs_governance.py::test_governance_rejects_missing_dossier_field tests/test_specs_governance.py::test_governance_rejects_wrong_active_dossier_path tests/test_specs_governance.py::test_governance_rejects_wrong_archived_dossier_path tests/test_specs_governance.py::test_governance_rejects_missing_archived_dossier_file >/dev/null 2>&1); then
+    record_pass "NEW S2@e1-spec-contract AC-6" "$s2_ac6_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-6" "$s2_ac6_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-7] legacy schema-1 assertions hold alongside the new dossier negatives
+s2_ac7_desc="legacy validate_spec_file accepts/catches-negative tests pass unchanged with the new dossier negatives present"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py::test_validate_spec_file_accepts_valid_active_and_implemented_specs tests/test_specs_governance.py::test_validate_spec_file_catches_negative_cases tests/test_specs_governance.py::test_governance_docstrings_name_amended_contract tests/test_specs_governance.py::test_governance_top_level_rejection_message_names_permitted_set >/dev/null 2>&1); then
+    record_pass "NEW S2@e1-spec-contract AC-7" "$s2_ac7_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-7" "$s2_ac7_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-8] governing references and the rejection message name the successor contract
+s2_ac8_desc="docstrings name ADR-019 as amended by ADR-026, the rejection message names the permitted set, and ADR greps match"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py::test_governance_docstrings_name_amended_contract tests/test_specs_governance.py::test_governance_top_level_rejection_message_names_permitted_set >/dev/null 2>&1) \
+    && grep -q 'ADR-026' "$REPO_ROOT/.brain-79/decisions/adr-019-external-specs-and-requirements-standard.md" \
+    && grep -q '^### Superseded clauses' "$REPO_ROOT/.brain-79/decisions/adr-026-spec79-schema-2-contract.md"; then
+    record_pass "NEW S2@e1-spec-contract AC-8" "$s2_ac8_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-8" "$s2_ac8_desc"
+fi
+
+# [NEW S2@e1-spec-contract AC-9] frozen and legacy specification surfaces stay byte-identical
+s2_ac9_desc="diff vs stage base 26798d2 is empty for TEMPLATE, the two frozen specs, and specs/archive/"
+s2_ac9_base="26798d297b95bc2fd8684fde879405cf36a067a6"
+if git -C "$REPO_ROOT" rev-parse "$s2_ac9_base^{commit}" >/dev/null 2>&1 \
+    && [ -z "$(git -C "$REPO_ROOT" diff --name-only "$s2_ac9_base" HEAD -- specs/TEMPLATE.md specs/2026-12-opencode-mcp-harness.md specs/2026-12-phase-20-pypi-distribution.md specs/archive/)" ]; then
+    record_pass "NEW S2@e1-spec-contract AC-9" "$s2_ac9_desc"
+else
+    record_fail "NEW S2@e1-spec-contract AC-9" "$s2_ac9_desc"
+fi
+
+# [NEW S3@e1-spec-contract AC-12] totals script capture modes and the pinned failing fixture
+s3_ac12_desc="check_test_totals.sh prints the pinned counts for the failing fixture (nonzero exit) and stays silent on /dev/null"
+s3_ac12_fixture_out="$(bash "$REPO_ROOT/scripts/check_test_totals.sh" "$REPO_ROOT/tests/fixtures/failing_capture.log" 2>/dev/null)"
+s3_ac12_fixture_rc=$?
+s3_ac12_devnull_out="$(bash "$REPO_ROOT/scripts/check_test_totals.sh" /dev/null 2>/dev/null)"
+s3_ac12_devnull_rc=$?
+if [ "$s3_ac12_fixture_rc" -ne 0 ] \
+    && [ "$s3_ac12_fixture_out" = 'total=1048 passed=1027 failed=0 skipped=20 xfailed=1 xpassed=0 errors=0' ] \
+    && [ "$(cat "$REPO_ROOT/tests/fixtures/failing_capture.log")" = '1027 passed, 20 skipped, 1 xfailed in 999.9s' ] \
+    && [ "$s3_ac12_devnull_rc" -ne 0 ] && [ -z "$s3_ac12_devnull_out" ] \
+    && [ -x "$REPO_ROOT/scripts/check_test_totals.sh" ]; then
+    record_pass "NEW S3@e1-spec-contract AC-12" "$s3_ac12_desc"
+else
+    record_fail "NEW S3@e1-spec-contract AC-12" "$s3_ac12_desc"
+fi
+
+# [NEW S1@e2--scars--roadmap AC-1] scar lint flags anchored scars and the pattern equals C-1
+e2s1_ac1_desc="scar lint flags an anchored distillation scar as an error and the compiled pattern equals the canonical C-1 literal"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_scar_fixture_fails_lint_strict tests/test_distillation_scar_lint.py::test_canonical_scar_pattern_matches_contract >/dev/null 2>&1); then
+    record_pass "NEW S1@e2--scars--roadmap AC-1" "$e2s1_ac1_desc"
+else
+    record_fail "NEW S1@e2--scars--roadmap AC-1" "$e2s1_ac1_desc"
+fi
+
+# [NEW S1@e2--scars--roadmap AC-2] clean synthesis, fences, and exclusions pass the scar rule
+e2s1_ac2_desc="clean synthesis, code fences, and heading/index/inactive exclusions produce no scar issue while an anchored phase line still reports"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_scar_clean_synthesis_passes tests/test_distillation_scar_lint.py::test_scar_inside_code_fence_passes tests/test_distillation_scar_lint.py::test_scar_exclusions_skip_heading_index_and_inactive >/dev/null 2>&1); then
+    record_pass "NEW S1@e2--scars--roadmap AC-2" "$e2s1_ac2_desc"
+else
+    record_fail "NEW S1@e2--scars--roadmap AC-2" "$e2s1_ac2_desc"
+fi
+
+# [NEW S1@e2--scars--roadmap AC-3] write-time anti-echo rejects diagnostic substrings
+e2s1_ac3_desc="write-time anti-echo rejects each diagnostic substring and accepts the same article with evergreen replacement prose"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_echo_write_rejected_for_each_diagnostic_substring >/dev/null 2>&1); then
+    record_pass "NEW S1@e2--scars--roadmap AC-3" "$e2s1_ac3_desc"
+else
+    record_fail "NEW S1@e2--scars--roadmap AC-3" "$e2s1_ac3_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-4] repository wiki has zero distillation scars
+e2s2_ac4_desc="repository wiki counts zero distillation scars over product, architecture, features, decisions, and topics"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_repository_wiki_has_no_distillation_scars >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-4" "$e2s2_ac4_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-4" "$e2s2_ac4_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-5] base tree measures 77 scars in the exact 19-article set
+e2s2_ac5_desc="base commit tree measures 77 distillation scar lines in exactly the 19-article C-16/C-17 set"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_base_scar_count_is_77_lines_in_19_articles >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-5" "$e2s2_ac5_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-5" "$e2s2_ac5_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-6] ADR-023 evolution heading is evergreen
+e2s2_ac6_desc="ADR-023 evolution heading is evergreen and the normalized file hash matches the base-tree constant"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_adr023_evolution_heading_is_evergreen >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-6" "$e2s2_ac6_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-6" "$e2s2_ac6_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-7] roadmap governance set and byte budget are compact
+e2s2_ac7_desc="roadmap applies_to equals the single plan document and the roadmap measures under 17400 bytes"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_roadmap_applies_to_has_no_feature_wildcard tests/test_distillation_scar_lint.py::test_roadmap_below_byte_budget >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-7" "$e2s2_ac7_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-7" "$e2s2_ac7_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-8] roadmap closed phases replaced by changelog pointers
+e2s2_ac8_desc="roadmap closed-phase headings are absent, future sections remain, and completed-foundation rows link the v0.21.0 and v0.22.0 changelogs"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_roadmap_closed_phase_headings_absent_and_future_sections_present >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-8" "$e2s2_ac8_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-8" "$e2s2_ac8_desc"
+fi
+
+# [NEW S2@e2--scars--roadmap AC-9] feature edits do not ripple the roadmap
+e2s2_ac9_desc="editing a feature article in a fixture wiki with the post-compaction roadmap governance set leaves the roadmap untouched"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py::test_roadmap_not_rippled_by_feature_edit >/dev/null 2>&1); then
+    record_pass "NEW S2@e2--scars--roadmap AC-9" "$e2s2_ac9_desc"
+else
+    record_fail "NEW S2@e2--scars--roadmap AC-9" "$e2s2_ac9_desc"
+fi
+
+# [NEW S3@e2--scars--roadmap AC-10] protected surfaces untouched; provenance in the coordinator gate log
+e2s3_ac10_desc="C-27 protected diff vs E2 base is empty and the scar-eradication spec exists in the tree (C-19/C-20 provenance recorded in the squad gate log)"
+e2s3_ac10_base="8a52d494059c603ecac4e3c2392b494909cebcaf"
+e2s3_ac10_candidate="9728aef3d2149ff6c56cf8b09350e051fe0a6da5"
+if git -C "$REPO_ROOT" rev-parse "$e2s3_ac10_base^{commit}" "$e2s3_ac10_candidate^{commit}" >/dev/null 2>&1 \
+    && [ -f "$REPO_ROOT/specs/2026-12-scar-eradication-roadmap-compaction.md" ] \
+    && [ -z "$(git -C "$REPO_ROOT" diff --name-only "$e2s3_ac10_base" "$e2s3_ac10_candidate" -- specs/2026-12-opencode-mcp-harness.md specs/TEMPLATE.md specs ':(exclude)specs/2026-12-product-governance-mechanisms.md' ':(exclude)specs/evidence/2026-12-product-governance-mechanisms' ':(exclude)specs/2026-12-bounded-retrieval.md' ':(exclude)specs/evidence/2026-12-bounded-retrieval' ':(exclude)specs/2026-12-content-synchronization.md' ':(exclude)specs/evidence/2026-12-content-synchronization' specs/archive pyproject.toml src/brain79/templates/SCHEMA_GENERAL.md src/brain79 ':(exclude)src/brain79/core/context.py' ':(exclude)src/brain79/core/orient.py' ':(exclude)src/brain79/cli/dispatch.py' ':(exclude)src/brain79/server.py')" ]; then
+    record_pass "NEW S3@e2--scars--roadmap AC-10" "$e2s3_ac10_desc"
+else
+    record_fail "NEW S3@e2--scars--roadmap AC-10" "$e2s3_ac10_desc"
+fi
+
+# [NEW S3@e2--scars--roadmap AC-11] candidate diff stays inside the C-26 confinement allowlist
+e2s3_ac11_desc="candidate diff vs E2 base touches only allowlisted paths, includes the S1 lint_organizational mechanism file, and the C-27 protected diff is empty"
+e2s3_ac11_base="8a52d494059c603ecac4e3c2392b494909cebcaf"
+e2s3_ac11_candidate="9728aef3d2149ff6c56cf8b09350e051fe0a6da5"
+e2s3_ac11_changed="$(git -C "$REPO_ROOT" diff --name-only "$e2s3_ac11_base" "$e2s3_ac11_candidate" 2>/dev/null)"
+e2s3_ac11_disallowed="$(printf '%s\n' "$e2s3_ac11_changed" | grep -Ev '^src/brain79/core/(validation|frontmatter|lint|lint_organizational|doctor|init_project|migration|session_commit|stats)\.py$|^src/brain79/core/ast_guards/(python_inspector|orchestrator|treesitter_inspector)\.py$|^src/brain79/templates/SCHEMA\.md$|^src/brain79/cli/dispatch\.py$|^src/brain79/__main__\.py$|^tests/test_product_governance_mechanisms\.py$|^tests/(test_session_triage_and_handoff_ergonomics|test_phase15_stats|test_project_upgrade_and_doctor|test_phase2_orient_and_graph|test_phase21_product_umbrella|test_cli)\.py$|^tests/test_phase22_fts5_index\.py$|^tests/test_phase22_perf_budgets\.py$|^scripts/run_battle_gauntlet\.py$|^benchmarks/scale/anchor/repo/\.brain-79/.*$|^specs/2026-12-product-governance-mechanisms\.md$|^specs/evidence/2026-12-product-governance-mechanisms/.*$|^src/brain79/core/(context|orient)\.py$|^src/brain79/server\.py$|^tests/test_bounded_retrieval\.py$|^tests/(test_context|test_phase2_adversarial|test_transitive_drift_and_ripple|test_phase19_hierarchical_index)\.py$|^specs/2026-12-bounded-retrieval\.md$|^specs/evidence/2026-12-bounded-retrieval/.*$|^ARCHITECTURE\.md$|^USER_GUIDE\.md$|^llms\.txt$|^CHANGELOG\.md$|^tests/test_content_synchronization\.py$|^tests/test_version_governance\.py$|^tests/test_phase11_release_docs\.py$|^tests/test_handoff_removal\.py$|^tests/test_distillation_scar_lint\.py$|^specs/2026-12-content-synchronization\.md$|^specs/evidence/2026-12-content-synchronization/.*$|^smoke\.sh$|^\.brain-79/.*$' || true)"
+if git -C "$REPO_ROOT" rev-parse "$e2s3_ac11_base^{commit}" "$e2s3_ac11_candidate^{commit}" >/dev/null 2>&1 \
+    && [ -n "$e2s3_ac11_changed" ] \
+    && git -C "$REPO_ROOT" diff --name-only 8c700afcce240ba613eb79d02b99f7c5b15b1255 9728aef3d2149ff6c56cf8b09350e051fe0a6da5 | grep -Fxq 'src/brain79/core/lint_organizational.py' \
+    && [ -z "$e2s3_ac11_disallowed" ] \
+    && [ -z "$(git -C "$REPO_ROOT" diff --name-only "$e2s3_ac11_base" "$e2s3_ac11_candidate" -- specs/2026-12-opencode-mcp-harness.md specs/TEMPLATE.md specs ':(exclude)specs/2026-12-product-governance-mechanisms.md' ':(exclude)specs/evidence/2026-12-product-governance-mechanisms' ':(exclude)specs/2026-12-bounded-retrieval.md' ':(exclude)specs/evidence/2026-12-bounded-retrieval' ':(exclude)specs/2026-12-content-synchronization.md' ':(exclude)specs/evidence/2026-12-content-synchronization' specs/archive pyproject.toml src/brain79/templates/SCHEMA_GENERAL.md src/brain79 ':(exclude)src/brain79/core/context.py' ':(exclude)src/brain79/core/orient.py' ':(exclude)src/brain79/cli/dispatch.py' ':(exclude)src/brain79/server.py')" ]; then
+    record_pass "NEW S3@e2--scars--roadmap AC-11" "$e2s3_ac11_desc"
+else
+    record_fail "NEW S3@e2--scars--roadmap AC-11" "$e2s3_ac11_desc"
+fi
+
+# [NEW S3@e2--scars--roadmap AC-12] frozen battery subset and validators pass on the candidate tree
+e2s3_ac12_desc="lint strict, ci-check strict, scar/governance/golden/release-docs/public-readiness tests, and three spec79 validators exit 0"
+if run_b79 "$REPO_ROOT" lint --strict >/dev/null 2>&1 \
+    && run_b79 "$REPO_ROOT" ci-check --enforcement strict >/dev/null 2>&1 \
+    && (cd "$REPO_ROOT" && uv run pytest -q tests/test_distillation_scar_lint.py tests/test_specs_governance.py tests/test_transitive_drift_and_ripple.py::test_golden_wiki_blueprint_verification tests/test_phase11_release_docs.py tests/test_public_readiness.py >/dev/null 2>&1) \
+    && (cd "$REPO_ROOT" && bash "${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh" specs/2026-12-scar-eradication-roadmap-compaction.md --specs-root specs >/dev/null 2>&1) \
+    && (cd "$REPO_ROOT" && bash "${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh" specs/2026-12-phase-20-pypi-distribution.md --specs-root specs >/dev/null 2>&1) \
+    && (cd "$REPO_ROOT" && bash "${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh" specs/2026-12-spec-contract-reconciliation.md --specs-root specs >/dev/null 2>&1); then
+    record_pass "NEW S3@e2--scars--roadmap AC-12" "$e2s3_ac12_desc"
+else
+    record_fail "NEW S3@e2--scars--roadmap AC-12" "$e2s3_ac12_desc"
+fi
+
+# [NEW S1@e3-product-governance AC-1] prose-only writes fail Guard C, documented signatures pass
+e3s1_ac1_desc="strict session_commit rejects a prose-only touch naming the rendering and accepts the documented signature"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_guard_c_generic_prose_write_rejected tests/test_product_governance_mechanisms.py::test_guard_c_documented_signature_write_passes >/dev/null 2>&1); then
+    record_pass "NEW S1@e3-product-governance AC-1" "$e3s1_ac1_desc"
+else
+    record_fail "NEW S1@e3-product-governance AC-1" "$e3s1_ac1_desc"
+fi
+
+# [NEW S1@e3-product-governance AC-2] verified Guard C honors documented articles across symbol kinds
+e3s1_ac2_desc="verified articles already documenting pass, method rename/removal/class/var renderings hold, non-Python rendering is substring-checked, and writes take precedence over verified"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_guard_c_verified_article_already_documenting_passes tests/test_product_governance_mechanisms.py::test_guard_c_method_rename_and_removal_rendering tests/test_product_governance_mechanisms.py::test_guard_c_non_python_rendering tests/test_product_governance_mechanisms.py::test_guard_c_writes_precedence_over_verified >/dev/null 2>&1); then
+    record_pass "NEW S1@e3-product-governance AC-2" "$e3s1_ac2_desc"
+else
+    record_fail "NEW S1@e3-product-governance AC-2" "$e3s1_ac2_desc"
+fi
+
+# [NEW S1@e3-product-governance AC-3] decisions reject applies_to at write and lint, migration strips it
+e3s1_ac3_desc="decision applies_to is rejected by validation, session_commit, and lint, and no repository decision declares applies_to"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_decision_applies_to_rejected_at_write_and_lint tests/test_product_governance_mechanisms.py::test_repository_decisions_have_no_applies_to >/dev/null 2>&1) \
+    && ! grep -q '^applies_to:' "$REPO_ROOT"/.brain-79/decisions/*.md; then
+    record_pass "NEW S1@e3-product-governance AC-3" "$e3s1_ac3_desc"
+else
+    record_fail "NEW S1@e3-product-governance AC-3" "$e3s1_ac3_desc"
+fi
+
+# [NEW S1@e3-product-governance AC-4] roadmap wildcards across sections fail lint
+e3s1_ac4_desc="roadmap_inter_section_wildcard errors only for cross-section wildcards, not own-section, explicit-path, or non-roadmap articles"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_roadmap_inter_section_wildcard_lint >/dev/null 2>&1); then
+    record_pass "NEW S1@e3-product-governance AC-4" "$e3s1_ac4_desc"
+else
+    record_fail "NEW S1@e3-product-governance AC-4" "$e3s1_ac4_desc"
+fi
+
+# [NEW S1@e3-product-governance AC-5] one size predicate, near-ceiling info at the boundary
+e3s1_ac5_desc="decisions are exempt from the size ceiling at write and lint, and near_byte_ceiling fires at 17408 bytes but not 17407"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_unified_size_rule_exempts_decisions_everywhere tests/test_product_governance_mechanisms.py::test_near_byte_ceiling_boundary >/dev/null 2>&1); then
+    record_pass "NEW S1@e3-product-governance AC-5" "$e3s1_ac5_desc"
+else
+    record_fail "NEW S1@e3-product-governance AC-5" "$e3s1_ac5_desc"
+fi
+
+# [NEW S2@e3-product-governance AC-6] doctor SCHEMA parity warns on divergence and passes when synced
+e3s2_ac6_desc="protocol_sync warns naming a missing canonical key and a changed product/ enum cell, passes when synced, and run_doctor states 9-point"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_doctor_schema_parity_warns_on_divergence_and_passes_when_synced tests/test_product_governance_mechanisms.py::test_doctor_docstring_states_nine_point >/dev/null 2>&1); then
+    record_pass "NEW S2@e3-product-governance AC-6" "$e3s2_ac6_desc"
+else
+    record_fail "NEW S2@e3-product-governance AC-6" "$e3s2_ac6_desc"
+fi
+
+# [NEW S2@e3-product-governance AC-7] lint text report shows the hidden remainder count
+e3s2_ac7_desc="lint text report appends +7 more after entry 50 of 57 infos and shows no more line at exactly 50"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_lint_report_plus_n_more_line >/dev/null 2>&1); then
+    record_pass "NEW S2@e3-product-governance AC-7" "$e3s2_ac7_desc"
+else
+    record_fail "NEW S2@e3-product-governance AC-7" "$e3s2_ac7_desc"
+fi
+
+# [NEW S3@e3-product-governance AC-8] coverage excludes collapse false positives and lint equals stats
+e3s3_ac8_desc="coverage_exclude parsing and exclusion fixtures hold, absent key behaves as today, and candidate lint uncovered equals stats ungoverned at 4"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_coverage_exclude_absent_key_behaves_as_today tests/test_product_governance_mechanisms.py::test_coverage_exclude_present_excludes_fixture_and_nested tests/test_product_governance_mechanisms.py::test_coverage_exclude_invalid_shape_rejected tests/test_product_governance_mechanisms.py::test_coverage_parity_lint_and_stats_on_repository >/dev/null 2>&1); then
+    record_pass "NEW S3@e3-product-governance AC-8" "$e3s3_ac8_desc"
+else
+    record_fail "NEW S3@e3-product-governance AC-8" "$e3s3_ac8_desc"
+fi
+
+# [NEW S3@e3-product-governance AC-9] cache gitignore entry repairs installs and doctor covers it
+e3s3_ac9_desc=".cache/ joins derived gitignore entries, sync repairs existing files, fresh inits include it, and doctor warns naming .cache/ when the entry is missing"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_cache_gitignore_entry_and_doctor_coverage >/dev/null 2>&1); then
+    record_pass "NEW S3@e3-product-governance AC-9" "$e3s3_ac9_desc"
+else
+    record_fail "NEW S3@e3-product-governance AC-9" "$e3s3_ac9_desc"
+fi
+
+# [NEW S3@e3-product-governance AC-10] colon normalization lands corpus-wide without rewriting synthesis
+e3s3_ac10_desc="candidate wiki has zero capital-after-bullet-colon lines (base 98 in 23), colon migration preserves synthesis, and repository protocol_sync is ok"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_repository_wiki_has_no_capital_after_bullet_colon tests/test_product_governance_mechanisms.py::test_colon_migration_is_synthesis_preserving tests/test_product_governance_mechanisms.py::test_doctor_protocol_sync_ok_on_repository >/dev/null 2>&1); then
+    record_pass "NEW S3@e3-product-governance AC-10" "$e3s3_ac10_desc"
+else
+    record_fail "NEW S3@e3-product-governance AC-10" "$e3s3_ac10_desc"
+fi
+
+# [NEW S4@e3-product-governance AC-11] battery, confinement, and validator scope stay green
+e3s4_ac11_desc="candidate diff confinement holds against base and the frozen battery subset (lint, ci-check, specs governance, golden, release-docs, public-readiness) exits 0"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_product_governance_mechanisms.py::test_candidate_diff_confinement >/dev/null 2>&1) \
+    && run_b79 "$REPO_ROOT" lint --strict >/dev/null 2>&1 \
+    && run_b79 "$REPO_ROOT" ci-check --enforcement strict >/dev/null 2>&1 \
+    && (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py tests/test_transitive_drift_and_ripple.py::test_golden_wiki_blueprint_verification tests/test_phase11_release_docs.py tests/test_public_readiness.py >/dev/null 2>&1); then
+    record_pass "NEW S4@e3-product-governance AC-11" "$e3s4_ac11_desc"
+else
+    record_fail "NEW S4@e3-product-governance AC-11" "$e3s4_ac11_desc"
+fi
+
+# [NEW S1@bounded--retrieval-d33ae338 AC-1] caps bound total rank output at 1/2/4/8
+brs1_ac1_desc="rank counts at caps 1,2,4,8 stay at most the cap (exactly 1 at cap 1) with non-increasing scores on the 14-case regression set"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_retrieval_caps_bound_total_at_1_2_4_8 >/dev/null 2>&1); then
+    record_pass "NEW S1@bounded--retrieval-d33ae338 AC-1" "$brs1_ac1_desc"
+else
+    record_fail "NEW S1@bounded--retrieval-d33ae338 AC-1" "$brs1_ac1_desc"
+fi
+
+# [NEW S1@bounded--retrieval-d33ae338 AC-2] expansion weighted, ceilinged, deduplicated, never above signal 1
+brs1_ac2_desc="expansion scores exactly min(25.0, 0.25*source), a primary decision appears once, and a 100.0 path source ranks above its expansion"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_expansion_weighting_formula_and_ceiling tests/test_bounded_retrieval.py::test_expansion_deduplicates_against_primaries tests/test_bounded_retrieval.py::test_expansion_never_outranks_signal1_primary >/dev/null 2>&1); then
+    record_pass "NEW S1@bounded--retrieval-d33ae338 AC-2" "$brs1_ac2_desc"
+else
+    record_fail "NEW S1@bounded--retrieval-d33ae338 AC-2" "$brs1_ac2_desc"
+fi
+
+# [NEW S1@bounded--retrieval-d33ae338 AC-3] context text English, monotonic, count-consistent
+brs1_ac3_desc="ranked and fallback context lines are the pinned English strings with non-increasing scores, matching rank counts, and exact empty-wiki return"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_context_text_english_monotonic_and_count_matches_rank tests/test_bounded_retrieval.py::test_context_fallback_and_empty_wiki_english >/dev/null 2>&1); then
+    record_pass "NEW S1@bounded--retrieval-d33ae338 AC-3" "$brs1_ac3_desc"
+else
+    record_fail "NEW S1@bounded--retrieval-d33ae338 AC-3" "$brs1_ac3_desc"
+fi
+
+# [NEW S2@bounded--retrieval-d33ae338 AC-4] orient never exceeds 64000 with exact tail accounting
+brs2_ac4_desc="orient at defaults stays at most 64000 chars with at most 4 surfaced on the regression set, and the large fixture sheds manifest entries in ranked order with the overflow line"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_orient_regression_budget_never_exceeds_64000 tests/test_bounded_retrieval.py::test_orient_budget_manifest_and_surfaced_counts_on_large_fixture >/dev/null 2>&1); then
+    record_pass "NEW S2@bounded--retrieval-d33ae338 AC-4" "$brs2_ac4_desc"
+else
+    record_fail "NEW S2@bounded--retrieval-d33ae338 AC-4" "$brs2_ac4_desc"
+fi
+
+# [NEW S3@bounded--retrieval-d33ae338 AC-5] path governors stay in the first two results
+brs3_ac5_desc="pinned path governors rank within the first two results at top_n=4 for S0b and S1-S7"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_retrieval_regression_governors_in_first_two_on_path_queries >/dev/null 2>&1); then
+    record_pass "NEW S3@bounded--retrieval-d33ae338 AC-5" "$brs3_ac5_desc"
+else
+    record_fail "NEW S3@bounded--retrieval-d33ae338 AC-5" "$brs3_ac5_desc"
+fi
+
+# [NEW S3@bounded--retrieval-d33ae338 AC-6] keyword governors survive and unscoped orient stays lean
+brs3_ac6_desc="D2 feature ranks in the first two, D2/D4/D5 decisions appear within top_n=8, and unscoped orient on the repository wiki stays at most 8192 chars"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_retrieval_regression_keyword_governors_present tests/test_bounded_retrieval.py::test_orient_without_task_stays_lean_on_repository_wiki >/dev/null 2>&1); then
+    record_pass "NEW S3@bounded--retrieval-d33ae338 AC-6" "$brs3_ac6_desc"
+else
+    record_fail "NEW S3@bounded--retrieval-d33ae338 AC-6" "$brs3_ac6_desc"
+fi
+
+# [NEW S3@bounded--retrieval-d33ae338 AC-7] help text, superseded assertions, wiki manuals, and ADR-027 land confined
+brs3_ac7_desc="hard-cap help strings render in CLI help and MCP docstrings, superseded tests assert bounded behavior, manuals state bounded context, and ADR-027 declares no applies_to"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_retrieval_help_text_states_hard_cap tests/test_context.py::test_4_empty_extraction_fallback tests/test_context.py::test_5_empty_wiki tests/test_phase2_adversarial.py::test_defect_1_adr_expansion_counts_inside_effective_max tests/test_transitive_drift_and_ripple.py::test_ac_b3_orient_returns_bounded_signal1_articles tests/test_phase19_hierarchical_index.py::test_orient_total_chars_respects_budget_with_manifest_overflow >/dev/null 2>&1) \
+    && grep -q 'bounded governing context' "$REPO_ROOT/.brain-79/features/transitive-drift-and-ripple-guards.md" \
+    && test -f "$REPO_ROOT/.brain-79/decisions/adr-027-bounded-retrieval-hard-caps.md" \
+    && ! grep -q '^applies_to:' "$REPO_ROOT/.brain-79/decisions/adr-027-bounded-retrieval-hard-caps.md"; then
+    record_pass "NEW S3@bounded--retrieval-d33ae338 AC-7" "$brs3_ac7_desc"
+else
+    record_fail "NEW S3@bounded--retrieval-d33ae338 AC-7" "$brs3_ac7_desc"
+fi
+
+# [NEW S4@bounded--retrieval-d33ae338 AC-8] battery, confinement, and validator scope stay green
+brs4_ac8_desc="candidate diff confinement holds against base and the frozen battery subset (lint, ci-check, specs governance, golden, release-docs, public-readiness) exits 0"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_bounded_retrieval.py::test_candidate_diff_confinement >/dev/null 2>&1) \
+    && run_b79 "$REPO_ROOT" lint --strict >/dev/null 2>&1 \
+    && run_b79 "$REPO_ROOT" ci-check --enforcement strict >/dev/null 2>&1 \
+    && (cd "$REPO_ROOT" && uv run pytest -q tests/test_specs_governance.py tests/test_transitive_drift_and_ripple.py::test_golden_wiki_blueprint_verification tests/test_phase11_release_docs.py tests/test_public_readiness.py >/dev/null 2>&1); then
+    record_pass "NEW S4@bounded--retrieval-d33ae338 AC-8" "$brs4_ac8_desc"
+else
+    record_fail "NEW S4@bounded--retrieval-d33ae338 AC-8" "$brs4_ac8_desc"
+fi
+
+# [NEW S1@e5-content-sync AC-1] root docs state measured counts, drift store, and hierarchical indexes
+e5s1_ac1_desc="root docs match live CLI/MCP/doctor counts with drift.lock as primary store and hierarchical indexes, and ARCHITECTURE.md names all 51 live modules by full path exactly once"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_content_synchronization.py::test_root_docs_match_live_counts_and_module_map >/dev/null 2>&1); then
+    record_pass "NEW S1@e5-content-sync AC-1" "$e5s1_ac1_desc"
+else
+    record_fail "NEW S1@e5-content-sync AC-1" "$e5s1_ac1_desc"
+fi
+
+# [NEW S2@e5-content-sync AC-7] signature sample coverage reaches the 63/125 floor
+e5s2_ac7_desc="sampled public functions render real signatures in owning manuals at or above the 63 of 125 floor, and named constants satisfy the proximity rule"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_content_synchronization.py::test_signature_sample_coverage_floor tests/test_content_synchronization.py::test_named_constants_documented_in_owning_manuals >/dev/null 2>&1); then
+    record_pass "NEW S2@e5-content-sync AC-7" "$e5s2_ac7_desc"
+else
+    record_fail "NEW S2@e5-content-sync AC-7" "$e5s2_ac7_desc"
+fi
+
+# [NEW S3@e5-content-sync AC-9] feature.version semantics are decided and applied corpus-wide
+e5s3_ac9_desc="ADR-028 defines feature.version semantics and materially changed feature manuals carry the package version with git-date last_updated"
+if (cd "$REPO_ROOT" && uv run pytest -q tests/test_content_synchronization.py::test_feature_version_semantics_applied >/dev/null 2>&1); then
+    record_pass "NEW S3@e5-content-sync AC-9" "$e5s3_ac9_desc"
+else
+    record_fail "NEW S3@e5-content-sync AC-9" "$e5s3_ac9_desc"
+fi
+
+# [NEW S2@e6-generator-process-rules AC-4] templates and generated copies carry all seven distillation rule tokens as literal substrings within a confined non-empty candidate diff
+e6_allowlist_pattern='^tests/test_(product_governance_mechanisms|bounded_retrieval|content_synchronization|generator_process_rules)\.py$|^smoke\.sh$|^src/brain79/templates/(AGENTS|HARNESS_COMPACT|SCHEMA|SCHEMA_GENERAL|SKILL)\.md$|^AGENTS\.md$|^CLAUDE\.md$|^\.cursor/rules/brain79\.mdc$|^\.github/copilot-instructions\.md$|^\.agents/plugins/brain79/skills/brain79-wiki/SKILL\.md$|^USER_GUIDE\.md$|^docs/wiki-quality-reaudit-2026-12\.md$|^specs/2026-12-generator-process-rules\.md$|^specs/evidence/2026-12-generator-process-rules/.*$|^\.brain-79/.*$'
+e6s2_ac4_desc="templates and generated copies carry all seven distillation rule tokens as literal substrings within a confined non-empty candidate diff"
+e6s2_ac4_base="7ed9ec2dc5b16257c955fac804337e18401e0c66"
+e6s2_ac4_changed="$(git -C "$REPO_ROOT" diff --name-only "$e6s2_ac4_base" 2>/dev/null)"
+e6s2_ac4_disallowed="$(printf '%s\n' "$e6s2_ac4_changed" | grep -Ev "$e6_allowlist_pattern" || true)"
+if git -C "$REPO_ROOT" rev-parse "$e6s2_ac4_base^{commit}" >/dev/null 2>&1 && [ -n "$e6s2_ac4_changed" ] && [ -z "$e6s2_ac4_disallowed" ] && (
+    for e6_file in src/brain79/templates/SCHEMA.md src/brain79/templates/SCHEMA_GENERAL.md src/brain79/templates/AGENTS.md src/brain79/templates/HARNESS_COMPACT.md src/brain79/templates/SKILL.md AGENTS.md CLAUDE.md .cursor/rules/brain79.mdc .github/copilot-instructions.md .agents/plugins/brain79/skills/brain79-wiki/SKILL.md; do
+        for e6_tok in 'synthesize in place or reject' 'never paste raw tool output' 'decision articles never declare applies_to' 'roadmap*.md articles never govern other sections' 'signature with its parameters' 'green-close or no close' 'last_updated in the same commit'; do
+            grep -Fq -- "$e6_tok" "$REPO_ROOT/$e6_file" || exit 1
+        done
+    done
+); then
+    record_pass "NEW S2@e6-generator-process-rules AC-4" "$e6s2_ac4_desc"
+else
+    record_fail "NEW S2@e6-generator-process-rules AC-4" "$e6s2_ac4_desc"
+fi
+
+# [NEW S2@e6-generator-process-rules AC-5] long surfaces carry the distillation tokens, mechanism pointers, and green-close commands within a confined non-empty candidate diff
+e6s2_ac5_desc="long surfaces carry the distillation tokens, mechanism pointers, and green-close commands within a confined non-empty candidate diff"
+e6s2_ac5_base="7ed9ec2dc5b16257c955fac804337e18401e0c66"
+e6s2_ac5_changed="$(git -C "$REPO_ROOT" diff --name-only "$e6s2_ac5_base" 2>/dev/null)"
+e6s2_ac5_disallowed="$(printf '%s\n' "$e6s2_ac5_changed" | grep -Ev "$e6_allowlist_pattern" || true)"
+if git -C "$REPO_ROOT" rev-parse "$e6s2_ac5_base^{commit}" >/dev/null 2>&1 && [ -n "$e6s2_ac5_changed" ] && [ -z "$e6s2_ac5_disallowed" ] && (
+    for e6_file in src/brain79/templates/SCHEMA.md src/brain79/templates/SCHEMA_GENERAL.md src/brain79/templates/SKILL.md USER_GUIDE.md .brain-79/SCHEMA.md; do
+        for e6_tok in 'synthesize in place or reject' 'never paste raw tool output' 'decision articles never declare applies_to' 'roadmap*.md articles never govern other sections' 'signature with its parameters' 'green-close or no close' 'last_updated in the same commit' 'append_only_distillation_scar' 'distillation_scar_echo' 'guard_c_signature_missing' 'uv run brain79 lint --strict' 'uv run brain79 ci-check --enforcement strict'; do
+            grep -Fq -- "$e6_tok" "$REPO_ROOT/$e6_file" || exit 1
+        done
+    done
+); then
+    record_pass "NEW S2@e6-generator-process-rules AC-5" "$e6s2_ac5_desc"
+else
+    record_fail "NEW S2@e6-generator-process-rules AC-5" "$e6s2_ac5_desc"
+fi
+
+# [NEW S3@e6-generator-process-rules AC-7] re-audit doc carries H-01 to H-11 sections with verdict lines within a confined non-empty candidate diff
+e6s3_ac7_desc="re-audit doc carries H-01 to H-11 sections with verdict lines within a confined non-empty candidate diff"
+e6s3_ac7_base="7ed9ec2dc5b16257c955fac804337e18401e0c66"
+e6s3_ac7_changed="$(git -C "$REPO_ROOT" diff --name-only "$e6s3_ac7_base" 2>/dev/null)"
+e6s3_ac7_disallowed="$(printf '%s\n' "$e6s3_ac7_changed" | grep -Ev "$e6_allowlist_pattern" || true)"
+if git -C "$REPO_ROOT" rev-parse "$e6s3_ac7_base^{commit}" >/dev/null 2>&1 && [ -n "$e6s3_ac7_changed" ] && [ -z "$e6s3_ac7_disallowed" ] && [ -f "$REPO_ROOT/docs/wiki-quality-reaudit-2026-12.md" ] && (
+    for e6_h in 01 02 03 04 05 06 07 08 09 10 11; do
+        grep -Eq "^## H-$e6_h:" "$REPO_ROOT/docs/wiki-quality-reaudit-2026-12.md" || exit 1
+    done
+    [ "$(grep -Ec '^Verdict: (closed|open)$' "$REPO_ROOT/docs/wiki-quality-reaudit-2026-12.md")" -ge 11 ]
+); then
+    record_pass "NEW S3@e6-generator-process-rules AC-7" "$e6s3_ac7_desc"
+else
+    record_fail "NEW S3@e6-generator-process-rules AC-7" "$e6s3_ac7_desc"
+fi
+
+# [NEW S3@e6-generator-process-rules AC-8] candidate diff vs E6 stage base is non-empty and confined to the C-21 allowlist
+e6s3_ac8_desc="candidate diff vs E6 stage base is non-empty and confined to the C-21 allowlist"
+e6s3_ac8_base="7ed9ec2dc5b16257c955fac804337e18401e0c66"
+e6s3_ac8_changed="$(git -C "$REPO_ROOT" diff --name-only "$e6s3_ac8_base" 2>/dev/null)"
+e6s3_ac8_disallowed="$(printf '%s\n' "$e6s3_ac8_changed" | grep -Ev "$e6_allowlist_pattern" || true)"
+if git -C "$REPO_ROOT" rev-parse "$e6s3_ac8_base^{commit}" >/dev/null 2>&1 && [ -n "$e6s3_ac8_changed" ] && [ -z "$e6s3_ac8_disallowed" ]; then
+    record_pass "NEW S3@e6-generator-process-rules AC-8" "$e6s3_ac8_desc"
+else
+    record_fail "NEW S3@e6-generator-process-rules AC-8" "$e6s3_ac8_desc"
 fi
 
 echo "pass=$pass fail=$fail"

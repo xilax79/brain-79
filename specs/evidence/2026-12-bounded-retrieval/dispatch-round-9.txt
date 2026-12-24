@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer (priced protocol, scoped pass 2) for SPEC-202612-bounded-retrieval. Your worktree is already reset to the patched spec commit; review the current spec and dossier only.
+
+Scope restriction: pass 2 reviews ONLY the C-11 anchor-baseline alignment patch (diff specs/2026-12-bounded-retrieval.md against specs/evidence/2026-12-bounded-retrieval/contract-snapshot-fresh-pass2-start.md) and its interaction with C-13. Scoped pass 1 returned PASS from both reviewers; this pass 2 is the freeze gate for the scoped cycle.
+
+Budget 6 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 6. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by SP-<n> | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-round-9.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

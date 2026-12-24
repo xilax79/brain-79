@@ -525,9 +525,10 @@ def test_fts5_stdlib_only_and_inactive_excluded(tmp_path: Path) -> None:
     """AC-15: derived stdlib state; inactive/index/SCHEMA excluded at build time."""
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = repo_root / "pyproject.toml"
-    # Frozen pre-Phase-22 baseline: sha256 of pyproject.toml before Phase 22.
+    # Frozen baseline: sha256 of pyproject.toml before Phase 22, refreshed for the
+    # test-tiering delta (registered `gate` pytest marker line; deps unchanged).
     # No git-history dependency: shallow CI checkouts may lack that commit.
-    pyproject_before = "d94bf4b68c32eec1dff82871e002c9f9398ba6ae6f8e0327348c93f2cda5ea95"
+    pyproject_before = "73170e9f21387323a165dfc65efc061a7995367f304fa7af0eee5373b2a01172"
 
     repo = tmp_path / "repo"
     w_root = _build_wiki(
@@ -582,9 +583,11 @@ def test_fts5_stdlib_only_and_inactive_excluded(tmp_path: Path) -> None:
     for excluded in ("features/old.md", "SCHEMA.md", "topics/INDEX.md"):
         assert excluded not in all_paths, all_paths
 
-    # Derived state: untracked by git (shown expanded) while the DB exists.
+    # Derived state: ignored by git via the committed wiki gitignore
+    # (.cache/ entry) while the DB exists on disk.
     status = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout
-    assert "?? .brain-79/.cache/fts5.sqlite3" in status.replace("\\", "/"), status
+    assert ".brain-79/.cache/fts5.sqlite3" not in status.replace("\\", "/"), status
+    assert _db_path(w_root).is_file()
 
     # TF-IDF fallback deprioritizes (does not exclude) the inactive article.
     _db_path(w_root).unlink()

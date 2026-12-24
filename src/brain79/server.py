@@ -44,7 +44,7 @@ def brain79_orient(
     Args:
         task: Optional high-level goal or task description.
         paths: Optional list of workspace file paths the agent intends to touch.
-        max_articles: Maximum number of governing articles to inline (default: 4).
+        max_articles: Maximum number of governing articles to return (default: 4, including linked decisions).
     """
     from brain79.core.orient import orient
 
@@ -204,7 +204,7 @@ def brain79_context(
 
     Args:
         task: Description of task or search query
-        top_n: Maximum number of articles to return (default 3)
+        top_n: Maximum number of articles to return (default: 3, including linked decisions)
         paths: Optional list of workspace file paths being inspected/modified
     """
     if args:

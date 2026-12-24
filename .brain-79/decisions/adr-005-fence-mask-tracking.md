@@ -5,10 +5,10 @@ status: accepted
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-005 — Linter — Code fence masking for decision and debt leakage regex rules
+# ADR-005 — Code fence masking for decision and debt leakage regex rules
 
 ## Status
 
@@ -27,14 +27,14 @@ We chose to implement CommonMark code-fence masking (`_mask_code_fences`) prior 
 
 ## Consequences
 
-- **Positive**: Eliminates false positives when documenting decision or technical debt syntax in code examples.
-- **Positive**: Retains exact line numbers for true positive violations outside code blocks.
-- **Negative**: Increases linter parsing work slightly by splitting and masking file lines.
+- **Positive**: eliminates false positives when documenting decision or technical debt syntax in code examples.
+- **Positive**: retains exact line numbers for true positive violations outside code blocks.
+- **Negative**: increases linter parsing work slightly by splitting and masking file lines.
 
 ## Alternatives considered
 
-- **Ignoring code blocks completely**: Rejected because line number alignment would be lost.
-- **AST-based Markdown parsing**: Rejected to avoid external dependencies beyond basic standard library regex.
+- **Ignoring code blocks completely**: rejected because line number alignment would be lost.
+- **AST-based Markdown parsing**: rejected to avoid external dependencies beyond basic standard library regex.
 
 ---
 

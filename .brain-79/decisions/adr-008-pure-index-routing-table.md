@@ -5,14 +5,14 @@ status: accepted
 date: 2026-10-30
 deciders:
   - xilax
-last_updated: 2026-10-30
+last_updated: 2026-12-23
 ---
 
-# ADR-008 — Architecture — Pure automated routing table for INDEX.md
+# ADR-008 — Pure automated routing table for INDEX.md
 
 ## Status
 
-Accepted
+Accepted. Only the clauses enumerated in ADR-024 are superseded as mapped there, and every other clause stands.
 
 ## Context
 
@@ -38,9 +38,9 @@ We chose to transform `INDEX.md` into an exclusively automated routing table (*P
 
 ## Consequences
 
-- **Positive**: Eliminates knowledge drift between `INDEX.md` and domain specifications.
-- **Positive**: Zero token waste during cold-start: agents ingest an exact routing table rather than stale text paragraphs.
-- **Positive**: Clean initialization out of the box with zero unfilled template placeholder warnings.
+- **Positive**: eliminates knowledge drift between `INDEX.md` and domain specifications.
+- **Positive**: zero token waste during cold-start: agents ingest an exact routing table rather than stale text paragraphs.
+- **Positive**: clean initialization out of the box with zero unfilled template placeholder warnings.
 - **Positive**: `last_updated` accurately reflects wiki modification activity automatically.
 
 ---

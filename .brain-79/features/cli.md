@@ -3,7 +3,7 @@ type: feature
 summary: "23 public deterministic CLI subcommands plus the hidden merge-drift-lock driver (24 WHITELIST entries) for managing wiki knowledge, context telemetry, CI governance, lifecycle hooks, linters, and session summaries"
 status: shipped
 version: 0.20.0
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 applies_to:
   - src/brain79/cli/dispatch.py
   - src/brain79/cli/io.py
@@ -27,7 +27,7 @@ It is designed for direct developer interaction in the terminal, shell scripts, 
 
 | Command | Description | Inputs / flags | Exit codes |
 |---|---|---|---|
-| `brain79 init` | Initialize `.brain-79/` directory structure and protocol manifests | `--project-root`, `--harnesses`, `--install-lifecycle-hooks`, `--install-git-hooks` / `--no-git-hooks`, `--upgrade`, `--include-desktop` | `0`, `1`, `2` |
+| `brain79 init` | Initialize `.brain-79/` directory structure and protocol manifests; on fresh software-profile wikis, prints one line per seeded foundational article (`product/overview.md`, `architecture/overview.md`); general-profile and re-init runs name none | `--project-root`, `--harnesses`, `--install-lifecycle-hooks`, `--install-git-hooks` / `--no-git-hooks`, `--upgrade`, `--include-desktop` | `0`, `1`, `2` |
 | `brain79 update-project` | Non-destructively upgrade templates, schemas, and harnesses | `[--project-root]`, `[--install-lifecycle-hooks]`, `[--dry-run]`, `[--commit-transition]`, `[--include-desktop]` | `0`, `1` |
 | `brain79 doctor` | Run 9-point operational diagnostic checks and auto-repair | `[--project-root]`, `[--fix]`, `[--force]`, `[--include-desktop]`, `[--format text|json]` | `0`, `1`, `2` |
 | `brain79 update` | Update the installed brain79 CLI tool from upstream Git or local development checkout | `[--branch]` | `0`, `1`, `3`, `4` |
@@ -41,14 +41,14 @@ It is designed for direct developer interaction in the terminal, shell scripts, 
 | `brain79 write` | Write or update a wiki article | `<path>`, `--content-file`, `--content-stdin`, `--force-validation-skip` | `0`, `1`, `3` |
 | `brain79 edit` | Partial in-place text replacement in an article | `<path>`, `--old-text`, `--new-text`, `--edits-file` | `0`, `1`, `3` |
 | `brain79 write-many` | Batch validate and atomically write multiple articles | `--file`, `--stdin` | `0`, `1`, `3` |
-| `brain79 session-commit` | 1-call atomic session finalization with Hard Session Ripple Gate | `--file`, `--stdin` | `0`, `1`, `3` |
+| `brain79 session-commit` | 1-call atomic session finalization with Hard Session Ripple Gate; receipt renders `### Advisories:` when non-warning foundational-anchor advisories are present | `--file`, `--stdin` | `0`, `1`, `3` |
 | `brain79 list` | List wiki articles | `[--section <name>]` | `0` |
 | `brain79 search` | Keyword search across wiki articles | `<query>` | `0` |
 | `brain79 ingest` | Save raw session summary | `--summary-file`, `--summary-stdin` | `0`, `3` |
 | `brain79 navigate` | Query or sync navigation registry and merge hierarchical indexes | `[--regenerate]`, `[--rebuild]`, `[--merge-driver %O %A %B]` | `0`, `1` |
 | `brain79 merge-drift-lock` | Deterministic 3-way Git merge driver for `.brain-79/drift.lock` | `<base> <ours> <theirs>`, `[--wiki-root PATH]` | `0`, `1`, `2`, `3` |
 | `brain79 context` | Retrieve relevant articles via 3-signal ranking | `<task>`, `[--paths ...]` | `0` |
-| `brain79 migrate` | Preview or apply lossless v2->v3 schema and `drift.lock` migration | `[--apply]`, `[--suggest-relocations]` | `0`, `1` |
+| `brain79 migrate` | Preview or apply lossless v2->v3 schema and `drift.lock` migration; `--anchor-product` anchors the primary product article when newer features exist (left unlocked so drift surfaces), articles needing unlock are skipped with an actionable message without the flag, and safe anchoring is the default | `[--apply]`, `[--suggest-relocations]`, `[--anchor-product]` | `0`, `1` |
 | `brain79 lint` | Run organizational linter | `[--strict]`, `[--fail-on-warnings]`, `[--suggest-extract]`, `[--format json]` | `0`, `1` |
 | `brain79 bootstrap` | Generate project scan manifest | `[--scope <scope>]`, `[--auto-map | --no-auto-map]`, `[--max-modules <n>]`, `[--force]` | `0` |
 
@@ -69,13 +69,5 @@ brain79 update-project --install-lifecycle-hooks
 
 - Global flags (`--project-root`, `--debug`) can be placed before or after the subcommand.
 - Terminal output for `read` and `index` outputs pure content without decorative headers to facilitate shell piping.
-
----
-
-SPEC-021 Stage 1: `brain79 session-commit` prints `### Advisories:` when the receipt carries non-warning foundational-anchor advisories.
-
-SPEC-021 Stage 2: `brain79 migrate [--apply] [--anchor-product]` anchors the primary product article when newer features exist, leaving it unlocked so drift surfaces; without the flag such articles are skipped with an actionable message.
-
-SPEC-202612 Stage 1: `brain79 init` on a fresh software-profile wiki prints one line per seeded foundational article (`product/overview.md`, `architecture/overview.md`); general-profile and re-init runs name none. No new flags or subcommands.
 
 [← Back to Index](../INDEX.md)

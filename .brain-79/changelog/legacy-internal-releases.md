@@ -89,20 +89,20 @@ Notable improvements addressing end-of-session wiki update performance and tool 
 
 ### Added features
 - **Schema exposure tool (`brain79 schema` / `brain79_schema`)**: inspect schema requirements and copy-paste YAML templates directly.
-- **Partial edit tool (`brain79 edit` / `brain79_edit`)**: Targeted text replacement avoiding full article regeneration.
-- **Batch write tool (`brain79 write-many` / `brain79_write_many`)**: Batch writes with upfront atomic all-or-nothing validation.
-- **Automatic navigation synchronization**: Article writes auto-register and atomically regenerate `INDEX.md` Quick navigation.
+- **Partial edit tool (`brain79 edit` / `brain79_edit`)**: targeted text replacement avoiding full article regeneration.
+- **Batch write tool (`brain79 write-many` / `brain79_write_many`)**: batch writes with upfront atomic all-or-nothing validation.
+- **Automatic navigation synchronization**: article writes auto-register and atomically regenerate `INDEX.md` Quick navigation.
 - **Inline health checks**: write tools return immediate health check status without requiring separate lint invocations.
-- **Deterministic field auto-fill**: Automatically infers type and updates timestamps, stripping hallucinated keys.
+- **Deterministic field auto-fill**: automatically infers type and updates timestamps, stripping hallucinated keys.
 
 ### Fixes and adjustments
-- **Handoff navigation isolation**: Completely eliminated handoff entries from navigation registry and `INDEX.md`.
-- **FastMCP output schema optimization**: Set `output_schema=None` to eliminate duplicated structuredContent payload.
-- **Linter performance**: Optimized link resolution to avoid redundant filesystem calls.
-- **Pure routing table architecture (ADR-008)**: Redesigned `INDEX.md` template removing static text blocks to prevent knowledge drift.
-- **Automatic navigation timestamp updates**: Automated updating of `last_updated:` frontmatter on `INDEX.md` upon navigation sync.
-- **Zero-modification idempotence (No-Op Rule)**: Formally mandated in `AGENTS.md` and `SCHEMA.md` to prevent synthetic wiki updates when no repository mutations occurred.
-- **Static type safety resolution in test suite**: Resolved test-suite type annotations and submodule imports, achieving zero errors across `uv run mypy src tests`.
+- **Handoff navigation isolation**: completely eliminated handoff entries from navigation registry and `INDEX.md`.
+- **FastMCP output schema optimization**: set `output_schema=None` to eliminate duplicated structuredContent payload.
+- **Linter performance**: optimized link resolution to avoid redundant filesystem calls.
+- **Pure routing table architecture (ADR-008)**: redesigned `INDEX.md` template removing static text blocks to prevent knowledge drift.
+- **Automatic navigation timestamp updates**: automated updating of `last_updated:` frontmatter on `INDEX.md` upon navigation sync.
+- **Zero-modification idempotence (No-Op Rule)**: formally mandated in `AGENTS.md` and `SCHEMA.md` to prevent synthetic wiki updates when no repository mutations occurred.
+- **Static type safety resolution in test suite**: resolved test-suite type annotations and submodule imports, achieving zero errors across `uv run mypy src tests`.
 
 ---
 
@@ -111,7 +111,7 @@ Notable improvements addressing end-of-session wiki update performance and tool 
 All notable changes to `brain-79` v1.0.0 release cycle.
 
 ### Added features
-- **`brain79 handoff-purge`**: Destructive command to wipe all handoff files and unregister them from navigation registry. CLI/MCP symmetric, defaults to `--dry-run` for safety.
+- **`brain79 handoff-purge`**: destructive command to wipe all handoff files and unregister them from navigation registry. CLI/MCP symmetric, defaults to `--dry-run` for safety.
 - **Wiki organizational enforcement system**:
   - Mechanical YAML frontmatter schema validation and type-location consistency checking (`frontmatter.py`, `validation.py`).
   - Strict V5 structural decision and technical debt leakage regex rules with CommonMark code fence masking.
@@ -121,7 +121,7 @@ All notable changes to `brain-79` v1.0.0 release cycle.
   - Bypassing validation via `force_validation_skip` flag / metadata (`force_skipped_article`).
   - Executable git pre-commit hook (`install_git_hooks`) automatically deployed during `brain79 init`.
   - State-aware dynamic curation guide generator (`curate.py`).
-- **Self-wiki curation**: Dogfooding wiki population under `.brain-79/`.
+- **Self-wiki curation**: dogfooding wiki population under `.brain-79/`.
 
 ### Fixes and adjustments
 - CLI `brain79 migrate` now defaults to `--dry-run` for 1:1 symmetry with MCP `brain79_migrate()`. Use `--apply` to apply mutations explicitly.

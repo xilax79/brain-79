@@ -56,7 +56,7 @@ Phase 22 hot-path gating (`phase22-scale/results.json`, fixture version 0.21.0, 
 - [User and protocol guide](USER_GUIDE.md): harness setup, worked scenarios, full command reference.
 - [Architecture](ARCHITECTURE.md): system design, invariants, on-disk contract.
 - [AGENTS.md](AGENTS.md): agent behavior protocol (managed block inside target projects).
-- [Changelog](CHANGELOG.md): release history.
+- [Changelog](.brain-79/changelog/INDEX.md): canonical release history (root `CHANGELOG.md` is a pointer to the wiki changelog).
 - `.brain-79/INDEX.md` in this repo: the project's own governing wiki routing table.
 
 ## Optional

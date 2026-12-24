@@ -3,7 +3,7 @@ type: architecture
 summary: project roadmap covering completed foundation (phases 0-19 and v0.20.0) and prioritized evolution (phases 20-23)
 stability: stable
 applies_to:
-  - ".brain-79/features/*.md"
+  - docs/wiki-quality-plan-implementation.md
 related:
   - decisions/adr-009-declarative-schema-and-dual-ontologies.md
   - decisions/adr-010-orient-and-3-signal-context-ranking.md
@@ -32,7 +32,7 @@ related:
   - topics/phase-16-anti-rot-benchmark-results.md
   - topics/phase-18-scale-benchmark-results.md
   - architecture/benchmark-harnesses.md
-last_updated: 2026-12-18
+last_updated: 2026-12-23
 ---
 
 # Architecture — Industrial-scale roadmap and adoption evolution
@@ -41,7 +41,7 @@ last_updated: 2026-12-18
 
 This document tracks the engineering and product roadmap of `brain-79`.
 
-`brain-79` is a mechanical implementation of Andrej Karpathy's **LLM-wiki** pattern. Instead of dumping everything into one huge `CLAUDE.md` file or relying on opaque vector databases, the AI maintains a structured Markdown wiki inside `.brain-79/` guarded by mechanical linters, SHA-256 Merkle drift tracking, and atomic MCP/CLI tools.
+`brain-79` is a mechanical implementation of Andrej Karpathy's **LLM-wiki** pattern. Instead of dumping everything into one huge `CLAUDE.md` file or relying on opaque vector databases, the AI maintains a structured Markdown wiki inside `.brain-79/` guarded by mechanical linters, SHA-256 Merkle drift tracking, and atomic MCP/CLI tools. Organizational lint flags distillation scars.
 
 In accordance with **ADR-017 (Pre-GA Semantic Version Calibration)**, `brain-79` stays pre-GA (`0.y.z`). Each completed phase increments the minor version (`y` in `x.y.z`). No phase bumps to `v1.0.0`; the project owner alone decides when `1.0.0` happens, and no document may imply otherwise.
 
@@ -66,6 +66,8 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 | Phase 17 | `v0.18.0` | Git-tracked `.brain-79/drift.lock` v2.0, hash-free Markdown frontmatter, `brain79 merge-drift-lock` (27 CLI commands, 9 MCP tools), zero-diff `verified_articles`, and Guard C two-pass baseline resolver (ADR-023; [v0-18-0.md](../changelog/v0-18-0.md)). |
 | Phase 18 | `v0.19.0` | Scale stress test harness (`benchmarks/scale/`, multi-OS Tier `S` CI smoke) and empirical `H-1`–`H-8` baseline diagnosis confirming `INDEX.md` format wall, `O(articles x files)` glob wall, `H-5` retrieval drop, and `H-8` silent timeout while refuting `H-6` lockfile contention ([phase-18-scale-benchmark-results.md](../topics/phase-18-scale-benchmark-results.md), [benchmark-harnesses.md](benchmark-harnesses.md), [v0-19-0.md](../changelog/v0-19-0.md)). |
 | Phase 19 | `v0.20.0` | Scale-ready on-disk contract and format freeze: hierarchical bounded routing index (`schema_version: 3`), tail-bounded `orient()`, deterministic section sharding, unified `x_*` & forward-compat schema guard, scoped `handoffs/`, lossless `migrate --apply`, `ADR-024`, and `H-1` refutation on `S`–`L` ([adr-024-on-disk-format-stability-and-hierarchical-index.md](../decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md), [v0-20-0.md](../changelog/v0-20-0.md), archived `specs/archive/phase-19-scale-ready-on-disk-contract-and-format-freeze.md`). |
+| Phase 21 | `v0.21.0` | Product umbrella governance and foundational anchors (`BUG-011`; [v0-21-0.md](../changelog/v0-21-0.md)). |
+| Phase 22 | `v0.22.0` | Hot-path performance engine shipped ahead of Phase 20 (`phase22_gating` 16/16 PASS under the amended floor; [v0-22-0.md](../changelog/v0-22-0.md)). |
 
 ---
 
@@ -112,50 +114,13 @@ Pre-GA semantic versioning (ADR-017) permits breaking changes in `0.y.z`, but th
 
 ---
 
-## Phase 19 (`v0.20.0`) — Scale-ready on-disk contract and format freeze (P0)
-
-Goal: every committed artifact of `.brain-79/` scales by layout and is frozen before public distribution. Scope narrowed by Phase 18 baseline results ([phase-18-scale-benchmark-results.md](../topics/phase-18-scale-benchmark-results.md)):
-
-- **Hierarchical routing index (confirmed, `H-1`, `H-2`)**: replace the flat `INDEX.md` (which already consumes 28.9% of `orient` at `S`, 31.8% at `M`, and 73.1% / 523 lines at `L`) with a bounded root index of section summaries plus per-section indexes; update backlink validation, BFS orphan roots, location consistency, and `.brain-79/.gitattributes` merge-driver patterns accordingly; `orient` inlines only the root and task-relevant sections; the line limit applies per index file.
-- **Lockfile sharding dropped (`H-6` refuted)**: Phase 18 demonstrated `0` unresolved `INDEX.md`/`drift.lock` conflicts, `0.0%` `re_verified_share`, `0` silent drift, and `432`–`861 PRs/h` across 200 concurrent PR merges on `M`. `.brain-79/drift.lock` v2.0 stays a single Git-tracked file per ADR-023.
-- **Forward-compatible schema and frontmatter contract (confirmed)**: unify versioning on existing `schema_version` (`SCHEMA.md`, bumping cleanly instead of adding a conflicting key), define a forward-compatible unknown-key policy (e.g., `x_*` extension namespace or version-aware soft-warn instead of `frontmatter_unknown_key` hard-rejecting future additive fields), and finalize the multi-agent/worktree session layout plus any opt-in `SCHEMA.md` merge-queue mode flags needed by Phase 23.
-- **Format stability ADR and migration (confirmed)**: publish an ADR defining the compatibility policy (dual-read for at least two minor releases, migration exclusively through lossless idempotent `brain79 migrate --apply`) and a format-compatibility test suite covering every frozen committed artifact.
-- **Exit criterion**: Phase 18 harness re-run clears all format-requiring walls (`S:index_share`, `L:orient_tokens`, `L:lint_clean`) at tiers `S`–`L`.
-
----
-
 ## Phase 20 (`v0.23.0`) — PyPI distribution (P1)
 
 Goal: eliminate raw Git URL installation friction once the on-disk format is frozen.
 
-- **Entry gate**: Phase 18 report shows PyPI gate `OPEN` on the release candidate and Phase 19 is shipped.
+- **Entry gate**: phase 18 report shows PyPI gate `OPEN` on the release candidate and Phase 19 is shipped.
 - **Automated PyPI Trusted Publishers**: configure GitHub Actions OIDC release workflow publishing `brain79` (including the `[polyglot]` extra metadata) to PyPI, enabling `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79`.
 - **Known limits**: publish the measured performance envelope and any accepted non-format limits in `README.md`.
-
----
-
-## Phase 21 (`v0.21.0`) — Product umbrella governance (P1, shipped)
-
-Goal: ensure high-level `type: product` entry articles (e.g., `product/vision.md`, `product/overview.md`) exist in non-empty software wikis and stay current when new features are added, even with smaller models.
-
-- **Bootstrap umbrella seeding**: seed `type: product` articles with `applies_to: [".brain-79/features/*.md"]` by default in `bootstrap` and `auto_map` so feature additions or feature manual edits propagate transitive drift and Guard B (`verified_article_umbrella_bypass_forbidden`), while internal code refactors stay silent via `drift.lock`.
-- **Foundational anchor completeness (`BUG-011`)**: add profile-scoped `missing_foundational_article` corpus check in `brain79 lint` (non-empty `profile: software` wiki with 0 `product/*.md`, plus `features/` with 0 `architecture/*.md`; never fires on freshly initialized empty wikis), surface an upward advisory in `session_commit` when writing features/decisions without a product anchor, and render a cold-start banner in `orient`.
-- **Linter & migration guidance**: surface unanchored `type: product` articles in `brain79 lint` and offer safe umbrella anchoring in `brain79 migrate --apply`.
-- **Compatibility**: additive only; because `brain79 lint --strict` and `ci-check --enforcement strict` exit `1` on `warning`, any newly introduced lint rule on existing wikis MUST use `info` severity by default (with optional strict opt-in via `SCHEMA.md`).
-
----
-
-## Phase 22 (`v0.22.0`) — Hot-path performance engine (P2, shipped)
-
-Goal: eliminate the multiplicative `O(articles x files)` `applies_to` scan, per-call full-repo scans, and silent timeout cliffs confirmed by Phase 18 so cost follows the diff and query, not the repository. Every cache added here is git-ignored derived state; zero committed formats change.
-
-- **Directory-prefix `applies_to` index (`H-4`, new Phase 18 discovery)**: bucket `WorkspaceIndex` paths by directory prefix so glob matching evaluates only candidate subtrees rather than all `articles x files` pairs (eliminating the `55 s`–`104 s` cross-product cliff across `orient`, `ci-check`, `lint`, `session-commit`, and `stats` at `L`).
-- **Diff-scoped `ci-check` and single-pass lint (`H-3`, confirmed at `55.2 s` on `L`)**: evaluate drift once per `ci-check` run, scoped to articles intersecting the PR diff plus their ripple set; consolidate `lint_organizational()`'s 13 passes into one parsed snapshot.
-- **Git-OID content-hash cache (`H-4`)**: maintain a git-ignored `(git_blob_oid -> content_sha256)` cache keyed by `git ls-files -s` so unchanged blobs skip re-reading while `drift.lock` keeps its exact `sha256:<16-hex>` schema; accelerate Guard C lookups and cut its `262 MiB` peak RSS at `L`.
-- **Silent timeout remediation and bounded MCP caches (`H-8`, confirmed at 50k files)**: replace full-tree hashing in `handoff_freshness.py` (silent `3.0 s` timeouts on `P_files`/`L`) with incremental Git-OID hashing, fail visibly on timeouts (`lint.py`/`drift.py`/`orient.py`/`handoff_freshness.py`), and bound MCP caches.
-- **SQLite FTS5 lexical index (`H-5`, confirmed: `distractor-heavy` Recall@4 dropped to `0.50` at 500 articles)**: deterministic BM25 index as git-ignored derived state, preserving the zero-vector-DB thesis.
-- **Status**: shipped ahead of Phase 20 and released as `v0.22.0`; `M`/`L` gated via `phase22_gating` (16/16 PASS under the amended R-6.10 floor).
-- **Exit criterion**: tier `M`/`L` latency, soak-RSS, timeout-integrity, and recall budgets pass on the reference host. Closure: 16/16 pass under the amended floor (L orient 3.076829s PASS; L distractor 0.5 meets the amended 0.50 floor, see benchmark-harnesses).
 
 ---
 
@@ -179,6 +144,8 @@ These items are excluded from active phases until real user adoption demonstrate
 - **Type-checker trial (`ty` report-only)**: non-blocking side-by-side `ty check` in CI to measure the diagnostic delta against the current `mypy` gate; adoption decision deferred until after Phase 22, while `mypy` remains frozen in the Phase 20/22 spec verification commands.
 - **Explicitly removed — local dense embeddings & MCP Code Mode**: dropped from the roadmap; local embeddings contradict `brain-79`'s zero-vector-DB thesis, and Code Mode adds latency/round-trips and native Rust sandbox overhead (`pydantic-monty`) on top of an already compact ~2K-token two-call MCP surface.
 
+The autonomous wiki-quality improvement plan and its E1–E4 performance review are recorded in `docs/wiki-quality-plan-implementation.md` and `docs/multi-orchestration-performance-review-2026-12.md`.
+
 ---
 
 ## Feasibility note: evolution vs. rewrite
@@ -188,19 +155,5 @@ Every active milestone is achievable **incrementally on the existing Python code
 - **Phase 10 seams**: `core/git_ops.py`, `core/ast_guards/`, `core/harnesses/`, `create_mcp_server()`, and `ProjectContext` isolate every extension point needed by Phases 14–23.
 - **Zero-dependency core preserved**: Tree-sitter polyglot AST stays isolated behind `brain79[polyglot]`, keeping base installation fast and portable.
 - **Distribution fallback**: if non-Python developer adoption stalls after PyPI due to Python/uv prerequisites, a thin wrapper (`npx` over `uvx` or Homebrew formula) solves distribution without rewriting the core engine.
-
----
-
-SPEC-021 Stage 1 distillation: this umbrella now reflects the Capabilities 1-2 changes in its governed articles (one canonical product seeding block, standing empty-section wildcards with sentinel drift tracking, and info-default foundational-anchor advisories).
-
-SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
-
-SPEC-202612 Stage 1 distillation: this roadmap's governed articles now reflect init-time foundational seeding on the same unreleased v0.21.0 (create at init only, no brownfield creation); phase scope unchanged.
-
-Phase 22 fix-s5-c3 (2026-12-17): restamped for the `.cache/` enumeration exclusion. See `features/hot-path-performance.md`.
-
-fix-s5-c2 (2026-12-18): digests restamped after fix-s5-c1 wording edits.
-
-Release mechanics (2026-12-18): `v0.23.0` shipped ahead of Phase 20; digests restamped.
 
 [← Back to Index](../INDEX.md)

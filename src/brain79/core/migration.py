@@ -37,6 +37,7 @@ from brain79.core.locks import (
     cleanup_legacy_inline_locks,
 )
 from brain79.core.validation import (
+    ARTICLE_SIZE_EXEMPT_DIRS,
     MAX_ARTICLE_BYTES,
     MAX_ARTICLE_LINES,
     check_missing_sections,
@@ -271,6 +272,49 @@ def _execute_handoff_preservation_copies(wiki_root: Path, planned: list[tuple[Pa
     return _preservation_messages(wiki_root, planned)
 
 
+def _frontmatter_key_block_range(content: str, key: str) -> tuple[int, int] | None:
+    """Return the (start, end) line range of a top-level frontmatter key block."""
+    lines = content.split("\n")
+    if not lines or lines[0] != "---":
+        return None
+    end_idx = next((i for i in range(1, len(lines)) if lines[i] == "---"), None)
+    if end_idx is None:
+        return None
+    prefix = f"{key}:"
+    for idx in range(1, end_idx):
+        line = lines[idx]
+        if line.startswith(prefix) and (len(line) == len(prefix) or line[len(prefix)] in (" ", "\t")):
+            block_end = idx + 1
+            while block_end < end_idx:
+                nxt = lines[block_end]
+                stripped = nxt.strip()
+                if (
+                    stripped == ""
+                    or stripped.startswith("#")
+                    or nxt.startswith((" ", "\t"))
+                    or nxt.startswith("-")
+                ):
+                    block_end += 1
+                    continue
+                break
+            return idx, block_end
+    return None
+
+
+def _preserve_decision_related_bytes(original_content: str, new_content: str) -> str:
+    """Restore the original `related` block bytes into reserialized frontmatter (C-13)."""
+    orig_range = _frontmatter_key_block_range(original_content, "related")
+    if orig_range is None:
+        return new_content
+    new_range = _frontmatter_key_block_range(new_content, "related")
+    if new_range is None:
+        return new_content
+    orig_lines = original_content.split("\n")[orig_range[0] : orig_range[1]]
+    new_lines = new_content.split("\n")
+    new_lines[new_range[0] : new_range[1]] = orig_lines
+    return "\n".join(new_lines)
+
+
 def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool = False) -> str:
     """Add frontmatter to legacy articles that lack it and upgrade schema/index layout."""
     from brain79.core.frontmatter import assert_schema_writable, clear_schema_cache
@@ -404,6 +448,10 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
 
         meta = meta or {}
 
+        # Decisions must not declare applies_to: strip before any Paso D staging.
+        if target_type == "decision":
+            meta.pop("applies_to", None)
+
         # Paso A: Campos requeridos por tipo
         meta["type"] = target_type
         if "last_updated" not in meta:
@@ -438,9 +486,8 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
         if is_active:
             missing_h2 = check_missing_sections(body, target_type, schema=schema)
             top_dir = rel.parts[0] if len(rel.parts) > 1 else ""
-            atomicity_exempt = {"decisions", "changelog", "handoffs", "_raw", ".locks"}
             is_oversized = False
-            if top_dir not in atomicity_exempt:
+            if top_dir not in ARTICLE_SIZE_EXEMPT_DIRS:
                 cand_content = dump_frontmatter(meta, body)
                 if (
                     len(cand_content.splitlines()) > MAX_ARTICLE_LINES
@@ -689,6 +736,8 @@ def migrate_wiki(wiki_root: Path, dry_run: bool = False, *, anchor_product: bool
                             lock_changed = True
 
         new_content = dump_frontmatter(meta, body)
+        if str(meta.get("type") or "").strip().lower() == "decision":
+            new_content = _preserve_decision_related_bytes(content, new_content)
         content_changed = new_content != content
 
         if content_changed:

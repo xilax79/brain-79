@@ -551,31 +551,21 @@ def rank_context_articles(
     ]
     candidates.sort(
         key=lambda item: (
-            item[1] in inactive_paths,
             -item[0],
             item[1].relative_to(w_root).as_posix(),
         )
     )
 
-    # UNBOUNDED SIGNAL 1: Never truncate deterministic path matches by top_n
-    signal1_candidates = [
-        c for c in candidates
-        if any(r.startswith("path:") for r in c[2])
-    ]
-    signal2_only_candidates = [
-        c for c in candidates
-        if not any(r.startswith("path:") for r in c[2])
-    ]
-
     effective_top_n = top_n if top_n > 0 else 4
-    remaining_slots = max(0, effective_top_n - len(signal1_candidates))
-    top_candidates = list(signal1_candidates) + signal2_only_candidates[:remaining_slots]
+    # Expansion sources are only the first N primaries (C-6); expansions are
+    # deduplicated against the whole primary candidate set (C-8).
+    source_pool = candidates[:effective_top_n]
+    primary_paths = {p for _, p, _ in candidates}
 
     # SIGNAL 3: 1-Hop ADR Reference Graph Expansion (Anti-Omission Guard)
-    expanded_adrs: list[Path] = []
-    already_selected = {p for _, p, _ in top_candidates}
+    expansion_scores: dict[Path, float] = {}
 
-    for _, p, _ in top_candidates:
+    for source_score, p, _ in source_pool:
         rel_str = p.relative_to(w_root).as_posix()
         entry = registry_by_path.get(rel_str)
         linked_targets: list[str] = []
@@ -600,25 +590,37 @@ def rank_context_articles(
                 if not candidate_path.exists():
                     # Might be relative to article parent
                     candidate_path = (p.parent / norm_target).resolve()
-                if candidate_path.exists() and candidate_path in snapshot and candidate_path not in already_selected:
+                if candidate_path.exists() and candidate_path in snapshot and candidate_path not in primary_paths:
                     # Check that decision is active (not superseded/rejected)
+                    gate_passes = False
                     try:
                         c_adr = candidate_path.read_text(encoding="utf-8")
                         meta_adr, _ = parse_frontmatter(c_adr)
                         adr_status = str((meta_adr or {}).get("status", "")).lower()
-                        if adr_status in ("accepted", "stable", ""):
-                            expanded_adrs.append(candidate_path)
-                            already_selected.add(candidate_path)
+                        gate_passes = adr_status in ("accepted", "stable", "")
                     except Exception:
-                        expanded_adrs.append(candidate_path)
-                        already_selected.add(candidate_path)
+                        gate_passes = True
+                    if gate_passes:
+                        weighted = min(25.0, 0.25 * source_score)
+                        if weighted > expansion_scores.get(candidate_path, 0.0):
+                            expansion_scores[candidate_path] = weighted
 
-    # Preserve top candidates and append expanded 1-hop ADRs without truncation
-    final_results: list[tuple[float, Path, list[str]]] = list(top_candidates)
-    for adr_p in expanded_adrs:
-        final_results.append((50.0, adr_p, ["graph:1-hop ADR expansion"]))
-
-    return final_results
+    # Merge primaries and expansions, then truncate to the effective cap (C-2/C-9).
+    merged: list[tuple[float, Path, list[str], bool]] = [
+        (score, p, reasons, False) for score, p, reasons in candidates
+    ]
+    for adr_p, adr_score in expansion_scores.items():
+        merged.append((adr_score, adr_p, ["graph:1-hop ADR expansion"], True))
+    merged.sort(
+        key=lambda item: (
+            -item[0],
+            item[3],
+            item[1].relative_to(w_root).as_posix(),
+        )
+    )
+    return [
+        (score, p, reasons) for score, p, reasons, _ in merged[:effective_top_n]
+    ]
 
 
 def get_context(
@@ -642,7 +644,7 @@ def get_context(
     w_root = (wiki_root or get_wiki_root()).resolve()
     snapshot = get_wiki_snapshot(wiki_root=w_root)
     if not snapshot:
-        return "No hay artículos válidos en la wiki para analizar."
+        return "No valid articles found in the wiki."
 
     effective_top_n = top_n if top_n > 0 else 3
     ranked = rank_context_articles(task=task, paths=paths, top_n=effective_top_n, wiki_root=w_root)
@@ -675,11 +677,11 @@ def get_context(
 
             lines = [
                 "# Context Retrieval Report",
-                "⚠️ FALLBACK MODE (query sin keywords válidas)",
+                "FALLBACK MODE (no valid keywords in query)",
                 f'Query original: "{task}"',
-                "Keywords detectados: (ninguno)",
+                "Keywords detected: (none)",
                 "",
-                "## Artículos recientes (Fallback de Supervivencia):",
+                "## Recent articles (fallback):",
             ]
             for idx, item in enumerate(fallback_items, 1):
                 rel = item.relative_to(w_root).as_posix()
@@ -689,20 +691,18 @@ def get_context(
     top_articles = ranked
     lines = [
         "# Context Retrieval Report",
-        "<!-- Ranking matemático ponderado vía motor 3-Signal (Path + TF-IDF + Graph) -->",
+        "<!-- Ranking: 3-signal engine (path + keyword + graph expansion) -->",
         f'Query original: "{task}"',
     ]
     if paths:
         lines.append(f"Paths: {', '.join(f'`{p}`' for p in paths)}")
     lines.extend([
         "",
-        "## Artículos de máxima relevancia:",
+        "## Most relevant articles:",
     ])
 
     if not top_articles:
-        lines.append(
-            "No se encontraron artículos con relevancia suficiente (Score >= 1.0)."
-        )
+        lines.append("No articles matched the query.")
     else:
         for idx, (score, p, hits) in enumerate(top_articles, 1):
             rel = p.relative_to(w_root).as_posix()

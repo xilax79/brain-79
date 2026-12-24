@@ -5,10 +5,10 @@ status: accepted
 date: 2026-10-29
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-006 — Architecture — Automatic navigation regeneration, inline health checks, and partial/batch operations
+# ADR-006 — Automatic navigation regeneration, inline health checks, and partial/batch operations
 
 ## Status
 
@@ -36,10 +36,10 @@ Furthermore, handoff transitional files were being mistakenly registered into `.
 
 ## Consequences
 
-- **Positive**: Reduces typical session update flow from 8–15 tool calls down to 2–4 calls.
-- **Positive**: Drastically cuts input and output token consumption for end-of-session wiki curation.
-- **Positive**: Completely stops handoff pollution of `INDEX.md`.
-- **Positive**: Prevents race conditions during index navigation updates through `INDEX.md.lock`.
+- **Positive**: reduces typical session update flow from 8–15 tool calls down to 2–4 calls.
+- **Positive**: drastically cuts input and output token consumption for end-of-session wiki curation.
+- **Positive**: completely stops handoff pollution of `INDEX.md`.
+- **Positive**: prevents race conditions during index navigation updates through `INDEX.md.lock`.
 - **Neutral**: `write_article` now modifies `INDEX.md` as an atomic side-effect.
 
 ---

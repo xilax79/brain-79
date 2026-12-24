@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -147,6 +148,12 @@ class TestVendoredAnchorCorpus:
         # Lint in temp copy so anchor_repo working tree is never polluted
         tmp_anchor = tmp_path / "anchor_copy"
         shutil.copytree(anchor_repo, tmp_anchor)
+        # Pin source-file mtimes in the temp copy below article last_updated so
+        # timestamp-fallback drift stays clean under strict C-1 promotion.
+        pinned_mtime = 1577836800.0  # 2020-01-01 UTC
+        for src_file in tmp_anchor.rglob("*"):
+            if src_file.is_file():
+                os.utime(src_file, (pinned_mtime, pinned_mtime))
         proc = subprocess.run(
             [
                 sys.executable,

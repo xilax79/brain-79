@@ -15,7 +15,7 @@ related:
   - architecture/current-state.md
   - features/cross-platform-and-lock-isolation.md
   - features/transitive-drift-and-ripple-guards.md
-last_updated: 2026-12-01
+last_updated: 2026-12-23
 ---
 
 # Architecture — Defect backlog and live evaluation remediations
@@ -113,7 +113,7 @@ The Phase 6.7 core engine performed as designed during live execution: Merkle dr
 ## 2. Open live evaluation defects
 
 ### BUG-013 (Open, deferred): doctor git-hook detection fails in linked worktrees
-- **Status**: open — deferred backlog item, out of scope for `SPEC-021` (recorded by fix-s2-c1 / F-5).
+- **Status**: open — deferred backlog item, out of scope for `SPEC-021`.
 - **Severity**: minor (diagnostic false failure in linked worktrees only).
 - **Locations**: `src/brain79/core/doctor.py` (`git_hooks` check resolves `p_root/.git/hooks/pre-commit`).
 - **Symptom**: `brain79 doctor` exits 2 in linked worktrees with only `[!] git_hooks` failing, because `.git` is a file there and `p_root/.git/hooks` does not exist.
@@ -132,7 +132,7 @@ The following historical issues were fully resolved and verified in prior milest
 - **INEF-003 (Resolved)**: on-demand handoff policy codification preventing conversational handoff spam.
 
 ### BUG-011 (Resolved in v0.21.0, P1): Headless software wiki without foundational product or architecture anchors
-- **Status**: Resolved in v0.21.0 — Phase 21 (`SPEC-021`) Product umbrella governance (`architecture/roadmap-industrial-scale.md`).
+- **Status**: resolved in v0.21.0 — Phase 21 (`SPEC-021`) Product umbrella governance (`architecture/roadmap-industrial-scale.md`).
 - **Severity**: medium-high (P1 corpus-level governance blind spot; reported from live evaluation on `squad79`).
 - **Locations**: `src/brain79/core/lint_organizational.py`, `src/brain79/core/orient.py`, `src/brain79/core/session_commit.py`.
 - **Symptom**: a software wiki (`profile: software`) initialized empty and populated incrementally with `features/*.md` and `decisions/*.md`—but zero `product/*.md` and zero `architecture/*.md` articles—passed `brain79 lint --strict` with `Status: OK`, 0 errors, and 0 warnings.

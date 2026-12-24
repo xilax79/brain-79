@@ -1,0 +1,19 @@
+# Adversarial review round 11 (scoped Amendment 4) — SPEC-202612-product-governance-mechanisms
+
+Reviewer: pi/opencode-go/deepseek-v4.1-flash@high. Restricted scope: only the Amendment 4 change — `specs/2026-12-product-governance-mechanisms.md` diffed against `specs/evidence/2026-12-product-governance-mechanisms/contract-snapshot-amendment4.md` (the C-42 test brace list only) plus the dossier Amendment 4 row. Base precondition satisfied with `git merge --ff-only feat/wiki-quality-e3-governance` (already up to date at `f8636c9`). The `frozen_sha256` mismatch is expected until re-freeze and is not counted.
+
+## Verification
+
+1. **Snapshot and contract diff.** `contract-snapshot-amendment4.md` is byte-identical to the pre-amendment spec at `34c111f`. The spec differs from the snapshot only on C-42: `test_phase21_product_umbrella` is appended to the `superseded-assertion edits in tests/{...}.py` brace list. No other contract items changed.
+2. **Named fixture.** `tests/test_phase21_product_umbrella.py::test_ac3_severity_optin_and_invalid_schema` (lines 687–704) hand-writes a v4 SCHEMA without `coverage_exclude` and asserts `sync_schema_file(...)` returns `False`. Against the fix-s2-c1 F-1 implementation (uncommitted `sync_schema_file` diff in `wiki-quality-e3`), the test fails at line 703 with `assert True is False` because F-1 fills the missing `coverage_exclude` key. Running a `/tmp` copy of that fixture with only `coverage_exclude: []` added passes, confirming the exact one-line completion restores fast-path `False` while preserving the warning assertion.
+3. **Caps.** Contract is 23,938 chars across 152 lines (max line 948), within the 24,000-char and 1,000-char line caps. Validator reports only the expected `frozen_sha256` mismatch plus the density advisory.
+4. **Other behavior.** Only the C-42 brace list entry and the dossier Amendment 4 row changed in `f8636c9`; the remaining commit files are the round snapshot and dispatch artifacts.
+5. **Admitted-edit confinement.** The dossier row claims F-1 supersedes one fixture and C-42 admits only "that one fixture completion", but F-1 also breaks a second test in the same C-42-admitted file, and the current F-1 code also breaks a test outside C-42 (see finding).
+
+## Findings
+
+| ID | Severity | Provenance | Location | Evidence | Required change |
+|---|---|---|---|---|---|
+| SP-1 | major | introduced-by Amendment 4 | Dossier Amendment 4 row; C-42 added path `tests/test_phase21_product_umbrella.py` | F-1 fills missing canonical keys on any v4 schema, so under the fix-s2-c1 F-1 code `tests/test_phase21_product_umbrella.py` has two failures (2 failed, 12 passed): `test_ac3_severity_optin_and_invalid_schema` (line 703, `assert updated is False`) and `test_ac6_migrate_downgrade_primary_and_idempotence` (line 1114, `assert "## Changes (0)" in second`; the second migration reports `SCHEMA.md: filled missing canonical SCHEMA.md keys`). The dossier row documents only the first fixture completion, yet the amendment must also cover the ac6 fixture/assertion change; similarly, the full suite under current F-1 code fails `tests/test_handoff_removal.py::test_migrate_minimal_v3_no_key_synthesis` (outside C-42), which must be resolved in F-1 code by preserving the minimal-v3 byte-preserving second-run no-op. Witness command: `PYTHONPATH=.../wiki-quality-e3/src uv run --no-sync pytest -q -p no:cacheprovider tests/test_phase21_product_umbrella.py` -> 2 failed, 12 passed; full suite -> 3 failed, 1074 passed, 20 skipped. | Update the dossier Amendment 4 row to name both F-1-superseded fixtures/assertions in `tests/test_phase21_product_umbrella.py` (ac3 fixture completion and ac6 second-run idempotence fixture/assertion) so the recorded scope matches the actual admitted repair surface; keep the minimal-v3 `test_handoff_removal.py` failure as an F-1 implementation fix (skip canonical fill on the minimal v3-derived schema) without widening C-42. |
+
+CHANGES

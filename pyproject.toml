@@ -50,6 +50,7 @@ markers = [
     "chaos: stress tests, multiprocess contention, and fault injection",
     "gauntlet: multi-repo archetype lifecycle and scale tests",
     "perf: performance and latency benchmark tests",
+    "gate: gate-tier tests (chaos/battle/scale/perf/e2e/cross-platform); full suite only at stage-candidate-final, meta-review, and CI (see scripts/test_tiering.py)",
 ]
 
 

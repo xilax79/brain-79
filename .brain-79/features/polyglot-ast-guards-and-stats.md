@@ -12,7 +12,7 @@ related:
   - decisions/adr-023-external-drift-lockfile.md
   - features/transitive-drift-and-ripple-guards.md
   - features/cli.md
-last_updated: 2026-11-27
+last_updated: 2026-12-23
 ---
 
 # Feature — Polyglot AST guards and context budget telemetry

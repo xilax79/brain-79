@@ -1,0 +1,19 @@
+# Adversarial review round 3 (pass 2, priced protocol) — SPEC-202612-product-governance-mechanisms
+
+Reviewer: pi/opencode-go/deepseek-v4.1-flash@high. Restricted scope: only lines changed since `specs/evidence/2026-12-product-governance-mechanisms/contract-snapshot-pass1.md` (`C-5`, `C-6`, `C-10`, `C-15`, `C-16`, `C-20`, `C-35`, `C-37`, `adversarial.rounds`).
+
+Reset pass-1 closure checks:
+- C-5 balanced capture, class/var presence, and C-10 acceptance cases: closed for the reported nested-paren, class, and `var` witnesses.
+- C-6 writes/verified precedence and both-path removed-only acceptance: closed for the reported both-path witness; the new verified-only removed-only clause still conflicts with the unchanged presence condition below.
+- C-15 non-`None` guard and C-16 explicit-path control: closed; the repository roadmap's `applies_to: [docs/wiki-quality-plan-implementation.md]` now yields no issue.
+- C-20 constant values and C-35 missing-`.gitignore`-in-Git behavior: closed as written.
+- C-37 whole-core lowercasing: resolves the `FIFO-evicting` first-letter ambiguity but breaks the pinned C-38/C-39 count below.
+
+Budget: pass 2, 6 credits (blocker 4, major 2, minor 0). Counted findings: 2 majors = 4 credits.
+
+| ID | Severity | Provenance | Location | Evidence | Required change |
+|---|---|---|---|---|---|
+| SP-1 | major | introduced-by reset-pass-1 patch | C-37, C-38, C-39 (spec lines 86-88); `.brain-79/decisions/adr-022-polyglot-ast-guards-and-context-stats.md:32` | C-37 now lowercases the whole core, so base line `- **Positive**: non-Python and polyglot repositories gain ...` changes `non-Python` to `non-python`: core `non-Python` is hyphenated, not all-caps, not in the closed proper-noun set, starts with a letter, and the next tokens (`and`, `polyglot`) do not both start uppercase. Recounting at base `8c700af` over the C-38 bullet regex and exclusions yields 99 changeable lines in 24 articles (the previous 98/23 plus `adr-022:32`), while C-38 still pins 98 lines in 23 articles and C-39 still asserts base count 98/23. Witness: base `8c700af` with whole-core C-37 -> reading1 99 lines / 24 articles (`non-Python` changes) != reading2 C-38/C-39 98/23; deciding test: `tests/test_product_governance_mechanisms.py::test_repository_wiki_has_no_capital_after_bullet_colon` cannot satisfy both. | Update C-38 and the dossier ledgers to 99 lines in 24 articles and pin the expected `non-python` candidate text for `adr-022:32` (alongside `fifo-evicting` for `cross-platform-and-lock-isolation.md:35`) in C-39, or narrow C-37 so hyphenated compounds containing a closed proper noun (for example `non-Python`) are preserved and the 98/23 count stands. |
+| SP-2 | major | introduced-by reset-pass-1 patch | C-6 (spec line 55); C-4, C-10 (spec lines 53, 59) | C-6's first clause says the verified check SHALL NOT block if every required text satisfies C-5 on the on-disk body; C-4 excludes removed symbols, so a removed-only verified-only change has an empty required-text set and satisfies that presence condition vacuously, while the newly scoped clause says removed-only changes on the verified-only path SHALL block or downgrade as today regardless of presence. Witness: verified-only removal of public `old()` -> reading1 vacuous C-5 satisfaction accepts != reading2 verified-only removed-only clause blocks `verified_article_public_signature_changed`; deciding test: none (C-10 adds only the removed-only both-path acceptance and the prose-only precedence case, not a verified-only removed-only rejection). | Make the C-6 non-block branch require a non-empty required set or test removed-only before the presence condition (for example "if not removed-only and every required text satisfies C-5"), and add a verified-only removed-only strict-block assertion to C-10. |
+
+CHANGES

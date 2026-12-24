@@ -25,8 +25,8 @@ How-to workflows, MCP communication protocol, and operational reference for `bra
                                                       v
                                               +-------------------------------------+
                                               | .brain-79/ repository wiki          |
-                                              | - INDEX.md pure routing table       |
-                                              | - Merkle drift manifest             |
+                                              | - hierarchical INDEX.md routing     |
+                                              | - drift.lock primary drift store    |
                                               | - Governed Markdown articles        |
                                               +-------------------------------------+
 ```
@@ -41,6 +41,7 @@ How-to workflows, MCP communication protocol, and operational reference for `bra
    - Call `brain79_orient` once at session start before reading or editing code.
    - Call `brain79_session_commit` atomically at the end of the session to commit documentation updates.
 3. **Transport**: the assistant communicates with `brain-79` via standard input/output (`stdio`) JSON-RPC messages managed by `FastMCP`.
+4. **Index layout and drift store**: wikis use hierarchical bounded `INDEX.md` routing (root `INDEX.md`, per-section `<section>/INDEX.md`, deterministic shards above the section threshold), and the git-tracked `.brain-79/drift.lock` is the primary drift store over governed targets.
 
 ---
 
@@ -214,7 +215,7 @@ When closing a research session, the assistant applies the Amnesia Test:
   "writes": [
     {
       "path": "topics/competitor-analysis.md",
-      "content": "---\ntype: topic\nsummary: benchmark of competitor pricing and api models\nlast_updated: 2026-11-17\n---\n\n# Competitor analysis\n\n## Overview\nComparative analysis of leading memory architectures...\n\n---\n\n[← Volver al Índice](../INDEX.md)"
+      "content": "---\ntype: topic\nsummary: benchmark of competitor pricing and api models\nlast_updated: 2026-11-17\n---\n\n# Competitor analysis\n\n## Overview\nComparative analysis of leading memory architectures...\n\n---\n\n[← Back to Index](../INDEX.md)"
     }
   ]
 }
@@ -235,6 +236,17 @@ There is no separate transition-state artifact and no replacement store. At sess
 - **Research findings** are persisted as articles under `topics/` or `decisions/` (see Scenario 3), following the Amnesia Test triage.
 
 A commit payload carrying the retired top-level key is rejected before any file is written (exit 2 on the CLI, an error result on MCP), and the three legacy subcommands are now unknown commands that exit 2. `brain79_orient` never surfaces transition state; it briefs the session from the routing index and the governing articles ranked by the files about to be touched, capped at 64,000 inline characters.
+
+#### Distillation rules
+
+- **Synthesis over appends**: the writing agent must synthesize in place or reject new prose that merely appends a process note; integrate the fact into the owning section in evergreen language.
+- **No raw tool output**: the writing agent must never paste raw tool output into a living article; distill the result into maintained prose instead.
+- **Decision governance**: decision articles never declare applies_to, so authors record bindings through `related` links and keep the audit trail outside drift governance.
+- **Roadmap scope**: roadmap*.md articles never govern other sections, so a roadmap article stays a navigation and sequencing surface instead of a governing manual for other sections.
+- **Signature depth**: a living manual that names a public function must render its signature with its parameters, using the `name(first_param, ...)` form.
+- **Green close**: the closing agent follows green-close or no close: `uv run brain79 lint --strict` and `uv run brain79 ci-check --enforcement strict` exit 0 in the same commit as the documentation change, with no documentation-only bypass.
+- **Date congruence**: the committing agent updates last_updated in the same commit as the prose change.
+- **Mechanical enforcers**: `append_only_distillation_scar` rejects append-only process notes in living articles, `distillation_scar_echo` rejects writes that echo a scar back into an article, and `guard_c_signature_missing` requires the signature renderings named above.
 
 ---
 
@@ -263,7 +275,7 @@ A commit payload carrying the retired top-level key is rejected before any file 
 | | *CLI only* | `navigate` | Regenerate navigation registry and `INDEX.md`. |
 | | *CLI only* | `migrate` | Add frontmatter and normalize legacy markdown files. |
 | | `brain79_bootstrap` | `bootstrap` | Generate repository scan manifest and seed wiki. |
-| | *CLI only* | `doctor` | Run 7-point operational diagnostic suite (`--fix` in CLI). |
+| | *CLI only* | `doctor` | Run 9-point operational diagnostic suite (`--fix` in CLI). |
 | | *CLI only* | `update-project` | Upgrade `AGENTS.md`, `SCHEMA.md`, and MCP harnesses. |
 | **Host CLI only** | *N/A* | `init` | Initialize `.brain-79/` wiki and configure MCP harnesses. |
 | | *N/A* | `update` | Upgrade installed `brain79` binary from upstream Git. |
@@ -328,4 +340,4 @@ register_inspector(KotlinInspector())
 
 ## 5. Technical specifications and storage internals
 
-For technical details on the 28-file module architecture, Merkle leaf manifest computation, centralized lock isolation, and cross-platform concurrency invariants, see [Architecture and technical specifications](ARCHITECTURE.md).
+For technical details on the 51-module architecture (`src/brain79/**/*.py`, listed by full relative path in ARCHITECTURE.md section 4), the primary `drift.lock` store, hierarchical bounded indexes, centralized lock isolation, and cross-platform concurrency invariants, see [Architecture and technical specifications](ARCHITECTURE.md).

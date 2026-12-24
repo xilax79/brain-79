@@ -457,6 +457,8 @@ class ActiveSchema:
     handoff_layout: Literal["flat", "scoped"] = "flat"
     foundational_anchor_severity: Literal["info", "warning"] = "info"
     merge_queue: dict[str, Any] = field(default_factory=dict)
+    coverage_exclude: list[str] = field(default_factory=list)
+    coverage_exclude_present: bool = False
 
     def __post_init__(self) -> None:
         self.backlink_label = _sanitize_backlink_label(self.backlink_label)
@@ -513,6 +515,8 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
     handoff_layout: Literal["flat", "scoped"] = "flat"
     foundational_anchor_severity: Literal["info", "warning"] = "info"
     merge_queue: dict[str, Any] = {}
+    coverage_exclude: list[str] = []
+    coverage_exclude_present = False
 
     if schema_file.exists():
         content = _normalize_content(schema_file.read_text(encoding="utf-8"))
@@ -612,6 +616,18 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
                         )
                     merge_queue = copy.deepcopy(raw_mq)
 
+                if "coverage_exclude" in meta:
+                    raw_ce = meta.get("coverage_exclude")
+                    if not isinstance(raw_ce, list) or any(not isinstance(item, str) for item in raw_ce):
+                        raise SchemaConfigError(
+                            rule="schema_config_invalid",
+                            path="SCHEMA.md",
+                            message="Invalid coverage_exclude in SCHEMA.md; expected a YAML list of strings.",
+                            actionable="Set 'coverage_exclude' in .brain-79/SCHEMA.md to a list of pattern strings or remove it.",
+                        )
+                    coverage_exclude = list(raw_ce)
+                    coverage_exclude_present = True
+
                 raw_profile = meta.get("profile", "software")
                 profile = str(raw_profile).strip().lower() if raw_profile is not None else "software"
                 if "custom_types" in meta and isinstance(meta["custom_types"], dict):
@@ -694,6 +710,8 @@ def load_active_schema(wiki_root: Path | None = None) -> ActiveSchema:
         handoff_layout=handoff_layout,
         foundational_anchor_severity=foundational_anchor_severity,
         merge_queue=merge_queue,
+        coverage_exclude=coverage_exclude,
+        coverage_exclude_present=coverage_exclude_present,
     )
     _SCHEMA_CACHE[cache_key] = active
     return active
@@ -1121,9 +1139,39 @@ def normalize_backlink_footer(
     else:
         return f"{body_rstrip}\n\n---\n\n{canonical_link}\n"
 _BULLET_COLON_RE = re.compile(
-    r"^(\s*(?:[-*+]|\d+\.)\s+)\*\*([^*:\n]+?)(:?)\*\*(:?)\s+(.*)$"
+    r"^(\s*(?:[-*+]|\d+\.)\s+)\*\*(.+?)\*\*(:?)\s+(.*)$"
 )
 _WORD_RE = re.compile(r"^([A-ZÁÉÍÓÚÑa-záéíóúñ]+)(.*)$")
+_FIRST_TOKEN_CORE_RE = re.compile(
+    r"^([A-Za-zÁÉÍÓÚÑáéíóúñ]+(?:-[A-Za-zÁÉÍÓÚÑáéíóúñ]+)*(?:'s)?)(.*)$", re.DOTALL
+)
+_PROPER_NOUN_CORES: frozenset[str] = frozenset(
+    {"Python", "Linux", "macOS", "Docker", "Stripe", "FastMCP", "Tree-sitter"}
+)
+
+
+def _lowercase_bullet_colon_core(rest: str) -> str:
+    """Lowercase the first-token core after a bold-label colon unless exempt (C-37)."""
+    match = _FIRST_TOKEN_CORE_RE.match(rest)
+    if not match:
+        return rest
+    core, tail = match.group(1), match.group(2)
+    if not core or not core[0].isalpha():
+        return rest
+    core_wo_possessive = core[:-2] if core.endswith("'s") else core
+    if core_wo_possessive in _PROPER_NOUN_CORES:
+        return rest
+    if any(segment in _PROPER_NOUN_CORES for segment in core_wo_possessive.split("-")):
+        return rest
+    letters = [ch for ch in core_wo_possessive if ch.isalpha()]
+    if len(letters) >= 2 and all(ch.isupper() for ch in letters):
+        return rest
+    if len(letters) == 1:
+        return rest
+    tokens = rest.split()
+    if len(tokens) >= 3 and tokens[1][:1].isupper() and tokens[2][:1].isupper():
+        return rest
+    return core.lower() + tail
 
 _SAFE_LOWERCASE_AFTER_COLON: frozenset[str] = frozenset({
     # Spanish common verbs
@@ -1167,7 +1215,7 @@ _SAFE_LOWERCASE_AFTER_COLON: frozenset[str] = frozenset({
 
 def normalize_bullet_colons(content: str) -> str:
     """Normalize bullet point colons: place colon outside bold tags and lowercase
-    common grammatical verbs/adjectives/prepositions following colons (ADR-015),
+    the first token core after the colon unless an exemption applies (C-37),
     preserving proper nouns, acronyms, and code formatting."""
     lines = content.split("\n")
     in_fence = False
@@ -1184,13 +1232,10 @@ def normalize_bullet_colons(content: str) -> str:
                 continue
 
             m = _BULLET_COLON_RE.match(line)
-            if m and (m.group(3) == ":" or m.group(4) == ":"):
+            if m and (m.group(3) == ":" or m.group(2).rstrip().endswith(":")):
                 prefix = m.group(1)
                 label = m.group(2).strip().rstrip(":")
-                rest = m.group(5)
-                m_word = _WORD_RE.match(rest)
-                if m_word and m_word.group(1).lower() in _SAFE_LOWERCASE_AFTER_COLON:
-                    rest = m_word.group(1).lower() + m_word.group(2)
+                rest = _lowercase_bullet_colon_core(m.group(4))
                 res.append(f"{prefix}**{label}**: {rest}")
             else:
                 res.append(line)
@@ -1363,6 +1408,23 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
     return metadata, body
 
 
+def _has_non_empty_applies_to_value(applies: Any) -> bool:
+    """Return True iff an applies_to value declares at least one pattern."""
+    if applies is None:
+        return False
+    if isinstance(applies, str):
+        stripped = applies.strip()
+        return bool(stripped) and stripped.lower() not in ("none", "null")
+    if isinstance(applies, list):
+        return any(
+            isinstance(item, str)
+            and bool(item.strip())
+            and item.strip().lower() not in ("none", "null")
+            for item in applies
+        )
+    return bool(applies)
+
+
 def validate_frontmatter(
     meta: dict[str, Any],
     path: str,
@@ -1412,6 +1474,14 @@ def validate_frontmatter(
                     "message": f"Field `{field}` has value '{val}' but must be one of: {allowed_values}.",
                     "actionable": f"Change `{field}` to one of: {allowed_values}",
                 })
+
+        # Decisions must not govern targets via applies_to (C-11)
+        if declared_type == "decision" and _has_non_empty_applies_to_value(meta.get("applies_to")):
+            issues.append({
+                "rule": "decision_applies_to_forbidden",
+                "message": "`type: decision` articles must not declare `applies_to`; record related articles in `related` instead.",
+                "actionable": "Remove `applies_to` from the decision frontmatter (run `brain79 migrate --apply` or edit `related`).",
+            })
 
         # Date check for last_updated
         last_updated = meta.get("last_updated")

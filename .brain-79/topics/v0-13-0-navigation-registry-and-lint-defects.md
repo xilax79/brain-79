@@ -6,7 +6,7 @@ related:
   - architecture/roadmap-industrial-scale.md
   - architecture/current-state.md
   - features/cross-platform-and-lock-isolation.md
-last_updated: 2026-11-22
+last_updated: 2026-12-23
 ---
 
 # Resolved v0.13.0 defects — Navigation registry completeness, lint index desynchronization, and MCP version skew

@@ -6,3 +6,4 @@
 .drift_manifest.json
 .bootstrap_state.json
 !drift.lock
+.cache/

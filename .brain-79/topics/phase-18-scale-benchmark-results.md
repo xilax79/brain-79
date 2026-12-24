@@ -8,7 +8,7 @@ related:
   - architecture/current-state.md
   - topics/phase-16-anti-rot-benchmark-results.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-12-01
+last_updated: 2026-12-23
 ---
 
 # Scale stress test baseline results (`v0.18.0`)

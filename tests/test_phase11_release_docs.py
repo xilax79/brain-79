@@ -33,12 +33,25 @@ def test_readme_documents_limitations_profiles_and_native_harnesses() -> None:
 
 
 def test_changelog_documents_pre_ga_policy_and_v0_12_0_migration_notes() -> None:
-    """AC-11.9: CHANGELOG.md documents ADR-017 pre-GA policy and v0.12.0 migration notes."""
-    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    """AC-11.9: the canonical wiki changelog documents ADR-017 pre-GA policy and v0.12.0 notes.
 
-    assert "ADR-017" in changelog
-    assert "0.y.z" in changelog
-    assert "## [0.12.0]" in changelog
-    assert "--mcp-profile full" in changelog
-    assert "BRAIN79_MCP_PROFILE=full" in changelog
-    assert "brain79 update-project" in changelog
+    Retargeted per SPEC-202612-content-synchronization C-8/C-26: root
+    CHANGELOG.md is now a pointer, so the historical assertions run against
+    the wiki changelog articles that carry the record.
+    """
+    changelog_dir = REPO_ROOT / ".brain-79" / "changelog"
+    corpus = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(changelog_dir.glob("*.md"))
+        if p.name != "INDEX.md"
+    )
+
+    assert "ADR-017" in corpus
+    assert "0.y.z" in corpus
+    assert "--mcp-profile" in corpus
+    assert "BRAIN79_MCP_PROFILE" in corpus
+    assert "brain79 update-project" in corpus
+
+    v0_12_0 = (changelog_dir / "v0-12-0.md").read_text(encoding="utf-8")
+    assert "version: 0.12.0" in v0_12_0
+    assert "English-first backlinks" in v0_12_0

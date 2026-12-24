@@ -16,7 +16,8 @@ from typing import Any
 import filelock
 
 from brain79.config import get_project_root, get_wiki_root
-from brain79.core.ast_guards import get_inspector_for_path, has_public_api_changes
+from brain79.core.ast_guards import get_inspector_for_path
+from brain79.core.ast_guards.orchestrator import _guard_c_requirements, _guard_c_signature_present
 from brain79.core.drift import (
     DRIFT_LOCK_FILENAME,
     DRIFT_LOCK_VERSION,
@@ -408,6 +409,51 @@ def commit_session(
                     else:
                         raise
 
+            # Pass 2a Guard C presence (C-7): writes/edits bodies must document changed signatures.
+            if st not in non_active and sp not in non_active:
+                applies_gc = meta.get("applies_to")
+                if applies_gc:
+                    gc_patterns = (
+                        [str(x) for x in applies_gc] if isinstance(applies_gc, list) else [str(applies_gc)]
+                    )
+                    for gc_target in sorted(ws_index.find_matching_files(gc_patterns)):
+                        if get_inspector_for_path(gc_target) is None:
+                            continue
+                        try:
+                            gc_required, _gc_removed = _guard_c_requirements(
+                                p_root,
+                                gc_target,
+                                rel_str,
+                                wiki_root=w_root,
+                                git_cache=ws_index.git_cache,
+                            )
+                        except ValidationError as exc_gc:
+                            if enforcement == "advisory":
+                                downgraded_warnings.append(f"[{exc_gc.rule}] ({rel_str}) {exc_gc.message}")
+                                continue
+                            raise
+                        if not gc_required:
+                            continue
+                        gc_missing = [
+                            r for r in gc_required if not _guard_c_signature_present(r, body)
+                        ]
+                        if not gc_missing:
+                            continue
+                        gc_msg = (
+                            f"Governed target '{gc_target}' public signature changed but "
+                            f"article '{rel_str}' does not document it: "
+                            f"missing required signature '{gc_missing[0][0]}'."
+                        )
+                        if force_validation_skip or enforcement in ("balanced", "advisory"):
+                            downgraded_warnings.append(f"[guard_c_signature_missing] ({rel_str}) {gc_msg}")
+                        else:
+                            raise ValidationError(
+                                rule="guard_c_signature_missing",
+                                path=rel_str,
+                                message=gc_msg,
+                                actionable="Document the missing signature rendering in the article body.",
+                            )
+
         # Pass 2b: Fixed-point drift.lock staging in memory (2 iterations) without stamping .md frontmatter
         touched_keys = list(written_article_keys) + list(edited_article_keys)
         touched_set = set(touched_keys)
@@ -567,40 +613,60 @@ def commit_session(
                                 message=msg_a,
                                 actionable="Update the article content in writes/edits to document added/deleted files instead of using verified_articles.",
                             )
-                    # Guard C: AST public signature diff check (strict=BLOCK, balanced/advisory=WARN)
-                    if kind == "modified":
+                    # Guard C: AST public signature presence check (C-6; skipped for writes/edits articles)
+                    if kind == "modified" and v_path not in touched_set:
                         fallback_tgts = d.get("fallback_targets")
                         targets_to_check = (
                             [str(t) for t in fallback_tgts]
                             if isinstance(fallback_tgts, list) and fallback_tgts
                             else [tgt]
                         )
+                        _disk_text_gc = _safe_read_wiki_text(w_root / v_path, v_path)
+                        try:
+                            _, _disk_body_gc = parse_frontmatter(_disk_text_gc)
+                        except Exception:
+                            _disk_body_gc = _disk_text_gc
                         for target_path in targets_to_check:
-                            if get_inspector_for_path(target_path) is not None:
-                                try:
-                                    has_change, desc = has_public_api_changes(
-                                        p_root,
-                                        target_path,
-                                        v_path,
-                                        wiki_root=w_root,
-                                        git_cache=ws_index.git_cache,
-                                    )
-                                except ValidationError as exc:
-                                    if enforcement == "advisory":
-                                        downgraded_warnings.append(f"[{exc.rule}] ({v_path}) {exc.message}")
-                                        continue
-                                    raise
-                                if has_change:
-                                    msg_c = f"Cannot verify article '{v_path}' without documentation update: {desc}."
-                                    if enforcement in ("balanced", "advisory"):
-                                        downgraded_warnings.append(f"[verified_article_public_signature_changed] {msg_c}")
-                                    else:
-                                        raise ValidationError(
-                                            rule="verified_article_public_signature_changed",
-                                            path=v_path,
-                                            message=msg_c,
-                                            actionable="Update the article content in writes or edits to document the public API changes.",
-                                        )
+                            if get_inspector_for_path(target_path) is None:
+                                continue
+                            try:
+                                gc_required, gc_removed = _guard_c_requirements(
+                                    p_root,
+                                    target_path,
+                                    v_path,
+                                    wiki_root=w_root,
+                                    git_cache=ws_index.git_cache,
+                                )
+                            except ValidationError as exc:
+                                if enforcement == "advisory":
+                                    downgraded_warnings.append(f"[{exc.rule}] ({v_path}) {exc.message}")
+                                    continue
+                                raise
+                            if not gc_required and not gc_removed:
+                                continue
+                            if gc_required:
+                                gc_missing = [
+                                    r for r in gc_required if not _guard_c_signature_present(r, _disk_body_gc)
+                                ]
+                                if not gc_missing:
+                                    continue
+                                gc_first = gc_missing[0][0]
+                            else:
+                                gc_first = gc_removed[0]
+                            msg_c = (
+                                f"Cannot verify article '{v_path}' without documentation update: "
+                                f"governed target '{target_path}' requires signature '{gc_first}' "
+                                "documented in the article."
+                            )
+                            if enforcement in ("balanced", "advisory"):
+                                downgraded_warnings.append(f"[verified_article_public_signature_changed] {msg_c}")
+                            else:
+                                raise ValidationError(
+                                    rule="verified_article_public_signature_changed",
+                                    path=v_path,
+                                    message=msg_c,
+                                    actionable="Update the article content in writes or edits to document the public API changes.",
+                                )
 
                 unlocked_match = _unlocked_umbrella_match(v_path, v_meta)
                 if unlocked_match is not None:

@@ -5,10 +5,10 @@ status: accepted
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-003 — Migration — Progressive V3 migration with legacy status default
+# ADR-003 — Progressive V3 migration with legacy status default
 
 ## Status
 
@@ -29,14 +29,14 @@ We chose to implement a progressive migration mechanism (`brain79 migrate`) that
 
 ## Consequences
 
-- **Positive**: Safe, non-destructive bulk onboarding of legacy wikis.
-- **Positive**: Clear visibility into unreviewed legacy documentation via `brain79 lint`.
+- **Positive**: safe, non-destructive bulk onboarding of legacy wikis.
+- **Positive**: clear visibility into unreviewed legacy documentation via `brain79 lint`.
 - **Negative**: requires manual or agent follow-up to review and promote legacy statuses.
 
 ## Alternatives considered
 
-- **Strict failure on un-frontmattered legacy files**: Rejected because it blocks adoption on existing projects with large wikis.
-- **Auto-promoting to `status: shipped`**: Rejected because unverified documentation would bypass human review.
+- **Strict failure on un-frontmattered legacy files**: rejected because it blocks adoption on existing projects with large wikis.
+- **Auto-promoting to `status: shipped`**: rejected because unverified documentation would bypass human review.
 
 ---
 

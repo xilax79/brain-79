@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer (priced protocol, confirmatory pass 2) for SPEC-202612-product-governance-mechanisms. This is the ONE confirmatory pass 2 allowed after a pass-2 CHANGES.
+
+First run `git merge --ff-only feat/wiki-quality-e3-governance` in your worktree. Restricted scope: review ONLY the lines changed by the pass-2 patches, i.e. the diff of specs/2026-12-product-governance-mechanisms.md against specs/evidence/2026-12-product-governance-mechanisms/contract-snapshot-pass2.md (C-5 var clause, C-6 non-removed-only clause, C-10 added cases, C-37 hyphen-segment proper-noun exception, rounds count). Verify: (1) hyphen-segment exception preserves `non-Python` so the C-38 98/23 recount stands while `FIFO-evicting` still lowercases whole-core; (2) C-6 non-block branch no longer vacuously accepts removed-only and C-10 pins the verified-only strict block; (3) class-qualified-only var presence rejects the cross-class witness. Flag only defects introduced by these patch lines.
+
+Budget 6 (blocker 4, major 2, minor 0); majors need a witness.
+
+Write your full report to specs/evidence/2026-12-product-governance-mechanisms/review-round-4-savant.md in your worktree (findings table then exactly one final verdict line `PASS` or `CHANGES`) and return the same in your worker_done body. Do not edit the spec or product code. Do not commit.

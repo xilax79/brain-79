@@ -18,7 +18,7 @@ related:
   - decisions/adr-014-centralized-locks-and-cross-platform-io.md
   - decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 ---
 
 # Feature — Team-safe Git collaboration and low-friction onboarding
@@ -33,6 +33,7 @@ This subsystem eliminates multi-developer Git merge collisions on derived wiki f
 All Git invocations route through `core/git_ops.py` with `shell=False`, explicit timeouts, UTF-8 / `-c core.quotepath=false` handling, and structured exceptions (`NotAGitRepoError`, `GitTimeoutError`, `GitError`):
 - Repository status, diff, and history helpers (`git_dirty_paths`, `git_ls_files`, `git_diff_range_names`, `git_first_parent_log`, `git_recent_file_churn`, `git_check_ignore`, `GitSessionCache`).
 - `git_diff_range_names()` validates `base_ref` and `head_ref` against option/range injection, executes three-dot `diff --name-only -z`, and falls back to two-dot diff only on merge-base/shallow-history failures.
+- `git_diff_range_changes()` returns `(changed_paths, rename_origins)` for a range via `--name-status -z`: destination paths stay visible while rename/copy origins are reported instead of silently dropped.
 - `git_ls_files()` raises `GitError` on non-zero exit so `WorkspaceIndex.build()` cleanly falls back to filesystem scanning in containerized or dubious-ownership CI runners.
 - Local-only Git config helpers (`git_config_get_local`, `git_config_set_local`) used by `brain79-index` and `brain79-drift-lock` merge driver setup.
 
@@ -72,9 +73,5 @@ Declared via `enforcement:` in `.brain-79/SCHEMA.md` (default `strict`), while `
 
 ### 6. Clean context discovery and schema parity (`context.py`, `orient.py`)
 - `context.py` and `orient.py` exclude `INDEX.md` and `SCHEMA.md` before `top_n` truncation, prefer active articles over `INACTIVE_STATUSES`, and append a bounded reminder (`<= 20` paths) fetchable via `brain79_read_batch(paths=[...])`.
-
----
-
-Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def git_diff_range_changes' in src/brain79/core/git_ops.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
 
 [← Back to Index](../INDEX.md)

@@ -2,7 +2,7 @@
 type: feature
 summary: "single-source semantic versioning via Hatchling, MCP handshake version reporting, and automated changelog/badge parity checks"
 status: shipped
-version: 0.20.0
+version: 0.23.0
 applies_to:
   - src/brain79/__init__.py
   - pyproject.toml
@@ -11,7 +11,7 @@ related:
   - architecture/roadmap-industrial-scale.md
   - decisions/adr-013-versioning-and-release-governance.md
   - decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md
-last_updated: 2026-12-18
+last_updated: 2026-12-23
 ---
 
 # Feature — Versioning and release governance
@@ -33,6 +33,7 @@ The Versioning and Release Governance system enforces mechanical release parity 
   [tool.hatch.version]
   path = "src/brain79/__init__.py"
   ```
+- **Test tier markers**: `pyproject.toml` also registers the pytest `gate` marker alongside `chaos`, `gauntlet`, and `perf` for the dev/gate test tiering documented in `features/project-upgrade-and-multi-harness-doctor.md`; the marker registration carries no versioning effect.
 
 ### 2. Uniform CLI and FastMCP exposure
 - **CLI (`src/brain79/__main__.py`)**: `brain79 -v` and `brain79 --version` read `brain79.__version__`.
@@ -48,16 +49,8 @@ Every test run verifies:
 1. **Valid SemVer**: `brain79.__version__` matches `^\d+\.\d+\.\d+$`.
 2. **Hatchling configuration**: `pyproject.toml` declares `dynamic = ["version"]` and points `[tool.hatch.version]` to `src/brain79/__init__.py`.
 3. **README badge parity**: `README.md` contains the version badge matching `version-{__version__}-blue.svg`.
-4. **Changelog entry parity**: at least one release note in `.brain-79/changelog/*.md` and a section in root `CHANGELOG.md` matches `__version__`.
+4. **Changelog entry parity**: exactly one release note in `.brain-79/changelog/*.md` matches `__version__`, and root `CHANGELOG.md` is a pointer of at most 40 lines naming `.brain-79/changelog/INDEX.md` with no duplicated version sections.
 5. **No phantom version skew**: no active documentation or feature article declares a version exceeding active `__version__`.
-6. **CLI & MCP parity**: `brain79 --version` and the FastMCP server instance report the exact package version.
-
----
-
-SPEC-021 Stage 2: `__version__` bumped to 0.21.0 with README badge, root and wiki changelogs, and harness template markers synced; smoke version parity now reads the expected version dynamically.
-
-SPEC-202612 Phase 22: `__version__` bumped to 0.22.0 at release time with README badge, root and wiki changelogs synced; smoke version parity remains dynamic.
-
-SPEC-202612 release mechanics: `__version__` bumped to 0.23.0 (breaking removal under the ADR-017 pre-GA minor policy) with README badge, root and wiki changelogs, and harness markers synced; smoke version parity remains dynamic.
+6. **CLI & MCP parity**: `brain79 --version` and the FastMCP server instance report the exact package version. Smoke version parity reads the expected version dynamically from `brain79.__version__`.
 
 [← Back to Index](../INDEX.md)

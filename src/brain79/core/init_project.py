@@ -45,6 +45,7 @@ DERIVED_STATE_GITIGNORE_ENTRIES: tuple[str, ...] = (
     ".navigation_registry.json",
     ".drift_manifest.json",
     ".bootstrap_state.json",
+    ".cache/",
 )
 
 
@@ -281,6 +282,12 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
         meta = {}
         existing_body = content
 
+    profile = str(meta.get("profile", "software")).strip().lower()
+    pkg_templates = resources.files("brain79.templates")
+    template_name = "SCHEMA_GENERAL.md" if profile == "general" else "SCHEMA.md"
+    template_content = (pkg_templates / template_name).read_text(encoding="utf-8")
+    template_meta, template_body = parse_frontmatter(template_content)
+
     raw_ver = meta.get("schema_version", 1)
     if isinstance(raw_ver, int) and not isinstance(raw_ver, bool) and raw_ver == 3:
         # C-6 byte-preservation path: line-level v3->v4 rewrite only. Read
@@ -303,13 +310,22 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
         # a minimal-schema v3->v4 rewrite stays a no-op on the second pass.
         and "handoff_layout" not in meta
     ):
-        return False, "SCHEMA.md is already up-to-date"
-
-    profile = str(meta.get("profile", "software")).strip().lower()
-    pkg_templates = resources.files("brain79.templates")
-    template_name = "SCHEMA_GENERAL.md" if profile == "general" else "SCHEMA.md"
-    template_content = (pkg_templates / template_name).read_text(encoding="utf-8")
-    _, template_body = parse_frontmatter(template_content)
+        missing_canonical = [key for key in template_meta if key not in meta]
+        # Minimal v3-derived schemas (both layout keys absent) keep the
+        # byte-preserving no-op path: synthesizing keys into them would break
+        # the v3->v4 line-level rewrite contract (F-13). Any single missing
+        # canonical key on an otherwise structured schema is filled.
+        if not missing_canonical or (
+            "index_layout" not in meta and "unknown_key_policy" not in meta
+        ):
+            return False, "SCHEMA.md is already up-to-date"
+        for key in missing_canonical:
+            template_value = template_meta[key]
+            meta[key] = list(template_value) if isinstance(template_value, list) else template_value
+        filled_content = dump_frontmatter(meta, existing_body)
+        if not dry_run:
+            schema_path.write_text(filled_content, encoding="utf-8", newline="\n")
+        return True, f"filled missing canonical SCHEMA.md keys ({', '.join(missing_canonical)}) from template"
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     template_body = template_body.replace("YYYY-MM-DD", today)
@@ -322,8 +338,13 @@ def sync_schema_file(wiki_root: Path, dry_run: bool = False) -> tuple[bool, str]
         template_body = template_body.rstrip() + "\n\n" + custom_tail.lstrip()
 
     meta["schema_version"] = CURRENT_SCHEMA_VERSION
-    meta.setdefault("index_layout", "hierarchical")
-    meta.setdefault("unknown_key_policy", "strict")
+    for template_key, template_value in template_meta.items():
+        if template_key == "schema_version":
+            continue
+        meta.setdefault(
+            template_key,
+            list(template_value) if isinstance(template_value, list) else template_value,
+        )
     meta.pop("handoff_layout", None)
     meta["last_updated"] = today
 

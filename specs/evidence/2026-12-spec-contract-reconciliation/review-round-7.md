@@ -1,0 +1,19 @@
+# Review round 7 — SPEC-202612-spec-contract-reconciliation
+
+- **Reviewer**: pi/opencode-go/deepseek-v4.1-flash@high
+- **Pass**: fresh-cycle confirmatory pass 2 (budget 6 credits)
+- **Worktree**: fast-forwarded to `dd1472e`; spec matches `feat/wiki-quality-e1-spec-contract`
+- **Scope**: diff of `.squad/e1-spec-review/contract-snapshot-cycle2-pass2.md` against the current contract, plus dossier ledger context
+- **Credits**: 6/6 (blockers 0, majors 3, minors 0)
+
+## Findings
+
+| Id | Severity | Provenance | Location | Evidence | Required change |
+|---|---|---|---|---|---|
+| SP-1 | major | pre-existing | `specs/2026-12-spec-contract-reconciliation.md:50,98,141` | C-7 requires the nine-row supersession table to be `under a table heading containing the word superseded`, but does not decide whether that means a Markdown heading above the table or a header cell in the table header row; C-55 and AC-8 only grep the file for `superseded`, which both forms satisfy. Witness: ADR-026 with `### Superseded clauses` heading above the table versus the same table with `Superseded locator` only as a column header cell -> reading1 accepts the preceding section heading and rejects the column-header-only form != reading2 treats the table header row as the table heading and accepts the column-header-only form; deciding test: `grep -ci 'superseded' .brain-79/decisions/adr-026-spec79-schema-2-contract.md` passes both, so none | Pin the exact heading level and text above the table (for example `### Superseded clauses`) and state that the word must appear in that heading, not merely in a table column header or body cell. |
+| SP-2 | major | pre-existing | `specs/2026-12-spec-contract-reconciliation.md:80-82,138-141` | AC-8 verifies C-37, C-38, C-39, and C-55 with grep commands, but the single `grep -c 'ADR-019 as amended by ADR-026' tests/test_specs_governance.py` only requires one occurrence anywhere in the file, while C-37 requires the phrase in the module docstring and C-38 requires it in the `validate_spec_file` docstring. No AC-8 grep or test inspects the C-39 subdirectory rejection message for the offending path and three required substrings. Witness: tests/test_specs_governance.py has `ADR-019 as amended by ADR-026` only in the module docstring and omits it from the `validate_spec_file` docstring -> AC-8's grep returns 1 (exit 0) and passes != C-38 fails because its docstring lacks the phrase; deciding test: `grep -c 'ADR-019 as amended by ADR-026' tests/test_specs_governance.py` cannot distinguish | Cite separate assertions/greps for each docstring (module and `validate_spec_file`) and for the C-39 rejection message path/substrings, or point AC-8 at a test that fails when either docstring phrase or any C-39 message substring is missing. |
+| SP-3 | major | pre-existing | `specs/2026-12-spec-contract-reconciliation.md:154-157` | AC-12's new Test ref segment is the invalid shell command `bash scripts/check_test_totals.sh /tmp/failing-capture.log (QA-fabricated capture violating C-46; expect nonzero exit)`: the unquoted parentheses are shell syntax errors, the semicolon inside the parentheses splits a semicolon-delimited Test ref list, and `/tmp/failing-capture.log` is not created by any frozen command or repository fixture. Witness: run AC-12's new segment through a POSIX shell -> exit 2 with a syntax error near `(` before the script runs, not the script's intended C-46 nonzero exit != C-53's threshold/parse nonzero behavior; deciding test: `bash scripts/check_test_totals.sh /tmp/failing-capture.log (QA-fabricated capture violating C-46; expect nonzero exit)` | Remove prose/parentheses from the command, create a checked-in fixture capture or name a reproducible setup that writes it, and reference a single executable command whose exit status is the one asserted (for example `bash scripts/check_test_totals.sh tests/fixtures/failing_capture.log`). |
+
+Credits: 6/6
+
+CHANGES

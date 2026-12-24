@@ -171,7 +171,7 @@ def test_lint_structural_errors_and_truncation(tmp_path: Path) -> None:
     assert "## [WARNING] Structural Errors & Warnings (58)" in report
     assert "- features/empty.md: empty (0 bytes)" in report
     assert "- features/huge.md: file_too_large (skipped)" in report
-    assert "... y 8 más ocultos" in report
+    assert "... and 8 more" in report
 
 
 def test_lint_orphans_bfs_analysis(tmp_path: Path) -> None:

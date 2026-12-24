@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: features
-last_updated: 2026-12-18
+last_updated: 2026-12-23
 ---
 
 # Features index
@@ -18,7 +18,7 @@ last_updated: 2026-12-18
 - [Feature — Session knowledge triage and research persistence](session-triage-and-research-persistence.md) — session knowledge triage (Amnesia Test), zero-code research persistence, profile-aware curation guide, path prefix normalization, and session-summary ergonomics
 - [Feature — Standalone CLI interface](cli.md) — 23 public deterministic CLI subcommands plus the hidden merge-drift-lock driver (24 WHITELIST entries) for managing wiki knowledge, context telemetry, CI governance, lifecycle hooks, linters, and session summaries
 - [Feature — Team-safe Git collaboration and low-friction onboarding](team-collaboration-and-onboarding.md) — team-safe Git collaboration, tracked .brain-79/drift.lock with 3-way merge driver, INDEX.md merge driver, bootstrap --auto-map, centralized git\_ops, and dual-tier enforcement
-- [Feature — Transitive drift detection, holistic ripple gates, anti-sprawl guards, and unbounded governing context](transitive-drift-and-ripple-guards.md) — external drift.lock Merkle tracking, multi-hop DAG propagation, zero-diff verified\_articles, Guard C AST verification, and Hard Session Ripple Gate
+- [Feature — Transitive drift detection, holistic ripple gates, anti-sprawl guards, and bounded governing context](transitive-drift-and-ripple-guards.md) — external drift.lock Merkle tracking, multi-hop DAG propagation, zero-diff verified\_articles, Guard C AST verification, and Hard Session Ripple Gate
 - [Feature — Versioning and release governance](version-governance.md) — single-source semantic versioning via Hatchling, MCP handshake version reporting, and automated changelog/badge parity checks
 - [Feature — Wiki organizational enforcement](organizational-enforcement.md) — prevent organic wiki degradation through frontmatter schema validation, decision leakage detection, unified lint collection, and navigation indexing
 

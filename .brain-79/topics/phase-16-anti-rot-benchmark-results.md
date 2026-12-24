@@ -11,7 +11,7 @@ related:
   - features/polyglot-ast-guards-and-stats.md
   - features/lifecycle-hooks-and-ci-gate.md
   - features/session-triage-and-research-persistence.md
-last_updated: 2026-11-26
+last_updated: 2026-12-23
 ---
 
 # Phase 16 — Longitudinal anti-rot benchmark harness and release gate

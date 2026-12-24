@@ -11,14 +11,15 @@ related:
   - decisions/adr-018-living-manuals-and-temporal-decontamination.md
   - architecture/roadmap-industrial-scale.md
   - architecture/dispatcher.md
-last_updated: 2026-11-21
+  - decisions/adr-026-spec79-schema-2-contract.md
+last_updated: 2026-12-23
 ---
 
-# Decision — ADR-019: External feature specifications and requirements standard
+# ADR-019 — External feature specifications and requirements standard
 
 ## Status
 
-Accepted. Active for all repository specifications; legacy transition completed on 2026-11-21 (see `## Transition`).
+Accepted. Active for all repository specifications; legacy transition completed on 2026-11-21 (see `## Transition`). The clauses enumerated in ADR-026 are superseded as mapped there, and every other clause stands.
 
 ## Context
 

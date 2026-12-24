@@ -304,7 +304,7 @@ def test_migrate_wiki_v2_repairs_backlink_colons_and_summary_on_existing_frontma
 
     new_content = article.read_text(encoding="utf-8")
     assert "[← Back to Index](../INDEX.md)" in new_content
-    assert "- **Field**: Value with colon inside bold." in new_content
+    assert "- **Field**: value with colon inside bold." in new_content
     assert "summary: raw un-sanitized summary" in new_content
 
 

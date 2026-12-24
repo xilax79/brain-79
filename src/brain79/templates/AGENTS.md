@@ -45,6 +45,16 @@
    - Use sentence-style capitalization for all titles, headings (H1, H2, H3), bullet points, and table headers. Capitalize ONLY the first letter of a title or sentence (except proper nouns and acronyms).
    - After a colon (`:`), lowercase following words unless proper nouns/acronyms (`- **Label**: description`).
    - Title Case is prohibited across all documentation artifacts.
+
+## Distillation rules
+- **Synthesis**: the writing agent must synthesize in place or reject append-only process prose, and must never paste raw tool output into living articles.
+- **Governance scope**: decision articles never declare applies_to, and roadmap*.md articles never govern other sections.
+- **Signatures and dates**: render every named public function as a signature with its parameters, and update last_updated in the same commit as the prose.
+- **Close gate**: follow green-close or no close: lint and ci-check strict exit 0 in the same commit as the documentation change.
+
+## Test tiers
+- **Development loops**: run `scripts/dev-test.sh` (or targeted pytest nodes); never run chaos/battle/scale/perf gate-tier tests during development iterations.
+- **Stage gates**: run the full suite via `scripts/gate-test.sh` once at stage-candidate-final, once at meta-review, and in CI; bare `pytest -q` also runs the full suite.
 <!-- brain79:end -->
 
 ## Project notes

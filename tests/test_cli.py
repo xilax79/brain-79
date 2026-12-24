@@ -93,7 +93,7 @@ def test_cli_root_help_mentions_commands() -> None:
 
     assert "update                Update the installed brain79 CLI tool" in ROOT_HELP
     assert "update-project        Upgrade AGENTS.md, SCHEMA.md, and MCP harnesses in this repo" in ROOT_HELP
-    assert "doctor                Run 7-point operational diagnostics and optional --fix" in ROOT_HELP
+    assert "doctor                Run 9-point operational diagnostics and optional --fix" in ROOT_HELP
 
 
 def test_cli_index(capsys: pytest.CaptureFixture[str]) -> None:

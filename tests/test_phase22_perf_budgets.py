@@ -226,8 +226,8 @@ def test_cache_operations_leave_tracked_tree_clean(tmp_path: Path) -> None:
     assert oid_cache.is_file() and fts_db.is_file()
     assert_clean_throughout()
     untracked = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout
-    assert ".brain-79/.cache/content-hashes.json" in untracked, untracked
-    assert ".brain-79/.cache/fts5.sqlite3" in untracked, untracked
+    assert ".brain-79/.cache/content-hashes.json" not in untracked, untracked
+    assert ".brain-79/.cache/fts5.sqlite3" not in untracked, untracked
 
     oid_cache.unlink()
     fts_db.unlink()

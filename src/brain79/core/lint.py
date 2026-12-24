@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import collections
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 import posixpath
 import re
@@ -289,6 +289,13 @@ def collect_wiki_lint_results(
 
     active_schema = load_active_schema(w_root)
     org_issues = lint_organizational(w_root, workspace_index=workspace_index)
+    if active_schema.enforcement == "strict":
+        org_issues = [
+            replace(issue, severity="error")
+            if issue.rule == "documentation_drift_suspected"
+            else issue
+            for issue in org_issues
+        ]
     if active_schema.schema_version > CURRENT_SCHEMA_VERSION:
         org_issues.append(
             OrganizationalIssue(
@@ -387,6 +394,8 @@ def _format_report(
                 line_str = f" line {issue.line}" if issue.line else ""
                 lines.append(f"**ERROR**: `{issue.path}`{line_str}: {issue.message}")
                 lines.append(f"  → {issue.actionable}")
+            if len(org_errors) > MAX_REPORT_ITEMS:
+                lines.append(f"+{len(org_errors) - MAX_REPORT_ITEMS} more")
             lines.append("")
 
         if org_warnings:
@@ -395,6 +404,8 @@ def _format_report(
                 line_str = f" line {issue.line}" if issue.line else ""
                 lines.append(f"**WARN**: `{issue.path}`{line_str}: {issue.message}")
                 lines.append(f"  → {issue.actionable}")
+            if len(org_warnings) > MAX_REPORT_ITEMS:
+                lines.append(f"+{len(org_warnings) - MAX_REPORT_ITEMS} more")
             lines.append("")
 
         if org_infos:
@@ -403,6 +414,8 @@ def _format_report(
                 line_str = f" line {issue.line}" if issue.line else ""
                 lines.append(f"**INFO**: `{issue.path}`{line_str}: {issue.message}")
                 lines.append(f"  → {issue.actionable}")
+            if len(org_infos) > MAX_REPORT_ITEMS:
+                lines.append(f"+{len(org_infos) - MAX_REPORT_ITEMS} more")
             lines.append("")
 
         lines.append("---")
@@ -412,7 +425,7 @@ def _format_report(
     for origin, target in broken_links[:MAX_REPORT_ITEMS]:
         lines.append(f"- {origin} → `{target}`: target not found")
     if len(broken_links) > MAX_REPORT_ITEMS:
-        lines.append(f"... y {len(broken_links) - MAX_REPORT_ITEMS} más ocultos")
+        lines.append(f"... and {len(broken_links) - MAX_REPORT_ITEMS} more")
 
     lines.append("")
     lines.append(f"## [CRITICAL] Namespace Violations ({len(namespace_violations)})")
@@ -420,7 +433,7 @@ def _format_report(
         lines.append(f"- {origin} → `{target}`: invalid namespace")
     if len(namespace_violations) > MAX_REPORT_ITEMS:
         lines.append(
-            f"... y {len(namespace_violations) - MAX_REPORT_ITEMS} más ocultos"
+            f"... and {len(namespace_violations) - MAX_REPORT_ITEMS} more"
         )
 
     lines.append("")
@@ -430,13 +443,13 @@ def _format_report(
     for rel, err in structural_errors[:MAX_REPORT_ITEMS]:
         lines.append(f"- {rel}: {err}")
     if len(structural_errors) > MAX_REPORT_ITEMS:
-        lines.append(f"... y {len(structural_errors) - MAX_REPORT_ITEMS} más ocultos")
+        lines.append(f"... and {len(structural_errors) - MAX_REPORT_ITEMS} more")
 
     lines.append("")
     lines.append(f"## [INFO] Orphans ({len(orphans)})")
     for orphan in orphans[:MAX_REPORT_ITEMS]:
         lines.append(f"- {orphan}")
     if len(orphans) > MAX_REPORT_ITEMS:
-        lines.append(f"... y {len(orphans) - MAX_REPORT_ITEMS} más ocultos")
+        lines.append(f"... and {len(orphans) - MAX_REPORT_ITEMS} more")
 
     return "\n".join(lines)

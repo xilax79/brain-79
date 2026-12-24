@@ -700,21 +700,27 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
 
     # 4. write 3 articles
     def step_4() -> None:
+        from datetime import datetime, timezone
+
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         write_article(
             "features/payments.md",
-            "---\ntype: feature\nsummary: Payment processing gateway\nstatus: shipped\nversion: 1.0.0\nlast_updated: 2026-11-17\napplies_to:\n  - src/payments.py\n---\n\n# Feature — Payments\n\n## Overview\nPayment processing.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
+            f"---\ntype: feature\nsummary: Payment processing gateway\nstatus: shipped\nversion: 1.0.0\nlast_updated: {today}\napplies_to:\n  - src/payments.py\n---\n\n# Feature — Payments\n\n## Overview\nPayment processing.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
             wiki_root=w_root,
         )
         write_article(
             "architecture/security.md",
-            "---\ntype: architecture\nsummary: Security architecture\nstability: stable\nlast_updated: 2026-11-17\napplies_to:\n  - src/payments.py\n---\n\n# Architecture — Security\n\n## Overview\nSecurity model.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
+            f"---\ntype: architecture\nsummary: Security architecture\nstability: stable\nlast_updated: {today}\napplies_to:\n  - src/payments.py\n---\n\n# Architecture — Security\n\n## Overview\nSecurity model.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
             wiki_root=w_root,
         )
         write_article(
             "decisions/adr-002.md",
-            "---\ntype: decision\nsummary: Payment provider integration\nstatus: accepted\ndeciders: Team\ndate: 2026-11-17\nlast_updated: 2026-11-17\n---\n\n# ADR-002: Payment Gateway\n\n## Status\nAccepted\n\n## Context\nChoosing gateway.\n\n## Decision\nIntegrate Stripe.\n\n## Consequences\nStandardized processing.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
+            f"---\ntype: decision\nsummary: Payment provider integration\nstatus: accepted\ndeciders: Team\ndate: 2026-11-17\nlast_updated: {today}\n---\n\n# ADR-002: Payment Gateway\n\n## Status\nAccepted\n\n## Context\nChoosing gateway.\n\n## Decision\nIntegrate Stripe.\n\n## Consequences\nStandardized processing.\n\n---\n\n[← Volver al Índice](../INDEX.md)\n",
             wiki_root=w_root,
         )
+        # C-1 promotes drift to error in strict tier; drop the bootstrapped
+        # lock so newly written fixture articles use clean timestamp fallback.
+        (w_root / "drift.lock").unlink(missing_ok=True)
         subprocess.run(["git", "add", "."], cwd=ws, check=True, capture_output=True)
         subprocess.run(["git", "commit", "-m", "Commit baseline wiki"], cwd=ws, check=True, capture_output=True)
     execute_step(4, "write_3_articles", step_4)
@@ -842,7 +848,7 @@ def run_archetype_4_lifecycle(ws: Path, perf_factor: float = 1.0) -> list[dict[s
             session_summary="Update prose acknowledging multi-currency",
             edits=[{
                 "path": "features/payments.md",
-                "edits": [{"old_text": "Initial payment processing.", "new_text": "Multi-currency payment processing."}],
+                "edits": [{"old_text": "Initial payment processing.", "new_text": "Multi-currency payment processing via `process_payment(amount, currency)`."}],
             }],
             wiki_root=w_root,
             allow_partial_ripple=True,

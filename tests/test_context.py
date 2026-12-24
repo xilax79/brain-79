@@ -134,8 +134,9 @@ def test_4_empty_extraction_fallback(temp_project: Path) -> None:
 
     with patch("brain79.core.context.ThreadPoolExecutor") as mock_executor:
         report = context_ops.get_context("the in it")
-        assert "⚠️ FALLBACK MODE" in report
-        assert "Keywords detectados: (ninguno)" in report
+        assert "FALLBACK MODE (no valid keywords in query)" in report
+        assert "Keywords detected: (none)" in report
+        assert "## Recent articles (fallback):" in report
         assert "INDEX.md" in report
         mock_executor.assert_not_called()
 
@@ -143,7 +144,7 @@ def test_4_empty_extraction_fallback(temp_project: Path) -> None:
 def test_5_empty_wiki(temp_project: Path) -> None:
     """Test 5: N == 0 (wiki vacía)."""
     result = context_ops.get_context("auth")
-    assert result == "No hay artículos válidos en la wiki para analizar."
+    assert result == "No valid articles found in the wiki."
 
 
 def test_6_file_race_condition(temp_project: Path) -> None:

@@ -1,4 +1,4 @@
-"""Mechanical governance tests for external feature specifications (ADR-019).
+"""Mechanical governance tests for external feature specifications (ADR-019 as amended by ADR-026).
 
 Enforces repository-level specification invariants in CI:
 1. One-way reference boundary: no .brain-79/ article may match specs/ in applies_to.
@@ -127,7 +127,7 @@ def validate_spec_file(
     repo_root: Path,
     is_archived: bool,
 ) -> list[str]:
-    """Validate a single ADR-019 specification file and return a list of violations."""
+    """Validate a single specification file under ADR-019 as amended by ADR-026 and return violations."""
     errors: list[str] = []
     content = spec_path.read_text(encoding="utf-8").replace("\r\n", "\n")
 
@@ -166,6 +166,26 @@ def validate_spec_file(
                 f"{spec_path.name}: active spec in specs/ must have status in {sorted(ACTIVE_SPEC_STATUSES)}, "
                 f"got '{status}' (closed specs must be moved to specs/archive/)."
             )
+
+    # dossier (schema-2 only): pinned literal path by lifecycle location, and the file must exist
+    if is_spec_schema_2:
+        stem = spec_path.name.removesuffix(".md")
+        expected_dossier = (
+            f"specs/archive/{stem}/evidence/dossier.md"
+            if is_archived
+            else f"specs/evidence/{stem}/dossier.md"
+        )
+        dossier = meta.get("dossier")
+        if not isinstance(dossier, str) or not dossier.strip():
+            errors.append(
+                f"{spec_path.name}: schema-2 spec must declare a non-empty string 'dossier' frontmatter field."
+            )
+        elif dossier != expected_dossier:
+            errors.append(
+                f"{spec_path.name}: dossier '{dossier}' must equal '{expected_dossier}' resolved from the repository root."
+            )
+        elif not (repo_root / expected_dossier).is_file():
+            errors.append(f"{spec_path.name}: dossier file '{expected_dossier}' does not exist.")
 
     # related_wiki: must always be relative to .brain-79/ and exist
     for rel_str in _normalize_list(meta.get("related_wiki")):
@@ -292,11 +312,43 @@ def validate_specs_directory(specs_root: Path, *, wiki_root: Path, repo_root: Pa
     all_errors: list[str] = []
     seen_ids: dict[str, str] = {}
 
+    # Evidence predicate (C-19): stems of active specs/*.md files other than TEMPLATE.md.
+    active_evidence_stems: set[str] = set()
+    for spec_file in sorted(specs_root.glob("*.md")):
+        if spec_file.name == "TEMPLATE.md":
+            continue
+        content = spec_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if content.startswith("---\n"):
+            meta, _ = parse_frontmatter(content)
+            if str((meta or {}).get("status", "")).strip().lower() in ACTIVE_SPEC_STATUSES:
+                active_evidence_stems.add(spec_file.name.removesuffix(".md"))
+
     for child in sorted(specs_root.iterdir()):
-        if child.is_dir() and child.name != "archive":
+        if child.name == "evidence":
+            if not child.is_dir():
+                all_errors.append("Path 'specs/evidence' exists but is not a directory.")
+            continue
+        if child.name == "archive":
+            if not child.is_dir():
+                all_errors.append("Path 'specs/archive' exists but is not a directory.")
+            continue
+        if child.is_dir():
             all_errors.append(
-                f"Unexpected subdirectory 'specs/{child.name}/'; only 'specs/archive/' (and 'specs/archive/legacy/') are allowed."
+                f"Unexpected subdirectory 'specs/{child.name}/'; only 'specs/archive/', 'specs/evidence/', and 'specs/archive/legacy/' are allowed."
             )
+
+    evidence_dir = specs_root / "evidence"
+    if evidence_dir.is_dir():
+        for child in sorted(evidence_dir.iterdir()):
+            if not child.is_dir():
+                all_errors.append(
+                    f"Unexpected entry 'specs/evidence/{child.name}' under 'specs/evidence/'; "
+                    "only directories named for active specs are allowed."
+                )
+            elif child.name not in active_evidence_stems:
+                all_errors.append(
+                    f"Orphan evidence directory 'specs/evidence/{child.name}/' matches no active spec."
+                )
 
     archive_dir = specs_root / "archive"
     if archive_dir.is_dir():
@@ -509,6 +561,12 @@ def test_validate_spec_file_accepts_valid_active_and_implemented_specs(tmp_path:
 
     # 3. Archived implemented spec79 schema-2 spec: no ADR-019 legacy fields
     # (related_wiki/target_wiki, R-X.Y, distillation checklist); Verifies cites C-n.
+    # Fixture gains only the dossier field/file required by C-23/C-26 (C-36).
+    schema2_dossier = (
+        tmp_path / "specs" / "archive" / "2026-11-schema2-sample" / "evidence" / "dossier.md"
+    )
+    schema2_dossier.parent.mkdir(parents=True)
+    schema2_dossier.write_text("# Dossier\n", encoding="utf-8")
     schema2_spec = tmp_path / "2026-11-schema2-sample.md"
     schema2_spec.write_text(
         "---\n"
@@ -518,6 +576,7 @@ def test_validate_spec_file_accepts_valid_active_and_implemented_specs(tmp_path:
         "status: implemented\n"
         "owner: maintainer\n"
         "last_updated: 2026-11-21\n"
+        "dossier: specs/archive/2026-11-schema2-sample/evidence/dossier.md\n"
         "frozen_sha256: abc123\n"
         "---\n\n"
         "## Behavioral contract\n\n"
@@ -645,3 +704,240 @@ def test_pattern_targets_specs_catches_relative_hidden_and_broad_globs() -> None
         assert _pattern_targets_specs(forbidden, ws_index), f"Expected forbidden pattern: {forbidden}"
     for allowed in ("src/brain79/core/*.py", ".brain-79/features/*.md", "README.md"):
         assert not _pattern_targets_specs(allowed, ws_index), f"Unexpected match for safe pattern: {allowed}"
+
+
+def _schema2_spec_markdown(*, spec_id: str, status: str, dossier: str | None) -> str:
+    """Build a minimal valid spec79 schema-2 spec; dossier=None omits the field."""
+    dossier_line = f"dossier: {dossier}\n" if dossier is not None else ""
+    return (
+        "---\n"
+        "spec_schema: 2\n"
+        f"spec_id: {spec_id}\n"
+        "title: Schema-2 governance sample\n"
+        f"status: {status}\n"
+        "owner: maintainer\n"
+        "last_updated: 2026-11-21\n"
+        f"{dossier_line}"
+        "frozen_sha256: abc123\n"
+        "---\n\n"
+        "## Behavioral contract\n\n"
+        "- **C-1**: WHEN invoked, THE system SHALL emit deterministic output.\n\n"
+        "## Acceptance criteria (Given / When / Then)\n\n"
+        "### AC-1 — Happy path\n"
+        "- **Verifies**: C-1\n"
+        "- **Method**: `inspection`\n"
+        "- **Test ref**: `inspection`\n"
+    )
+
+
+def _tmp_wiki(tmp_path: Path) -> Path:
+    wiki = tmp_path / ".brain-79"
+    (wiki / "features").mkdir(parents=True)
+    (wiki / "features" / "existing.md").write_text("# Existing\n", encoding="utf-8")
+    return wiki
+
+
+@pytest.mark.parametrize("status", ["draft", "approved", "in_progress"])
+def test_governance_allows_evidence_dir_for_active_schema2_spec(tmp_path: Path, status: str) -> None:
+    """A matched specs/evidence/<stem>/ directory for an active schema-2 spec is accepted."""
+    wiki = _tmp_wiki(tmp_path)
+    specs = tmp_path / "specs"
+    (specs / "evidence" / "2026-11-evidence-sample").mkdir(parents=True)
+    (specs / "evidence" / "2026-11-evidence-sample" / "dossier.md").write_text("# Dossier\n", encoding="utf-8")
+    (specs / "2026-11-evidence-sample.md").write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-evidence-sample",
+            status=status,
+            dossier="specs/evidence/2026-11-evidence-sample/dossier.md",
+        ),
+        encoding="utf-8",
+    )
+    assert validate_specs_directory(specs, wiki_root=wiki, repo_root=tmp_path) == []
+
+
+def test_governance_rejects_orphan_evidence_dir(tmp_path: Path) -> None:
+    """An evidence child matching no active spec is reported by name."""
+    wiki = _tmp_wiki(tmp_path)
+    specs = tmp_path / "specs"
+    (specs / "evidence" / "orphan-dir").mkdir(parents=True)
+    errors = validate_specs_directory(specs, wiki_root=wiki, repo_root=tmp_path)
+    assert any("specs/evidence/orphan-dir" in e for e in errors), errors
+
+
+def test_governance_rejects_stray_file_under_evidence(tmp_path: Path) -> None:
+    """A regular file directly under specs/evidence/ is reported by name."""
+    wiki = _tmp_wiki(tmp_path)
+    specs = tmp_path / "specs"
+    (specs / "evidence").mkdir(parents=True)
+    (specs / "evidence" / "loose.txt").write_text("stray\n", encoding="utf-8")
+    errors = validate_specs_directory(specs, wiki_root=wiki, repo_root=tmp_path)
+    assert any("specs/evidence/loose.txt" in e for e in errors), errors
+
+
+def test_governance_requires_active_schema2_dossier_file(tmp_path: Path) -> None:
+    """An active schema-2 spec whose dossier file is absent fails; creating it clears the error."""
+    wiki = _tmp_wiki(tmp_path)
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="approved",
+            dossier="specs/evidence/2026-11-dossier-sample/dossier.md",
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False)
+    assert any("2026-11-dossier-sample.md" in e for e in errors), errors
+    dossier_file = tmp_path / "specs" / "evidence" / "2026-11-dossier-sample" / "dossier.md"
+    dossier_file.parent.mkdir(parents=True)
+    dossier_file.write_text("# Dossier\n", encoding="utf-8")
+    assert validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False) == []
+
+
+def test_governance_rejects_missing_dossier_field(tmp_path: Path) -> None:
+    """An active schema-2 spec without a dossier field fails naming the spec."""
+    wiki = _tmp_wiki(tmp_path)
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="approved",
+            dossier=None,
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors
+
+
+def test_governance_rejects_wrong_active_dossier_path(tmp_path: Path) -> None:
+    """An active schema-2 spec declaring a wrong dossier path fails even when that file exists."""
+    wiki = _tmp_wiki(tmp_path)
+    wrong_file = tmp_path / "specs" / "evidence" / "elsewhere" / "dossier.md"
+    wrong_file.parent.mkdir(parents=True)
+    wrong_file.write_text("# Dossier\n", encoding="utf-8")
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="approved",
+            dossier="specs/evidence/elsewhere/dossier.md",
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors
+
+
+def test_governance_rejects_wrong_archived_dossier_path(tmp_path: Path) -> None:
+    """An archived schema-2 spec declaring a wrong dossier path fails even when that file exists."""
+    wiki = _tmp_wiki(tmp_path)
+    wrong_file = tmp_path / "specs" / "evidence" / "2026-11-dossier-sample" / "dossier.md"
+    wrong_file.parent.mkdir(parents=True)
+    wrong_file.write_text("# Dossier\n", encoding="utf-8")
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="implemented",
+            dossier="specs/evidence/2026-11-dossier-sample/dossier.md",
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=True)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors
+
+
+def test_governance_rejects_missing_archived_dossier_file(tmp_path: Path) -> None:
+    """An archived schema-2 spec declaring the archive dossier path fails while that file is absent."""
+    wiki = _tmp_wiki(tmp_path)
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="implemented",
+            dossier="specs/archive/2026-11-dossier-sample/evidence/dossier.md",
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=True)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors
+
+
+def test_governance_rejects_evidence_path_not_directory(tmp_path: Path) -> None:
+    """A regular file at specs/evidence or specs/archive is reported naming that path."""
+    wiki = _tmp_wiki(tmp_path)
+    specs_evidence_file = tmp_path / "tree-evidence" / "specs"
+    specs_evidence_file.mkdir(parents=True)
+    (specs_evidence_file / "evidence").write_text("not a directory\n", encoding="utf-8")
+    errors_evidence = validate_specs_directory(specs_evidence_file, wiki_root=wiki, repo_root=tmp_path)
+    assert any("specs/evidence" in e for e in errors_evidence), errors_evidence
+
+    specs_archive_file = tmp_path / "tree-archive" / "specs"
+    specs_archive_file.mkdir(parents=True)
+    (specs_archive_file / "archive").write_text("not a directory\n", encoding="utf-8")
+    errors_archive = validate_specs_directory(specs_archive_file, wiki_root=wiki, repo_root=tmp_path)
+    assert any("specs/archive" in e for e in errors_archive), errors_archive
+
+
+def test_governance_docstrings_name_amended_contract() -> None:
+    """Module and validate_spec_file docstrings name ADR-019 as amended by ADR-026."""
+    assert "ADR-019 as amended by ADR-026" in (__doc__ or "")
+    assert "ADR-019 as amended by ADR-026" in (validate_spec_file.__doc__ or "")
+
+
+def test_governance_top_level_rejection_message_names_permitted_set(tmp_path: Path) -> None:
+    """The top-level subdirectory rejection names the path and the permitted set."""
+    wiki = _tmp_wiki(tmp_path)
+    specs = tmp_path / "specs"
+    (specs / "drafts").mkdir(parents=True)
+    errors = "\n".join(validate_specs_directory(specs, wiki_root=wiki, repo_root=tmp_path))
+    assert "specs/drafts/" in errors
+    assert "specs/archive/" in errors
+    assert "specs/evidence/" in errors
+    assert "specs/archive/legacy/" in errors
+
+
+@pytest.mark.parametrize(
+    "dossier_value",
+    ['""', '"   "', "null", "[specs/evidence/2026-11-dossier-sample/dossier.md]"],
+)
+def test_governance_rejects_non_string_dossier_values(tmp_path: Path, dossier_value: str) -> None:
+    """Empty, whitespace, null, and list dossier values are rejected naming the spec."""
+    wiki = _tmp_wiki(tmp_path)
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="approved",
+            dossier=dossier_value,
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("path_kind", ["dot_slash", "absolute"])
+def test_governance_rejects_nonliteral_dossier_paths(tmp_path: Path, path_kind: str) -> None:
+    """./-prefixed and absolute dossier paths are rejected even when they resolve correctly."""
+    wiki = _tmp_wiki(tmp_path)
+    dossier_file = tmp_path / "specs" / "evidence" / "2026-11-dossier-sample" / "dossier.md"
+    dossier_file.parent.mkdir(parents=True)
+    dossier_file.write_text("# Dossier\n", encoding="utf-8")
+    dossier_value = (
+        "./specs/evidence/2026-11-dossier-sample/dossier.md"
+        if path_kind == "dot_slash"
+        else str(dossier_file)
+    )
+    spec_path = tmp_path / "2026-11-dossier-sample.md"
+    spec_path.write_text(
+        _schema2_spec_markdown(
+            spec_id="SPEC-202611-dossier-sample",
+            status="approved",
+            dossier=dossier_value,
+        ),
+        encoding="utf-8",
+    )
+    errors = validate_spec_file(spec_path, wiki_root=wiki, repo_root=tmp_path, is_archived=False)
+    assert any("2026-11-dossier-sample.md" in e and "dossier" in e for e in errors), errors

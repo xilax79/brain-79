@@ -329,7 +329,7 @@ def test_include_desktop_never_touches_gemini_config(tmp_path: Path, monkeypatch
 
 
 def test_agents_manifest_size_and_compatibility_anchors() -> None:
-    """Test AGENTS.md template size is <= 6500 bytes and preserves all compatibility anchors."""
+    """Test AGENTS.md template size is <= 6800 bytes and preserves all compatibility anchors."""
     from importlib import resources
 
     pkg_templates = resources.files("brain79.templates")
@@ -337,7 +337,8 @@ def test_agents_manifest_size_and_compatibility_anchors() -> None:
 
     # Size cap requirement
     size_bytes = len(template_raw.encode("utf-8"))
-    assert size_bytes <= 6500, f"AGENTS.md size {size_bytes} exceeds 6500 byte limit"
+    # Cap raised 6500 -> 6800 for the test-tiers section (dev/gate tiering); anchors unchanged below.
+    assert size_bytes <= 6800, f"AGENTS.md size {size_bytes} exceeds 6800 byte limit"
 
     # Compatibility anchors
     assert "<!-- brain79:start v{{VERSION}} -->" in template_raw

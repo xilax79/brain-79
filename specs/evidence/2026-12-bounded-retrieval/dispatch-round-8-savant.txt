@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer in a scoped cycle (pass 1 scope) for SPEC-202612-bounded-retrieval. Your worktree is already reset to the patched spec commit; review the current spec and dossier only.
+
+Scope restriction: review ONLY the C-11 anchor-baseline alignment patch (diff specs/2026-12-bounded-retrieval.md against git commit 6d5e7b6d351459eafa232dda4e90dbefdbca3881) and its interaction with C-13. The scoped-cycle escalation decision is recorded in the dossier Amendments; a major outside this alignment escalates the cycle, so flag provenance precisely.
+
+Budget 10 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by SP-<n> | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-round-8-savant.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

@@ -1,0 +1,11 @@
+You are the independent adversarial spec reviewer for Lane B, pass 1 (priced protocol, budget 10: blocker 4, major 2, minor 0).
+
+Read these in full:
+- ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/2026-12-e7-residual-remediation.md
+- ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/evidence/2026-12-e7-residual-remediation/dossier.md
+- ~/.agents/skills/spec79/references/spec-rubric.md
+- every context_refs path named in the spec frontmatter, and the shared scope at ~/Documents/GitHub/brain-79/.squad/wiki-quality-plan-2026-12/brief-e7-shared-scope.md
+
+Review the schema-2 contract against the rubric, verifying every path:line claim against the current code. Check two-implementers-diverge, one behavior per C item, decidable constants, traceability (every C verified by an AC, every AC assigned to exactly one slice), contradictions with current code and ADRs, scope creep against Invariants, and hidden assumptions. Any finding that changes decidable behavior is at least major and must carry a Witness of the form `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Minors are non-decidable prose only; list them separately without credit cost.
+
+Write your round report to ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/evidence/2026-12-e7-residual-remediation/review-round-1.md with one findings table (ID | Severity | Provenance | Location | Evidence | Required change) and one final line `PASS` or `CHANGES`. Keep blockers+majors within budget 10. Do not edit the spec or dossier. Follow the Orca worker preamble and finish with worker_done.

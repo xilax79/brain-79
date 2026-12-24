@@ -4,10 +4,10 @@ summary: "enforce sentence case first across all documentation, headings, lists,
 status: accepted
 deciders: Team
 date: 2026-11-05
-last_updated: 2026-11-05
+last_updated: 2026-12-23
 ---
 
-# ADR-015: Sentence case first policy for documentation and wiki generation
+# ADR-015 — Sentence case first policy for documentation and wiki generation
 
 ## Status
 

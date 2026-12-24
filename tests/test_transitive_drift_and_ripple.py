@@ -1132,8 +1132,8 @@ Mod overview.
     assert "changed public signature for 'def execute'" in desc
 
 
-def test_ac_b3_orient_returns_all_seven_signal1_articles_untruncated(tmp_path: Path) -> None:
-    """AC-B3: Complete governing context reading without top_n truncation, working tree auto-binding, and 64k manifest."""
+def test_ac_b3_orient_returns_bounded_signal1_articles(tmp_path: Path) -> None:
+    """AC-B3 (superseded by bounded retrieval): at most 4 ranked articles surface at max_articles=4, working tree auto-binding, and 64k manifest."""
     repo = tmp_path / "repo"
     repo.mkdir()
     wiki = repo / ".brain-79"
@@ -1200,14 +1200,17 @@ ADR {j} decision.
     from brain79.core.orient import orient
 
     # 1. Calling orient with explicit paths and max_articles=4:
-    # Must inline ALL 7 Signal 1 articles + 2 Signal 3 ADRs (9 total, 0 dropped by max_articles=4)
+    # Seven Signal 1 articles plus two linked ADRs surface at most 4 ranked
+    # articles within the hard cap (signal-1 features rank above expansions).
     touch_paths = [f"src/mod{i}.py" for i in range(1, 8)]
     orient_out = orient(task="Refactor all modules", paths=touch_paths, max_articles=4, wiki_root=wiki)
 
-    for i in range(1, 8):
+    assert orient_out.count("=== Article:") + orient_out.count("- **`features/") + orient_out.count("- **`decisions/") <= 4
+    for i in range(1, 5):
         assert f"Article: features/feat{i}.md" in orient_out
-    assert "Article: decisions/adr-001.md" in orient_out
-    assert "Article: decisions/adr-002.md" in orient_out
+    assert "Article: features/feat5.md" not in orient_out
+    assert "Article: decisions/adr-001.md" not in orient_out
+    assert "Article: decisions/adr-002.md" not in orient_out
 
     # 2. Unconditional working-tree path discovery (task=None, paths=None)
     # Modify all 7 code files in working tree
@@ -1215,10 +1218,12 @@ ADR {j} decision.
         (src / f"mod{i}.py").write_text(f"def func_{i}(): return {i * 10}\n", encoding="utf-8")
 
     orient_dirty = orient(task=None, paths=None, max_articles=4, wiki_root=wiki)
-    for i in range(1, 8):
+    assert orient_dirty.count("=== Article:") + orient_dirty.count("- **`features/") + orient_dirty.count("- **`decisions/") <= 4
+    for i in range(1, 5):
         assert f"Article: features/feat{i}.md" in orient_dirty
-    assert "Article: decisions/adr-001.md" in orient_dirty
-    assert "Article: decisions/adr-002.md" in orient_dirty
+    assert "Article: features/feat5.md" not in orient_dirty
+    assert "Article: decisions/adr-001.md" not in orient_dirty
+    assert "Article: decisions/adr-002.md" not in orient_dirty
     assert "Documentation Drift Alerts" in orient_dirty
     assert "[DIRECT]" in orient_dirty
     assert "Documentation Drift Suspected" in orient_dirty
@@ -2044,7 +2049,7 @@ def test_golden_wiki_blueprint_verification() -> None:
 
 
 def test_ac_e6_lint_strict_non_blocking_on_dirty_code_tree(tmp_path: Path) -> None:
-    """AC-E6: Dirty code files emit info severity (non-blocking in strict mode), while unanchored emits warning."""
+    """AC-E6: Dirty code files emit info severity (non-blocking in balanced mode), while unanchored emits warning."""
     proj = tmp_path / "proj"
     proj.mkdir()
     wiki = proj / ".brain-79"
@@ -2070,6 +2075,17 @@ def test_ac_e6_lint_strict_non_blocking_on_dirty_code_tree(tmp_path: Path) -> No
 
     from brain79.core.migration import migrate_wiki
     migrate_wiki(wiki, dry_run=False)
+    # C-1 promotes drift to error only in strict tier; this E6 confinement fixture
+    # exercises the info-severity non-blocking contract in balanced tier.
+    from brain79.core.frontmatter import clear_schema_cache
+
+    schema_path = wiki / "SCHEMA.md"
+    schema_path.write_text(
+        schema_path.read_text(encoding="utf-8").replace("enforcement: strict", "enforcement: balanced", 1),
+        encoding="utf-8",
+        newline="\n",
+    )
+    clear_schema_cache()
 
     subprocess.run(["git", "add", "."], cwd=str(proj), check=True, capture_output=True)
     subprocess.run(["git", "commit", "-m", "Clean baseline"], cwd=str(proj), check=True, capture_output=True)

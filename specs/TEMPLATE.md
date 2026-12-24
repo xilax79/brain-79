@@ -118,6 +118,8 @@ Plan all living manuals affected by new or modified files (newly created source 
 
 ## Verification gate
 
+During development cycles, run targeted pytest nodes or `bash scripts/dev-test.sh`; run the full suite only here, in the final verification list, via `bash scripts/gate-test.sh` once at stage-candidate-final, once at meta-review, and in CI (bare `uv run pytest -q` also runs the full suite); chaos/battle/scale/perf tests are gate-tier by definition and never run during development iterations.
+
 All commands must pass with exit code `0` before transitioning status to `implemented`:
 
 ```bash

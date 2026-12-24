@@ -546,7 +546,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
         )
         parser.add_argument("task", help="Task or topic description")
         parser.add_argument(
-            "--top-n", type=int, default=3, help="Maximum number of relevant articles to return (default: 3)"
+            "--top-n", type=int, default=3, help="Maximum number of articles to return (default: 3, including linked decisions)"
         )
         parser.add_argument(
             "--paths",
@@ -737,7 +737,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             "--max-articles",
             type=int,
             default=4,
-            help="Maximum number of governing articles to inline (default: 4)",
+            help="Maximum number of governing articles to return (default: 4, including linked decisions)",
         )
         parser.add_argument(
             "--agent-id",
@@ -893,7 +893,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
     elif cmd == "doctor":
         parser = argparse.ArgumentParser(
             prog="brain79 doctor",
-            description="Run 7-point operational diagnostic checks and optionally auto-repair defects.",
+            description="Run 9-point operational diagnostic checks and optionally auto-repair defects.",
         )
         parser.add_argument(
             "--project-root",
@@ -1102,7 +1102,7 @@ def dispatch_cmd(cmd: str, sub_args: Sequence[str]) -> int:
             "--max-articles",
             type=_positive_int,
             default=4,
-            help="Maximum number of governing articles to inline in orient() simulation (default: 4)",
+            help="Maximum number of governing articles to return in orient() simulation (default: 4, including linked decisions)",
         )
         parsed = parser.parse_args(sub_args)
 

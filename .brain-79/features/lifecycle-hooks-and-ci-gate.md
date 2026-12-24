@@ -2,7 +2,7 @@
 type: feature
 summary: "read-only CI governance PR gate, composite GitHub Action, legacy_frontmatter_digest lint advisory, and cross-platform passive lifecycle hook runtime"
 status: shipped
-version: 0.20.0
+version: 0.23.0
 applies_to:
   - src/brain79/core/ci_check.py
   - action.yml
@@ -12,7 +12,7 @@ related:
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/team-collaboration-and-onboarding.md
   - features/cli.md
-last_updated: 2026-12-18
+last_updated: 2026-12-22
 ---
 
 # Feature — Passive lifecycle hooks and CI PR gate
@@ -23,7 +23,7 @@ The passive lifecycle hooks and CI PR gate subsystem provides a read-only CI gov
 
 ## CI governance and PR gate (`run_ci_check`)
 
-`run_ci_check()` executes inside `project_context()` with `persist=False` cache hydration using a single shared `WorkspaceIndex`:
+`run_ci_check(project_root, wiki_root, *, base_ref, ...)` executes inside `project_context()` with `persist=False` cache hydration using a single shared `WorkspaceIndex`, evaluating drift over the diff-scoped union of changed files and their ripple closure (with full-corpus fallback when no base is available):
 
 1. **Diff range resolution**: uses `git_diff_range_names()` when `--base` is provided, falls back to `git_dirty_paths()` or `GITHUB_BASE_REF` (`origin/<base>` -> `<base>` -> `shallow_fallback`), and degrades gracefully in non-Git directories.
 2. **Metadata exclusion**: `_EPHEMERAL_WIKI_FILES` (`ci_check.py`) excludes `drift.lock` and all `is_index_path()` files (`INDEX.md`, `<section>/INDEX*.md`) alongside `.navigation_registry.json` and `.drift_manifest.json` so lockfile or index updates never trigger false `impacted_articles`.

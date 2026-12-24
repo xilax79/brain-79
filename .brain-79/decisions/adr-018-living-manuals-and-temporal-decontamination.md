@@ -6,10 +6,10 @@ date: 2026-11-13
 deciders:
   - Lead Architect
   - Core Engineering Team
-last_updated: 2026-11-13
+last_updated: 2026-12-23
 ---
 
-# Decision — ADR-018: Living manuals, temporal decontamination, and the three-class document ontology
+# ADR-018 — Living manuals, temporal decontamination, and the three-class document ontology
 
 ## Status
 

@@ -2,6 +2,7 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from brain79 import __version__
 from brain79.config import get_project_root, get_wiki_root
 from brain79.core.frontmatter import (
     CURRENT_SCHEMA_VERSION,
+    FrontmatterError,
     SchemaConfigError,
     assert_schema_writable,
     load_active_schema,
@@ -93,6 +95,83 @@ def _format_ast_guard_summary(caps: dict[str, Any], polyglot_languages: tuple[st
     return f"{summary}."
 
 
+_CANONICAL_SCHEMA_KEYS: frozenset[str] = frozenset(
+    {
+        "profile",
+        "schema_version",
+        "index_layout",
+        "unknown_key_policy",
+        "enforcement",
+        "foundational_anchor_severity",
+        "coverage_exclude",
+    }
+)
+
+
+def _load_template_schema_text() -> str:
+    """Return the bundled software SCHEMA.md template text."""
+    from importlib import resources
+
+    return (resources.files("brain79.templates") / "SCHEMA.md").read_text(encoding="utf-8")
+
+
+def _schema_key_divergences(repo_meta: dict[str, Any], template_meta: dict[str, Any]) -> list[str]:
+    """Name canonical SCHEMA keys whose presence differs from the template (C-27)."""
+    messages: list[str] = []
+    repo_keys = set(repo_meta) & _CANONICAL_SCHEMA_KEYS
+    template_keys = set(template_meta) & _CANONICAL_SCHEMA_KEYS
+    for key in sorted(template_keys - repo_keys):
+        messages.append(f"SCHEMA.md is missing canonical key '{key}' declared by the template")
+    for key in sorted(repo_keys - template_keys):
+        messages.append(f"SCHEMA.md canonical key '{key}' is absent from the template")
+    return messages
+
+
+def _quick_nav_enum_cells(schema_text: str) -> dict[str, str]:
+    """Map quick-navigation directory cells to whitespace-normalized Allowed Enums cells.
+
+    Only rows inside the Quick navigation section are parsed; scanning stops
+    at the next heading so later extension tables cannot shadow real rows.
+    """
+    cells: dict[str, str] = {}
+    in_quick_nav = False
+    for line in schema_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            if stripped.startswith("##") and "quick navigation" in stripped.lower():
+                in_quick_nav = True
+            elif in_quick_nav:
+                break
+            continue
+        if not in_quick_nav or not stripped.startswith("|"):
+            continue
+        parts = stripped.split("|")
+        if len(parts) < 6:
+            continue
+        directory = parts[1].strip().strip("`").strip()
+        if not directory or directory == "Directory" or set(directory) <= {"-", ":"}:
+            continue
+        if set(parts[2].strip()) <= {"-", ":"}:
+            continue
+        cells[directory] = " ".join(parts[4].split())
+    return cells
+
+
+def _schema_enum_divergences(repo_text: str, template_text: str) -> list[str]:
+    """Name directories whose Allowed Enums cell differs from the template (C-28)."""
+    repo_cells = _quick_nav_enum_cells(repo_text)
+    template_cells = _quick_nav_enum_cells(template_text)
+    messages: list[str] = []
+    for directory in sorted(set(repo_cells) & set(template_cells)):
+        if repo_cells[directory] != template_cells[directory]:
+            field_match = re.match(r"\s*`?([^`:]+)`?\s*:", template_cells[directory])
+            field_label = field_match.group(1).strip() if field_match else "Allowed Enums"
+            messages.append(
+                f"SCHEMA.md 'Allowed Enums' cell for directory '{directory}' field '{field_label}' diverges from template"
+            )
+    return messages
+
+
 def run_doctor(
     project_root: Path | None = None,
     wiki_root: Path | None = None,
@@ -101,7 +180,7 @@ def run_doctor(
     include_desktop: bool = False,
     format: str = "text",
 ) -> DoctorReport:
-    """Run 7-point operational diagnostic checks and optionally auto-repair defects."""
+    """Run 9-point operational diagnostic checks and optionally auto-repair defects."""
     if wiki_root is not None:
         w_root = wiki_root.resolve()
     elif project_root is not None:
@@ -364,6 +443,38 @@ def run_doctor(
         protocol_msg.append(sw.rstrip("."))
         if not protocol_act:
             protocol_act = "Set 'enforcement' in .brain-79/SCHEMA.md to 'strict', 'balanced', or 'advisory'."
+
+    # Canonical SCHEMA parity vs template (C-27/C-28): software profile and
+    # equal schema_version gate only; folded into protocol_sync, no extra check.
+    if schema_for_proto.profile == "software" and schema_file.is_file():
+        try:
+            _repo_text = schema_file.read_text(encoding="utf-8")
+            _repo_meta, _ = parse_frontmatter(_repo_text)
+            _template_text = _load_template_schema_text()
+            _template_meta, _ = parse_frontmatter(_template_text)
+            _repo_ver = _repo_meta.get("schema_version", 1)
+            _template_ver = _template_meta.get("schema_version", 1)
+            if (
+                not isinstance(_repo_ver, bool)
+                and not isinstance(_template_ver, bool)
+                and int(_repo_ver) == int(_template_ver)
+            ):
+                _key_divergences = _schema_key_divergences(_repo_meta, _template_meta)
+                _enum_divergences = _schema_enum_divergences(_repo_text, _template_text)
+                for _divergence in _key_divergences + _enum_divergences:
+                    if protocol_status != "error":
+                        protocol_status = "warning"
+                    protocol_msg.append(_divergence)
+                if not protocol_act and _key_divergences:
+                    protocol_act = "Run 'brain79 update-project' to sync SCHEMA.md with the template."
+                elif not protocol_act and _enum_divergences:
+                    protocol_act = (
+                        "Align the diverging 'Allowed Enums' cell in .brain-79/SCHEMA.md "
+                        "manually to the bundled template value."
+                    )
+        except (FrontmatterError, OSError, TypeError, ValueError) as exc:
+            protocol_status = "error"
+            protocol_msg.append(f"Could not evaluate SCHEMA.md template parity: {exc}")
 
     if schema_for_proto.schema_version > CURRENT_SCHEMA_VERSION:
         checks.append(
@@ -720,24 +831,53 @@ def run_doctor(
                 if f"{wiki_rel}/{name}" in tracked_files
             ]
             drift_lock_ignored = git_check_ignore(p_root, drift_lock_rel, timeout=5.0)
+            tracked_cache = sorted(
+                f for f in tracked_files if f.startswith(f"{wiki_rel}/.cache/")
+            )
+            gi_path = w_root / ".gitignore"
+            gi_lines = (
+                [ln.strip() for ln in gi_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                if gi_path.is_file()
+                else []
+            )
+            cache_entry_missing = ".cache/" not in gi_lines
 
+            derived_messages: list[str] = []
+            derived_actionables: list[str] = []
             if tracked_derived:
                 rm_cmd = "git rm --cached " + " ".join(tracked_derived)
-                checks.append(
-                    DoctorCheck(
-                        category="derived_state_tracking",
-                        status="warning",
-                        message=f"Derived JSON cache(s) tracked in Git: {', '.join(tracked_derived)}.",
-                        actionable=f"Untrack derived caches with '{rm_cmd}' and run 'brain79 update-project' to sync .brain-79/.gitignore.",
-                    )
+                derived_messages.append(
+                    f"Derived JSON cache(s) tracked in Git: {', '.join(tracked_derived)}; .cache/ paths tracked: {', '.join(tracked_cache) if tracked_cache else 'none'}."
                 )
-            elif drift_lock_ignored:
+                derived_actionables.append(
+                    f"Untrack derived caches with '{rm_cmd}' and run 'brain79 update-project' to sync .brain-79/.gitignore."
+                )
+            elif tracked_cache:
+                derived_messages.append(
+                    f"Derived cache path(s) tracked in Git under '{wiki_rel}/.cache/': {', '.join(tracked_cache)}."
+                )
+                derived_actionables.append(
+                    f"Untrack derived caches with 'git rm --cached {' '.join(tracked_cache)}' and run 'brain79 update-project' to sync .brain-79/.gitignore."
+                )
+            if drift_lock_ignored:
+                derived_messages.append(
+                    f"Tracked drift lockfile '{drift_lock_rel}' is currently git-ignored."
+                )
+                derived_actionables.append(
+                    "Run 'brain79 update-project' or 'brain79 doctor --fix' to place '!drift.lock' after '*.lock' in .brain-79/.gitignore."
+                )
+            if cache_entry_missing:
+                derived_messages.append("'.brain-79/.cache/' entry is missing from .brain-79/.gitignore.")
+                derived_actionables.append(
+                    "Run 'brain79 update-project' or 'brain79 doctor --fix' to add '.cache/' to .brain-79/.gitignore."
+                )
+            if derived_messages:
                 checks.append(
                     DoctorCheck(
                         category="derived_state_tracking",
                         status="warning",
-                        message=f"Tracked drift lockfile '{drift_lock_rel}' is currently git-ignored.",
-                        actionable="Run 'brain79 update-project' or 'brain79 doctor --fix' to place '!drift.lock' after '*.lock' in .brain-79/.gitignore.",
+                        message=" ".join(derived_messages),
+                        actionable=" ".join(dict.fromkeys(derived_actionables)),
                     )
                 )
             else:
@@ -762,13 +902,25 @@ def run_doctor(
             gi_lines = [ln.strip() for ln in gi_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
             last_star_lock = max((i for i, ln in enumerate(gi_lines) if ln == "*.lock"), default=-1)
             last_neg_drift = max((i for i, ln in enumerate(gi_lines) if ln == "!drift.lock"), default=-1)
+            nongit_messages: list[str] = []
+            nongit_actionables: list[str] = []
             if last_star_lock != -1 and last_neg_drift <= last_star_lock:
+                nongit_messages.append(".brain-79/.gitignore is missing '!drift.lock' after '*.lock'.")
+                nongit_actionables.append(
+                    "Run 'brain79 update-project' or 'brain79 doctor --fix' to sync .brain-79/.gitignore."
+                )
+            if ".cache/" not in gi_lines:
+                nongit_messages.append("'.brain-79/.cache/' entry is missing from .brain-79/.gitignore.")
+                nongit_actionables.append(
+                    "Run 'brain79 update-project' or 'brain79 doctor --fix' to add '.cache/' to .brain-79/.gitignore."
+                )
+            if nongit_messages:
                 checks.append(
                     DoctorCheck(
                         category="derived_state_tracking",
                         status="warning",
-                        message=".brain-79/.gitignore is missing '!drift.lock' after '*.lock'.",
-                        actionable="Run 'brain79 update-project' or 'brain79 doctor --fix' to sync .brain-79/.gitignore.",
+                        message=" ".join(nongit_messages),
+                        actionable=" ".join(dict.fromkeys(nongit_actionables)),
                     )
                 )
             else:

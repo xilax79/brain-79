@@ -13,14 +13,14 @@ related:
   - features/transitive-drift-and-ripple-guards.md
   - features/session-triage-and-research-persistence.md
   - topics/phase-18-scale-benchmark-results.md
-last_updated: 2026-12-16
+last_updated: 2026-12-22
 ---
 
 # Feature — Hot-path performance engine (FTS5 Signal 2)
 
 ## Overview
 
-Phase 22 makes per-operation cost follow the diff and the query instead of the repository size. This article governs the Signal 2 slice: a derived-state SQLite FTS5 index replaces field-weighted TF-IDF for keyword ranking in `rank_context_articles()` whenever the index is present and fresh. Signal 1 path binding (`+100.0` per `applies_to` match) and Signal 3 ADR expansion are unchanged, and Signal 1 dominance is preserved exactly.
+Phase 22 makes per-operation cost follow the diff and the query instead of the repository size. This article governs the Signal 2 slice: a derived-state SQLite FTS5 index replaces field-weighted TF-IDF for keyword ranking in `rank_context_articles()` whenever the index is present and fresh. Signal 1 path binding (`+100.0` per `applies_to` match) is unchanged, Signal 3 ADR expansion is now weighted and capped inside the same hard cap (ADR-027), and Signal 1 dominance is preserved exactly.
 
 `allow_overlapping_governance: true` is intentional: `context.py` is already governed by `features/transitive-drift-and-ripple-guards.md` (Signal 1/3 ownership) and `features/session-triage-and-research-persistence.md`. This article owns only the Phase 22 Signal 2 engine aspect (`fts_index.py` plus the BM25 branch in `context.py`), per the spec wiki impact map.
 

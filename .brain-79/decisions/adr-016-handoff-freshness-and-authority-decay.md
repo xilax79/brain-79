@@ -4,10 +4,10 @@ summary: treat handoffs as perishable transition notes with authority decaying b
 status: superseded
 deciders: Team
 date: 2026-11-05
-last_updated: 2026-12-18
+last_updated: 2026-12-23
 ---
 
-# ADR-016: Handoff freshness, provenance, and authority decay
+# ADR-016 — Handoff freshness, provenance, and authority decay
 
 ## Status
 

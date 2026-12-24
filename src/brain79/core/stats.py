@@ -278,6 +278,7 @@ def compute_stats(
                 art_type = "unknown"
 
             is_active = (status not in non_active_statuses) and (stability not in _INACTIVE_STABILITY)
+            pattern_active = status not in INACTIVE_STATUSES and stability not in INACTIVE_STATUSES
             over_limit = (art_type not in _IMMUTABLE_ARTICLE_TYPES) and (
                 f_bytes > MAX_ARTICLE_BYTES or f_lines > MAX_ARTICLE_LINES
             )
@@ -285,6 +286,7 @@ def compute_stats(
             total_articles += 1
             if is_active:
                 active_articles += 1
+            if pattern_active:
                 if isinstance(applies_to_raw, list):
                     active_patterns.extend(str(item) for item in applies_to_raw if str(item).strip())
                 elif isinstance(applies_to_raw, str) and applies_to_raw.strip():
@@ -360,15 +362,15 @@ def compute_stats(
         except ValueError:
             wiki_rel = ".brain-79"
 
-        non_wiki_files = sorted(
-            p for p in ws.all_paths if p != wiki_rel and not p.startswith(f"{wiki_rel}/")
-        )
-        total_workspace_files = len(non_wiki_files)
+        from brain79.core.lint_organizational import _coverage_candidate_paths
+
+        universe_files = _coverage_candidate_paths(ws, active_schema, wiki_rel)
+        total_workspace_files = len(universe_files)
 
         unique_patterns = list(dict.fromkeys(active_patterns))
         governed_set: set[str] = set()
-        if unique_patterns and non_wiki_files:
-            for cand in non_wiki_files:
+        if unique_patterns and universe_files:
+            for cand in universe_files:
                 for pat in unique_patterns:
                     if match_applies_to_pattern(
                         pat,

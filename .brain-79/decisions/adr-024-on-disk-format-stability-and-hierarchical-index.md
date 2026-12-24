@@ -11,7 +11,9 @@ related:
   - decisions/adr-014-centralized-locks-and-cross-platform-io.md
   - decisions/adr-016-handoff-freshness-and-authority-decay.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-12-18
+supersedes:
+  - decisions/adr-008-pure-index-routing-table.md
+last_updated: 2026-12-22
 ---
 
 # ADR-024 — On-disk format stability and hierarchical index

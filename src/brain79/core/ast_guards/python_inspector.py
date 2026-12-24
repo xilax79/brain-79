@@ -56,10 +56,114 @@ def extract_public_python_signatures(source_code: str) -> dict[str, Any]:
                             methods[item.name] = _extract_function_signature(item)
                     elif isinstance(item, ast.AnnAssign):
                         if isinstance(item.target, ast.Name) and not item.target.id.startswith("_"):
-                            methods[f"var {item.target.id}"] = ast.unparse(item.annotation)
+                            ann_value = ast.unparse(item.annotation)
+                            if item.value is not None:
+                                ann_value = f"{ann_value}={ast.unparse(item.value)}"
+                            methods[f"var {item.target.id}"] = ann_value
+                    elif isinstance(item, ast.Assign):
+                        if (
+                            len(item.targets) == 1
+                            and isinstance(item.targets[0], ast.Name)
+                            and not item.targets[0].id.startswith("_")
+                        ):
+                            methods[f"var {item.targets[0].id}"] = ast.unparse(item.value)
                 signatures[f"class {node.name}"] = methods
 
     return signatures
+
+
+def _render_python_callable(prefix: str, sig: tuple[Any, ...]) -> tuple[str, tuple[str, ...]]:
+    """Render a Python callable signature (C-1/C-2) and its ordered param names."""
+    posonly: list[str] = list(sig[0])
+    positional: list[str] = list(sig[1])
+    kwonly: list[str] = list(sig[2])
+    vararg: str | None = sig[3]
+    kwarg: str | None = sig[4]
+    returns: str | None = sig[7]
+    params: list[str] = [*posonly, *positional]
+    names: list[str] = [*posonly, *positional]
+    if vararg:
+        params.append(f"*{vararg}")
+        names.append(vararg)
+    elif kwonly:
+        params.append("*")
+    params.extend(kwonly)
+    names.extend(kwonly)
+    if kwarg:
+        params.append(f"**{kwarg}")
+        names.append(kwarg)
+    rendering = f"{prefix}({', '.join(params)})"
+    if returns:
+        rendering += f" -> {returns}"
+    return rendering, tuple(names)
+
+
+def _python_required_and_removed_renderings(
+    base_sigs: dict[str, Any], curr_sigs: dict[str, Any]
+) -> tuple[list[tuple[str, tuple[str, ...] | None, str | None, str | None]], list[str]]:
+    """Compute sorted required/removed Python renderings (C-1..C-5).
+
+    Each required entry is ``(rendering, param_names, class_name, func_name)``;
+    ``param_names`` is None for ``class <Class>`` and ``<Class>.var <name>``
+    renderings, whose presence predicate is substring containment.
+    """
+    required: list[tuple[str, tuple[str, ...] | None, str | None, str | None]] = []
+    removed: list[str] = []
+
+    for key in sorted(curr_sigs):
+        curr_val = curr_sigs[key]
+        if key.startswith("def "):
+            name = key[4:]
+            if key not in base_sigs or base_sigs.get(key) != curr_val:
+                rendering, names = _render_python_callable(f"def {name}", curr_val)
+                required.append((rendering, names, None, name))
+        elif key.startswith("class "):
+            cls_name = key[6:]
+            curr_methods: dict[str, Any] = curr_val if isinstance(curr_val, dict) else {}
+            base_methods: dict[str, Any] = {}
+            if isinstance(base_sigs.get(key), dict):
+                base_methods = base_sigs[key]
+            if not curr_methods:
+                if key not in base_sigs and not base_methods:
+                    required.append((f"class {cls_name}", None, cls_name, None))
+                continue
+            for m_key in sorted(curr_methods):
+                m_val = curr_methods[m_key]
+                if m_key.startswith("var "):
+                    var_name = m_key[4:]
+                    if m_key not in base_methods or base_methods.get(m_key) != m_val:
+                        required.append((f"{cls_name}.var {var_name}", None, cls_name, var_name))
+                elif m_key not in base_methods or base_methods.get(m_key) != m_val:
+                    rendering, names = _render_python_callable(f"{cls_name}.{m_key}", m_val)
+                    required.append((rendering, names, cls_name, m_key))
+
+    for key in sorted(base_sigs):
+        base_val = base_sigs[key]
+        if key.startswith("def "):
+            if key not in curr_sigs:
+                rendering, _names = _render_python_callable(f"def {key[4:]}", base_val)
+                removed.append(rendering)
+        elif key.startswith("class "):
+            cls_name = key[6:]
+            base_methods = base_val if isinstance(base_val, dict) else {}
+            curr_methods = {}
+            if isinstance(curr_sigs.get(key), dict):
+                curr_methods = curr_sigs[key]
+            if key not in curr_sigs and not base_methods:
+                removed.append(f"class {cls_name}")
+                continue
+            for m_key in sorted(base_methods):
+                if m_key in curr_methods:
+                    continue
+                if m_key.startswith("var "):
+                    removed.append(f"{cls_name}.var {m_key[4:]}")
+                else:
+                    rendering, _names = _render_python_callable(f"{cls_name}.{m_key}", base_methods[m_key])
+                    removed.append(rendering)
+
+    required.sort(key=lambda entry: entry[0])
+    removed = sorted(set(removed))
+    return required, removed
 
 
 class PythonInspector:

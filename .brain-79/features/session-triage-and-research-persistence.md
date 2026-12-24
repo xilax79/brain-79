@@ -2,7 +2,7 @@
 type: feature
 summary: "session knowledge triage (Amnesia Test), zero-code research persistence, profile-aware curation guide, path prefix normalization, and session-summary ergonomics"
 status: shipped
-version: 0.8.0
+version: 0.23.0
 applies_to:
   - src/brain79/core/session_commit.py
   - src/brain79/core/curate.py
@@ -14,7 +14,7 @@ applies_to:
 related:
   - architecture/roadmap-industrial-scale.md
   - architecture/defect-backlog.md
-last_updated: 2026-12-18
+last_updated: 2026-12-22
 ---
 
 # Feature — Session knowledge triage and research persistence
@@ -37,6 +37,10 @@ A commit carrying only a `session_summary` (no writes, edits, or verified articl
 ### 3. Session-summary schema ergonomics and path tolerance
 - **Summary-only commits**: a `session_summary` without writes or edits follows the behavior described in section 2; a payload carrying the retired top-level transition key is rejected before any file is written.
 - **Path prefix normalization (`normalize_wiki_rel_path`) & batch ergonomics (`wiki.py`)**: strips redundant leading `.brain-79/` or `./.brain-79/` prefixes so paths passed by agents resolve seamlessly; `normalize_batch_requests()` and `format_batch_results()` power ergonomic `paths`/`requests` batch reads.
+- **Derived-index refresh**: committing sessions refresh the FTS5 index via `refresh_fts_index()` in `context.py` after article writes land.
+- **Guard C presence on writes**: `commit_session()` requires writes and edits to document changed public signature renderings for governed targets (strict rejection naming the first missing rendering; balanced, advisory, and force-skipped commits downgrade to warnings), and skips the verified-article Guard C check for articles named in both lists.
+- **Distillation at write time**: the writing agent must synthesize in place or reject append-only process prose, and must never paste raw tool output into a living article; `append_only_distillation_scar` flags scars at lint time and `distillation_scar_echo` rejects scar echoes at write time.
+- **Close and date congruence**: the committing agent updates last_updated in the same commit as the prose change and follows green-close or no close, meaning `uv run brain79 lint --strict` and `uv run brain79 ci-check --enforcement strict` exit 0 in that same commit with no documentation-only bypass.
 
 ### 4. Profile-aware curation guide (`curate.py`)
 `prepare_curation_guide()` inspects `load_active_schema(wiki_root)` dynamically to:
@@ -44,18 +48,32 @@ A commit carrying only a `session_summary` (no writes, edits, or verified articl
 - Exclude internal `.locks/` and `is_index_path()` files from article counts, and reflect `get_index_max_lines(wiki_root)` alongside `ensure_gitattributes()` and `orient()` tail-bounded `MAX_ORIENT_INLINE_CHARS`.
 - Present the Amnesia Test decision rubric to guide the incoming agent during raw session digestion.
 
----
+Bootstrap emits exactly one canonical `product/overview.md` block (auto-map emits none); `commit_session()` returns `advisories` for newly created feature or decision articles in headless software wikis; `prepare_curation_guide()` renders missing-foundational advisory lines while resolving `wiki_rel` dynamically; and `orient()` surfaces missing foundational anchors and inlines the product anchor within budget, so headless software wikis are visible on cold start without disturbing ranked-article parsing. `init_project()` seeding of foundational articles happens only at creation time on fresh software-profile wikis; brownfield wikis get no foundational creation and existing session-triage surfaces stay unchanged.
 
-SPEC-021 Stage 1: bootstrap emits exactly one canonical `product/overview.md` block (auto-map emits none); `commit_session()` returns `advisories` for newly created feature/decision articles in headless software wikis; `prepare_curation_guide()` renders missing-foundational advisory lines and resolves `wiki_rel` dynamically.
-
-SPEC-021 Stage 1 refinement: governed Stage 1 articles were re-distilled after the final `commit_session` typing refinement; scope is unchanged.
-
-SPEC-021 fix-s1-c1 (F-1) distillation: governed Stage 1 articles were updated for the verified-only sentinel staging fix; scope unchanged.
-
-SPEC-021 Stage 2: cold-start `orient()` now surfaces missing foundational anchors and bounded product-anchor inlining, so headless software wikis are visible in turn 1 without disturbing ranked-article parsing.
-
-SPEC-202612 Stage 1 distillation: `init_project()` seeding (fresh software wikis only) is creation-time behavior in governed `init_project.py`; session triage surfaces and brownfield paths are unchanged and create no foundational articles.
-
-Phase 22 closure (2026-12-17): documentation updated for the hot-path performance engine changes governed here (added public symbol 'def refresh_fts_index' in src/brain79/core/context.py.); digests restamped by this closure commit. See `features/hot-path-performance.md`.
+### 5. Public interfaces (`wiki.py`, `context.py`, `orient.py`, `session_commit.py`)
+- `wiki.py`:
+  - `resolve_wiki_path(path, ...)`: resolves a relative wiki path safely
+  - `extract_sections_from_markdown(content, ...)`: extracts requested H2 sections preserving frontmatter and title
+  - `read_article(path, ...)`: reads an article by relative wiki path
+  - `read_batch_articles(requests, ...)`: reads multiple articles with optional section projections
+  - `write_article(path, ...)`: writes an article atomically under lock
+  - `check_file_health(wiki_root, ...)`: runs lightweight per-file health checks
+  - `edit_article(path, ...)`: applies text replacements and writes atomically
+  - `write_many_articles(articles, ...)`: validates a batch, then writes all articles atomically
+  - `list_articles(section, ...)`: lists articles optionally filtered by section
+  - `get_index(wiki_root, ...)`: returns the root INDEX.md content
+  - `search_articles(query)`: searches article text case-insensitively by keyword
+  - `save_raw_session(session_summary, ...)`: saves a raw session summary under _raw/sessions
+- `context.py`:
+  - `extract_keywords(task)`: extracts and normalizes keywords from a task description
+  - `get_wiki_snapshot(wiki_root, ...)`: builds an in-memory snapshot of valid articles
+  - `refresh_fts_index(wiki_root, ...)`: rebuilds the derived lexical index from the on-disk snapshot
+  - `rank_context_articles(task, ...)`: ranks articles by path binding, weighted text score, and linked decisions
+  - `get_context(task, ...)`: retrieves top relevant articles for a task
+- `orient.py`:
+  - `check_protocol_version_skew(project_root, ...)`: inspects protocol markers for version skew
+  - `orient(task, ...)`: assembles bounded cold-start context in one call
+- `session_commit.py`:
+  - `commit_session(payload, ...)`: executes the atomic session commit transaction
 
 [← Back to Index](../INDEX.md)

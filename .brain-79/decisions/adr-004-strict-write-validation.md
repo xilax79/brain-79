@@ -5,10 +5,10 @@ status: accepted
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-004 — Curation — Synchronous write-time frontmatter and location validation
+# ADR-004 — Synchronous write-time frontmatter and location validation
 
 ## Status
 
@@ -35,15 +35,15 @@ We chose to enforce synchronous, write-time validation in `brain79_write` / `bra
 
 ## Consequences
 
-- **Positive**: Prevents malformed or misplaced articles from ever hitting disk.
-- **Positive**: Eliminates multi-turn retry chains by auto-inferring deterministic fields and reporting all semantic errors at once.
-- **Positive**: Immediate feedback loop to agents during writing steps with copy-paste templates.
+- **Positive**: prevents malformed or misplaced articles from ever hitting disk.
+- **Positive**: eliminates multi-turn retry chains by auto-inferring deterministic fields and reporting all semantic errors at once.
+- **Positive**: immediate feedback loop to agents during writing steps with copy-paste templates.
 - **Neutral**: the server injects or normalizes frontmatter during writes.
 
 ## Alternatives considered
 
-- **Asynchronous linter checks only**: Rejected because malformed files accumulated in the repository prior to linting.
-- **Require LLM to guess all fields**: Rejected due to high token cost and multi-turn retry chains.
+- **Asynchronous linter checks only**: rejected because malformed files accumulated in the repository prior to linting.
+- **Require LLM to guess all fields**: rejected due to high token cost and multi-turn retry chains.
 
 ---
 

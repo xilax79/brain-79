@@ -148,6 +148,17 @@ def test_is_index_path_and_16_subsystem_exclusion(tmp_path: Path) -> None:
     assert is_index_path("features/auth.md") is False
 
     project_root, wiki_root = _setup_v3_wiki(tmp_path)
+    # Scratch fixture targets index-path exclusions; balanced tier keeps fixture
+    # article drift at info severity under C-1 while preserving error checks.
+    schema_path = wiki_root / "SCHEMA.md"
+    schema_path.write_text(
+        schema_path.read_text(encoding="utf-8").replace(
+            "schema_version: 3", "schema_version: 3\nenforcement: balanced", 1
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    clear_schema_cache()
     (project_root / "src").mkdir()
     (project_root / "src" / "auth.py").write_text("def login():\n    return True\n", encoding="utf-8")
 
@@ -381,6 +392,7 @@ def test_flat_v2_dual_read_and_shard_threshold_clamp(
         install_merge_driver=False,
     )
     v2_wiki = v2_root / ".brain-79"
+    (v2_wiki / "drift.lock").unlink(missing_ok=True)
     (v2_wiki / "SCHEMA.md").write_text(
         "---\nprofile: software\nschema_version: 2\nenforcement: strict\nlast_updated: 2026-12-01\n---\n\n# Wiki schema\n",
         encoding="utf-8",
@@ -739,6 +751,7 @@ def test_orient_total_chars_respects_budget_with_manifest_overflow(tmp_path: Pat
     out = orient(
         task="Inspect shared settlement pipeline",
         paths=["src/shared.py"],
+        max_articles=40,
         wiki_root=wiki_root,
     )
     assert "## 🚨 Mandatory Reading Manifest" in out

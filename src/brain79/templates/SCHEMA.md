@@ -4,6 +4,8 @@ schema_version: 4
 index_layout: hierarchical
 unknown_key_policy: strict
 enforcement: strict
+foundational_anchor_severity: info
+coverage_exclude: []
 ---
 # Brain-79 — Wiki schema (normative)
 
@@ -113,6 +115,21 @@ Articles declaring `applies_to` paths or globs in frontmatter are tracked in `.b
 ### Living manual authoring guidance
 
 When writing or updating `architecture/` and `features/` living manuals, document public function/method signatures (including parameter names) and key business constants or thresholds rather than bare symbol name lists.
+
+### Distillation rules
+
+- **Synthesis over appends**: the writing agent must synthesize in place or reject new prose that merely appends a process note; integrate the fact into the owning section in evergreen language.
+- **No raw tool output**: the writing agent must never paste raw tool output into a living article; distill the result into maintained prose instead.
+- **Decision governance**: decision articles never declare applies_to, so authors record bindings through `related` links and keep the audit trail outside drift governance.
+- **Roadmap scope**: roadmap*.md articles never govern other sections, so a roadmap article stays a navigation and sequencing surface instead of a governing manual for other sections.
+- **Signature depth**: a living manual that names a public function must render its signature with its parameters, using the `name(first_param, ...)` form.
+- **Green close**: the closing agent follows green-close or no close: `uv run brain79 lint --strict` and `uv run brain79 ci-check --enforcement strict` exit 0 in the same commit as the documentation change, with no documentation-only bypass.
+- **Date congruence**: the committing agent updates last_updated in the same commit as the prose change.
+- **Mechanical enforcers**: `append_only_distillation_scar` rejects append-only process notes in living articles, `distillation_scar_echo` rejects writes that echo a scar back into an article, and `guard_c_signature_missing` requires the signature renderings named above.
+
+### Test tiers
+- **Development loops**: run `scripts/dev-test.sh` (or targeted pytest nodes); never run chaos/battle/scale/perf gate-tier tests during development iterations.
+- **Stage gates**: run the full suite via `scripts/gate-test.sh` once at stage-candidate-final, once at meta-review, and in CI; bare `pytest -q` also runs the full suite.
 
 ---
 

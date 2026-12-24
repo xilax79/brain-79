@@ -18,146 +18,96 @@
       }
     },
     "architecture/current-state.md": {
-      "count": 42,
-      "digest": "sha256:c12167ea1cf63fbe",
+      "count": 46,
+      "digest": "sha256:d66757a75e3928da",
       "targets": {
-        ".brain-79/decisions/adr-001-hybrid-cli.md": "sha256:ab012fa867954186",
-        ".brain-79/decisions/adr-002-immutable-handoffs.md": "sha256:74df5d326e01c52a",
-        ".brain-79/decisions/adr-003-v3-legacy-status.md": "sha256:ebc481bd7e70ef05",
-        ".brain-79/decisions/adr-004-strict-write-validation.md": "sha256:8ffd8953dce95113",
-        ".brain-79/decisions/adr-005-fence-mask-tracking.md": "sha256:d4749c5b8ca4dafd",
-        ".brain-79/decisions/adr-006-auto-navigation-and-batch-operations.md": "sha256:c47b1b413a1d3adf",
-        ".brain-79/decisions/adr-007-frontmatter-summary-and-backlink-navigation.md": "sha256:2d1c7072df7885ec",
-        ".brain-79/decisions/adr-008-pure-index-routing-table.md": "sha256:ef68575d0c307cd9",
-        ".brain-79/decisions/adr-009-declarative-schema-and-dual-ontologies.md": "sha256:57b6d2a3ab9fc9b4",
-        ".brain-79/decisions/adr-010-orient-and-3-signal-context-ranking.md": "sha256:a40abfed62829b35",
-        ".brain-79/decisions/adr-011-session-commit-and-batch-reading.md": "sha256:4f2455a4f23fb175",
-        ".brain-79/decisions/adr-012-structural-quality-and-drift-detection.md": "sha256:6c5646725b6a5046",
-        ".brain-79/decisions/adr-013-versioning-and-release-governance.md": "sha256:ca6c3388df6eab95",
-        ".brain-79/decisions/adr-014-centralized-locks-and-cross-platform-io.md": "sha256:74067afdbdc4cda3",
-        ".brain-79/decisions/adr-015-sentence-case-first-policy.md": "sha256:d4d30957c9dd3d06",
-        ".brain-79/decisions/adr-016-handoff-freshness-and-authority-decay.md": "sha256:750a2eddf4559c4f",
-        ".brain-79/decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md": "sha256:96e52cf1efeead24",
-        ".brain-79/decisions/adr-018-living-manuals-and-temporal-decontamination.md": "sha256:db6524f89fbe1ced",
-        ".brain-79/decisions/adr-019-external-specs-and-requirements-standard.md": "sha256:b9001c364241ae94",
-        ".brain-79/decisions/adr-020-focused-mcp-surface-and-cli-superset.md": "sha256:a4832ed5c50e7dc6",
+        ".brain-79/decisions/adr-001-hybrid-cli.md": "sha256:d313352e4363b359",
+        ".brain-79/decisions/adr-002-immutable-handoffs.md": "sha256:872725948ff0306e",
+        ".brain-79/decisions/adr-003-v3-legacy-status.md": "sha256:2cb77e700b309cde",
+        ".brain-79/decisions/adr-004-strict-write-validation.md": "sha256:72f842995fd3647a",
+        ".brain-79/decisions/adr-005-fence-mask-tracking.md": "sha256:fe532210f76d7172",
+        ".brain-79/decisions/adr-006-auto-navigation-and-batch-operations.md": "sha256:ec2a70a88e23b3fe",
+        ".brain-79/decisions/adr-007-frontmatter-summary-and-backlink-navigation.md": "sha256:070a45e928fed07e",
+        ".brain-79/decisions/adr-008-pure-index-routing-table.md": "sha256:eca3ac4e5f0b64c6",
+        ".brain-79/decisions/adr-009-declarative-schema-and-dual-ontologies.md": "sha256:9ef8a3ac0185eaa1",
+        ".brain-79/decisions/adr-010-orient-and-3-signal-context-ranking.md": "sha256:c04a9b051e53777f",
+        ".brain-79/decisions/adr-011-session-commit-and-batch-reading.md": "sha256:2f84d0f0f719af6d",
+        ".brain-79/decisions/adr-012-structural-quality-and-drift-detection.md": "sha256:60cec85ab86da7ef",
+        ".brain-79/decisions/adr-013-versioning-and-release-governance.md": "sha256:20c207354f04f987",
+        ".brain-79/decisions/adr-014-centralized-locks-and-cross-platform-io.md": "sha256:1bf0ff779a5c6afe",
+        ".brain-79/decisions/adr-015-sentence-case-first-policy.md": "sha256:18d99defa3f453d1",
+        ".brain-79/decisions/adr-016-handoff-freshness-and-authority-decay.md": "sha256:244ec1a0d76e8581",
+        ".brain-79/decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md": "sha256:c29150177baad60c",
+        ".brain-79/decisions/adr-018-living-manuals-and-temporal-decontamination.md": "sha256:a2636436d5b6f491",
+        ".brain-79/decisions/adr-019-external-specs-and-requirements-standard.md": "sha256:cb004c85c7b57cd0",
+        ".brain-79/decisions/adr-020-focused-mcp-surface-and-cli-superset.md": "sha256:8ef0c0d1ed23a2e3",
         ".brain-79/decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md": "sha256:729b8a1e7ece3628",
         ".brain-79/decisions/adr-022-polyglot-ast-guards-and-context-stats.md": "sha256:a890b56496d544ba",
-        ".brain-79/decisions/adr-023-external-drift-lockfile.md": "sha256:dfcb49fa983fe21e",
-        ".brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md": "sha256:7a126d22bf3c7709",
+        ".brain-79/decisions/adr-023-external-drift-lockfile.md": "sha256:74cabc777960cc33",
+        ".brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md": "sha256:c2e647853184d110",
         ".brain-79/decisions/adr-025-session-transition-feature-removal.md": "sha256:75ffcf62250bdc9c",
-        ".brain-79/features/cli.md": "sha256:3c4341819df361d0",
-        ".brain-79/features/cross-platform-and-lock-isolation.md": "sha256:cc73654edc1ea480",
-        ".brain-79/features/hot-path-performance.md": "sha256:73452c5296899f5a",
-        ".brain-79/features/lifecycle-hooks-and-ci-gate.md": "sha256:73e1db0c7be00458",
-        ".brain-79/features/mcp-server.md": "sha256:832754583c224d0f",
-        ".brain-79/features/organizational-enforcement.md": "sha256:841b8908c6ff6a53",
+        ".brain-79/decisions/adr-026-spec79-schema-2-contract.md": "sha256:0115bcbcfb4afaea",
+        ".brain-79/decisions/adr-027-bounded-retrieval-hard-caps.md": "sha256:382c14f995dec8b5",
+        ".brain-79/decisions/adr-028-feature-version-semantics.md": "sha256:f6302743e34cf0b7",
+        ".brain-79/features/cli.md": "sha256:d2792539e4061b8a",
+        ".brain-79/features/cross-platform-and-lock-isolation.md": "sha256:48bd17c8226a1931",
+        ".brain-79/features/hot-path-performance.md": "sha256:b7d5c31ad3248f57",
+        ".brain-79/features/lifecycle-hooks-and-ci-gate.md": "sha256:10d4765b0ff69765",
+        ".brain-79/features/mcp-server.md": "sha256:a81df7fe1af00792",
+        ".brain-79/features/organizational-enforcement.md": "sha256:af28fe801b1eccd7",
         ".brain-79/features/polyglot-ast-guards-and-stats.md": "sha256:88f0d19132f9bb2a",
-        ".brain-79/features/project-upgrade-and-multi-harness-doctor.md": "sha256:c74878cd61419a3f",
-        ".brain-79/features/session-triage-and-research-persistence.md": "sha256:1c1f97f41f654535",
-        ".brain-79/features/team-collaboration-and-onboarding.md": "sha256:5afbdd3ad1299395",
-        ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:1fd2a61c953932b5",
-        ".brain-79/features/version-governance.md": "sha256:0fbe6d025c50c185",
-        "ARCHITECTURE.md": "sha256:e2c6dfd4c63c1ac3",
+        ".brain-79/features/project-upgrade-and-multi-harness-doctor.md": "sha256:5cf90f2ca51382fc",
+        ".brain-79/features/session-triage-and-research-persistence.md": "sha256:ca82086a984fcbb3",
+        ".brain-79/features/team-collaboration-and-onboarding.md": "sha256:0fd8bed30ad33277",
+        ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:991b2a0234d9c166",
+        ".brain-79/features/version-governance.md": "sha256:33cf706b33598b15",
+        "ARCHITECTURE.md": "sha256:b17b76614b61b873",
         "README.md": "sha256:586eb9bc82f26920",
-        "USER_GUIDE.md": "sha256:b4c10d30afe37bb4",
+        "USER_GUIDE.md": "sha256:b9eef8066845751f",
+        "llms.txt": "sha256:45eb37fcb32fc617",
         "src/brain79/__init__.py": "sha256:e9b61c8ed7004ef7",
         "src/brain79/core/__init__.py": "sha256:8c15bb5da5688e3f"
       }
     },
     "architecture/dispatcher.md": {
       "count": 3,
-      "digest": "sha256:d73261d524248101",
+      "digest": "sha256:79802c4dffa0bd58",
       "targets": {
-        "src/brain79/__main__.py": "sha256:c935749a96932b8b",
-        "src/brain79/cli/dispatch.py": "sha256:d74676c7fb34ca66",
+        "src/brain79/__main__.py": "sha256:7a6894cbfd65bb04",
+        "src/brain79/cli/dispatch.py": "sha256:8133cc0bc358ae37",
         "src/brain79/cli/io.py": "sha256:59e240c852ca8c4f"
       }
     },
     "architecture/mcp-server.md": {
       "count": 2,
-      "digest": "sha256:407217978bbecab2",
+      "digest": "sha256:40a98722f51b9921",
       "targets": {
-        "src/brain79/__main__.py": "sha256:c935749a96932b8b",
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa"
+        "src/brain79/__main__.py": "sha256:7a6894cbfd65bb04",
+        "src/brain79/server.py": "sha256:a3b13940cee4e044"
       }
     },
     "architecture/roadmap-industrial-scale.md": {
-      "count": 12,
-      "digest": "sha256:de12e4aab72d9ef9",
+      "count": 1,
+      "digest": "sha256:1312480eb3d76e78",
       "targets": {
-        ".brain-79/features/cli.md": "sha256:3c4341819df361d0",
-        ".brain-79/features/cross-platform-and-lock-isolation.md": "sha256:cc73654edc1ea480",
-        ".brain-79/features/hot-path-performance.md": "sha256:73452c5296899f5a",
-        ".brain-79/features/lifecycle-hooks-and-ci-gate.md": "sha256:73e1db0c7be00458",
-        ".brain-79/features/mcp-server.md": "sha256:832754583c224d0f",
-        ".brain-79/features/organizational-enforcement.md": "sha256:841b8908c6ff6a53",
-        ".brain-79/features/polyglot-ast-guards-and-stats.md": "sha256:88f0d19132f9bb2a",
-        ".brain-79/features/project-upgrade-and-multi-harness-doctor.md": "sha256:c74878cd61419a3f",
-        ".brain-79/features/session-triage-and-research-persistence.md": "sha256:1c1f97f41f654535",
-        ".brain-79/features/team-collaboration-and-onboarding.md": "sha256:5afbdd3ad1299395",
-        ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:1fd2a61c953932b5",
-        ".brain-79/features/version-governance.md": "sha256:0fbe6d025c50c185"
+        "docs/wiki-quality-plan-implementation.md": "sha256:a1ed6e5a5f8f96c5"
       }
     },
     "architecture/symmetry.md": {
       "count": 3,
-      "digest": "sha256:d87056bc4711e20c",
+      "digest": "sha256:18cf491ccfce3eec",
       "targets": {
-        "src/brain79/cli/dispatch.py": "sha256:d74676c7fb34ca66",
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa",
+        "src/brain79/cli/dispatch.py": "sha256:8133cc0bc358ae37",
+        "src/brain79/server.py": "sha256:a3b13940cee4e044",
         "tests/test_symmetry.py": "sha256:dfc25da8857bff83"
-      }
-    },
-    "decisions/adr-010-orient-and-3-signal-context-ranking.md": {
-      "count": 3,
-      "digest": "sha256:a1298c4fb56d62d3",
-      "targets": {
-        "src/brain79/core/context.py": "sha256:14d51ba818bc02d4",
-        "src/brain79/core/navigation.py": "sha256:6d11c1e4e04be7ca",
-        "src/brain79/core/orient.py": "sha256:2fd7bdf23a91a685"
-      }
-    },
-    "decisions/adr-011-session-commit-and-batch-reading.md": {
-      "count": 4,
-      "digest": "sha256:f80d00c48f2efe49",
-      "targets": {
-        "src/brain79/cli/dispatch.py": "sha256:d74676c7fb34ca66",
-        "src/brain79/core/session_commit.py": "sha256:e888036a326fb4d5",
-        "src/brain79/core/wiki.py": "sha256:5bbb167e7ca2626b",
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa"
-      }
-    },
-    "decisions/adr-012-structural-quality-and-drift-detection.md": {
-      "count": 6,
-      "digest": "sha256:0d6ac4cea17fe9d4",
-      "targets": {
-        "src/brain79/core/drift.py": "sha256:3db979c79f86e978",
-        "src/brain79/core/frontmatter.py": "sha256:36149dd6e3a42c79",
-        "src/brain79/core/lint_organizational.py": "sha256:e22f01f8b2b5d14f",
-        "src/brain79/core/orient.py": "sha256:2fd7bdf23a91a685",
-        "src/brain79/core/validation.py": "sha256:52f6d82b2a26747e",
-        "src/brain79/core/wiki.py": "sha256:5bbb167e7ca2626b"
-      }
-    },
-    "decisions/adr-013-versioning-and-release-governance.md": {
-      "count": 6,
-      "digest": "sha256:57bc60064ffac961",
-      "targets": {
-        "README.md": "sha256:586eb9bc82f26920",
-        "USER_GUIDE.md": "sha256:b4c10d30afe37bb4",
-        "pyproject.toml": "sha256:d94bf4b68c32eec1",
-        "src/brain79/__init__.py": "sha256:e9b61c8ed7004ef7",
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa",
-        "tests/test_version_governance.py": "sha256:063fac67fd029eee"
       }
     },
     "features/cli.md": {
       "count": 3,
-      "digest": "sha256:987c2444d9f9ef7e",
+      "digest": "sha256:f8a984aca64b67a2",
       "targets": {
         "src/brain79/cli/__init__.py": "sha256:b23b5df97742304a",
-        "src/brain79/cli/dispatch.py": "sha256:d74676c7fb34ca66",
+        "src/brain79/cli/dispatch.py": "sha256:8133cc0bc358ae37",
         "src/brain79/cli/io.py": "sha256:59e240c852ca8c4f"
       }
     },
@@ -171,9 +121,9 @@
     },
     "features/hot-path-performance.md": {
       "count": 2,
-      "digest": "sha256:899175151a6eef06",
+      "digest": "sha256:81b01208cb0e836f",
       "targets": {
-        "src/brain79/core/context.py": "sha256:14d51ba818bc02d4",
+        "src/brain79/core/context.py": "sha256:441987095eb3ebf3",
         "src/brain79/core/fts_index.py": "sha256:47227ae89931dd30"
       }
     },
@@ -187,39 +137,42 @@
     },
     "features/mcp-server.md": {
       "count": 1,
-      "digest": "sha256:4cda8614befbfc5f",
+      "digest": "sha256:1fdfbc05ebb38436",
       "targets": {
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa"
+        "src/brain79/server.py": "sha256:a3b13940cee4e044"
       }
     },
     "features/organizational-enforcement.md": {
       "count": 7,
-      "digest": "sha256:477e24b1cbede324",
+      "digest": "sha256:2ebb2ac573a8c88b",
       "targets": {
-        "src/brain79/core/frontmatter.py": "sha256:36149dd6e3a42c79",
-        "src/brain79/core/lint.py": "sha256:b2ad27711ee13559",
-        "src/brain79/core/lint_organizational.py": "sha256:e22f01f8b2b5d14f",
-        "src/brain79/core/migration.py": "sha256:6ad6ae34c3dcc6ab",
+        "src/brain79/core/frontmatter.py": "sha256:8dfa7cdacdd98a40",
+        "src/brain79/core/lint.py": "sha256:678542ca3c8ae077",
+        "src/brain79/core/lint_organizational.py": "sha256:1280a3a178c69957",
+        "src/brain79/core/migration.py": "sha256:64cf81f1edbaacc6",
         "src/brain79/core/navigation.py": "sha256:6d11c1e4e04be7ca",
-        "src/brain79/core/validation.py": "sha256:52f6d82b2a26747e",
+        "src/brain79/core/validation.py": "sha256:88cd0d2a2349983e",
         "src/brain79/templates/__init__.py": "sha256:ba57cc5d749b138b"
       }
     },
     "features/polyglot-ast-guards-and-stats.md": {
       "count": 3,
-      "digest": "sha256:5bd939bd5dc43036",
+      "digest": "sha256:e89ddadd3bcefbe4",
       "targets": {
         "src/brain79/core/ast_guards/polyglot.py": "sha256:86223812cb4f737a",
         "src/brain79/core/ast_guards/treesitter_inspector.py": "sha256:8050f0f671b66392",
-        "src/brain79/core/stats.py": "sha256:73e6bbb3dcdc796e"
+        "src/brain79/core/stats.py": "sha256:ef7e5f6b30aa6c4b"
       }
     },
     "features/project-upgrade-and-multi-harness-doctor.md": {
-      "count": 18,
-      "digest": "sha256:8cd6789d9d492381",
+      "count": 27,
+      "digest": "sha256:59628cdddacd3163",
       "targets": {
-        "src/brain79/cli/dispatch.py": "sha256:d74676c7fb34ca66",
-        "src/brain79/core/doctor.py": "sha256:adca95c1352401a4",
+        "scripts/dev-test.sh": "sha256:7922b5d6dff83250",
+        "scripts/gate-test.sh": "sha256:743e2fe315de27fb",
+        "scripts/test_tiering.py": "sha256:c6ea4b77884e086c",
+        "src/brain79/cli/dispatch.py": "sha256:8133cc0bc358ae37",
+        "src/brain79/core/doctor.py": "sha256:ee82fd7471fbdd10",
         "src/brain79/core/git_workspace.py": "sha256:39a61e56f527d50a",
         "src/brain79/core/harnesses/__init__.py": "sha256:49fe91233fb1e900",
         "src/brain79/core/harnesses/_delimited.py": "sha256:376ae8af39ca9de5",
@@ -232,22 +185,28 @@
         "src/brain79/core/harnesses/cursor_rules.py": "sha256:8d4273ade7a089ca",
         "src/brain79/core/harnesses/lifecycle_hooks.py": "sha256:2fb8589e390a8010",
         "src/brain79/core/harnesses/mcp_json.py": "sha256:142e6515c721d7b1",
-        "src/brain79/core/init_project.py": "sha256:a7e369067c743cc6",
-        "src/brain79/core/migration.py": "sha256:6ad6ae34c3dcc6ab",
-        "src/brain79/core/orient.py": "sha256:2fd7bdf23a91a685",
-        "src/brain79/server.py": "sha256:e22812f84d1e7baa"
+        "src/brain79/core/init_project.py": "sha256:9a3d8ffe4d5b3578",
+        "src/brain79/core/migration.py": "sha256:64cf81f1edbaacc6",
+        "src/brain79/core/orient.py": "sha256:9e9c89ec5a0038a6",
+        "src/brain79/server.py": "sha256:a3b13940cee4e044",
+        "src/brain79/templates/AGENTS.md": "sha256:a113e5fa2c961a0a",
+        "src/brain79/templates/HARNESS_COMPACT.md": "sha256:c794f189c0678254",
+        "src/brain79/templates/INDEX.md": "sha256:7ad7f4d7d8094ea3",
+        "src/brain79/templates/SCHEMA.md": "sha256:891f6ce71db55663",
+        "src/brain79/templates/SCHEMA_GENERAL.md": "sha256:caa10ebad7fc456a",
+        "src/brain79/templates/SKILL.md": "sha256:2eaeffeeb97807c4"
       }
     },
     "features/session-triage-and-research-persistence.md": {
       "count": 7,
-      "digest": "sha256:2580b7ca29a0c365",
+      "digest": "sha256:a630cedb067bef4d",
       "targets": {
         "src/brain79/core/bootstrap.py": "sha256:6e070fb5b57f0b94",
-        "src/brain79/core/context.py": "sha256:14d51ba818bc02d4",
+        "src/brain79/core/context.py": "sha256:441987095eb3ebf3",
         "src/brain79/core/curate.py": "sha256:3fe6ff1a5e310507",
-        "src/brain79/core/init_project.py": "sha256:a7e369067c743cc6",
-        "src/brain79/core/orient.py": "sha256:2fd7bdf23a91a685",
-        "src/brain79/core/session_commit.py": "sha256:e888036a326fb4d5",
+        "src/brain79/core/init_project.py": "sha256:9a3d8ffe4d5b3578",
+        "src/brain79/core/orient.py": "sha256:9e9c89ec5a0038a6",
+        "src/brain79/core/session_commit.py": "sha256:d81b23b1c552fd2e",
         "src/brain79/core/wiki.py": "sha256:5bbb167e7ca2626b"
       }
     },
@@ -262,45 +221,45 @@
     },
     "features/transitive-drift-and-ripple-guards.md": {
       "count": 9,
-      "digest": "sha256:8780bb82151ac943",
+      "digest": "sha256:85c9eb9baab646f5",
       "targets": {
         "src/brain79/core/ast_guards/__init__.py": "sha256:c75e808301ac335a",
         "src/brain79/core/ast_guards/base.py": "sha256:1b8860d5f413b344",
-        "src/brain79/core/ast_guards/orchestrator.py": "sha256:2d72b2a62767a00d",
-        "src/brain79/core/ast_guards/python_inspector.py": "sha256:833c192d0c3ba01c",
+        "src/brain79/core/ast_guards/orchestrator.py": "sha256:fded930d3c3c8637",
+        "src/brain79/core/ast_guards/python_inspector.py": "sha256:4b57a2f79ccfab7e",
         "src/brain79/core/content_hash_cache.py": "sha256:01ff30c31601fe90",
-        "src/brain79/core/context.py": "sha256:14d51ba818bc02d4",
+        "src/brain79/core/context.py": "sha256:441987095eb3ebf3",
         "src/brain79/core/drift.py": "sha256:3db979c79f86e978",
-        "src/brain79/core/orient.py": "sha256:2fd7bdf23a91a685",
-        "src/brain79/core/session_commit.py": "sha256:e888036a326fb4d5"
+        "src/brain79/core/orient.py": "sha256:9e9c89ec5a0038a6",
+        "src/brain79/core/session_commit.py": "sha256:d81b23b1c552fd2e"
       }
     },
     "features/version-governance.md": {
       "count": 3,
-      "digest": "sha256:5d5208bde1aeb19a",
+      "digest": "sha256:ddae2e346245f506",
       "targets": {
-        "pyproject.toml": "sha256:d94bf4b68c32eec1",
+        "pyproject.toml": "sha256:73170e9f21387323",
         "src/brain79/__init__.py": "sha256:e9b61c8ed7004ef7",
         "src/brain79/core/update.py": "sha256:0aa0d83f3e9545a2"
       }
     },
     "product/overview.md": {
       "count": 14,
-      "digest": "sha256:317cd04ea25e2e22",
+      "digest": "sha256:dc8d186a4d4a8437",
       "targets": {
-        ".brain-79/SCHEMA.md": "sha256:9db80d8ecc901fe4",
-        ".brain-79/features/cli.md": "sha256:3c4341819df361d0",
-        ".brain-79/features/cross-platform-and-lock-isolation.md": "sha256:cc73654edc1ea480",
-        ".brain-79/features/hot-path-performance.md": "sha256:73452c5296899f5a",
-        ".brain-79/features/lifecycle-hooks-and-ci-gate.md": "sha256:73e1db0c7be00458",
-        ".brain-79/features/mcp-server.md": "sha256:832754583c224d0f",
-        ".brain-79/features/organizational-enforcement.md": "sha256:841b8908c6ff6a53",
+        ".brain-79/SCHEMA.md": "sha256:d0447f3737319c3f",
+        ".brain-79/features/cli.md": "sha256:d2792539e4061b8a",
+        ".brain-79/features/cross-platform-and-lock-isolation.md": "sha256:48bd17c8226a1931",
+        ".brain-79/features/hot-path-performance.md": "sha256:b7d5c31ad3248f57",
+        ".brain-79/features/lifecycle-hooks-and-ci-gate.md": "sha256:10d4765b0ff69765",
+        ".brain-79/features/mcp-server.md": "sha256:a81df7fe1af00792",
+        ".brain-79/features/organizational-enforcement.md": "sha256:af28fe801b1eccd7",
         ".brain-79/features/polyglot-ast-guards-and-stats.md": "sha256:88f0d19132f9bb2a",
-        ".brain-79/features/project-upgrade-and-multi-harness-doctor.md": "sha256:c74878cd61419a3f",
-        ".brain-79/features/session-triage-and-research-persistence.md": "sha256:1c1f97f41f654535",
-        ".brain-79/features/team-collaboration-and-onboarding.md": "sha256:5afbdd3ad1299395",
-        ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:1fd2a61c953932b5",
-        ".brain-79/features/version-governance.md": "sha256:0fbe6d025c50c185",
+        ".brain-79/features/project-upgrade-and-multi-harness-doctor.md": "sha256:5cf90f2ca51382fc",
+        ".brain-79/features/session-triage-and-research-persistence.md": "sha256:ca82086a984fcbb3",
+        ".brain-79/features/team-collaboration-and-onboarding.md": "sha256:0fd8bed30ad33277",
+        ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:991b2a0234d9c166",
+        ".brain-79/features/version-governance.md": "sha256:33cf706b33598b15",
         "src/brain79/__init__.py": "sha256:e9b61c8ed7004ef7"
       }
     },

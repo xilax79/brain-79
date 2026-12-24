@@ -5,10 +5,10 @@ status: accepted
 date: 2026-10-29
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-007 — Navigation — Explicit frontmatter summary and article backlinks
+# ADR-007 — Explicit frontmatter summary and article backlinks
 
 ## Status
 
@@ -38,9 +38,9 @@ Additionally, navigating between wiki articles and the central index when inspec
 ## Consequences
 
 - **Positive**: `INDEX.md` Quick navigation accurately reflects author intent with zero heuristic ambiguity.
-- **Positive**: Faster navigation indexing since frontmatter dictionary lookup is instantaneous.
-- **Positive**: Seamless 1-click navigation back to `INDEX.md` when browsing articles in VS Code preview, Obsidian, and GitHub.
-- **Positive**: Bidirectional link density increases graph connectivity, reducing risk of orphan nodes.
+- **Positive**: faster navigation indexing since frontmatter dictionary lookup is instantaneous.
+- **Positive**: seamless 1-click navigation back to `INDEX.md` when browsing articles in VS Code preview, Obsidian, and GitHub.
+- **Positive**: bidirectional link density increases graph connectivity, reducing risk of orphan nodes.
 
 ---
 

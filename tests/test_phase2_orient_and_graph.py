@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from brain79.core.context import get_context
-from brain79.core.frontmatter import validate_frontmatter
+from brain79.core.frontmatter import ValidationError, validate_frontmatter
 from brain79.core.init_project import init_project
 from brain79.core.navigation import load_registry
 from brain79.core.orient import orient
@@ -51,7 +51,11 @@ def clean_wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_schema_allows_applies_to_related_supersedes(clean_wiki: Path) -> None:
-    """Validate that applies_to, related, and supersedes are recognized optional fields across types."""
+    """Validate that applies_to, related, and supersedes are recognized optional fields across types.
+
+    Decisions reject `applies_to` (`decision_applies_to_forbidden`) while still
+    allowing `related`/`supersedes`; governing types allow all three fields.
+    """
     meta = {
         "type": "decision",
         "summary": "Use SQLite WAL for persistent cache",
@@ -63,8 +67,24 @@ def test_schema_allows_applies_to_related_supersedes(clean_wiki: Path) -> None:
         "related": ["architecture/mcp-server.md"],
         "supersedes": ["decisions/adr-001-hybrid-cli.md"],
     }
-    # Should not raise ValidationError
-    validate_frontmatter(meta, "decisions/adr-010-sqlite.md")
+    with pytest.raises(ValidationError) as exc_info:
+        validate_frontmatter(meta, "decisions/adr-010-sqlite.md")
+    assert any(i["rule"] == "decision_applies_to_forbidden" for i in exc_info.value.issues)
+
+    decision_meta = {k: v for k, v in meta.items() if k != "applies_to"}
+    validate_frontmatter(decision_meta, "decisions/adr-010-sqlite.md")
+
+    feature_meta = {
+        "type": "feature",
+        "summary": "Persistent cache with SQLite WAL",
+        "status": "shipped",
+        "version": "1.0.0",
+        "last_updated": "2026-11-02",
+        "applies_to": ["src/brain79/core/cache.py", "src/brain79/storage/*.py"],
+        "related": ["architecture/mcp-server.md"],
+        "supersedes": ["decisions/adr-001-hybrid-cli.md"],
+    }
+    validate_frontmatter(feature_meta, "features/cache.md")
 
 
 def test_registry_indexes_graph_metadata(clean_wiki: Path) -> None:

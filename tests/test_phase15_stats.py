@@ -246,13 +246,16 @@ def test_compute_stats_accuracy_and_edge_cases(tmp_path: Path) -> None:
         item["estimated_tokens"] for item in cb["instruction_files"]
     )
 
-    # Coverage: workspace has AGENTS.md, CLAUDE.md, src/a.py, src/b.py, src/ungoverned.py => 5 files
+    # Coverage universe (C-24): only source candidates src/a.py, src/b.py,
+    # src/ungoverned.py count; AGENTS.md/CLAUDE.md are not source candidates.
     cov = data["coverage"]
-    assert cov["total_workspace_files"] == 5
-    # Only active auth.md governs src/a.py and src/b.py; inactive/archived/deprecated articles excluded
-    assert cov["governed_workspace_files"] == 2
-    assert cov["ungoverned_workspace_files"] == 3
-    assert cov["coverage_pct"] == 40.0
+    assert cov["total_workspace_files"] == 3
+    # C-24 governed means matched by articles outside INACTIVE_STATUSES:
+    # auth.md governs src/a.py and src/b.py, and draft_feat (draft is not
+    # inactive) governs src/ungoverned.py; old/archived/deprecated excluded.
+    assert cov["governed_workspace_files"] == 3
+    assert cov["ungoverned_workspace_files"] == 0
+    assert cov["coverage_pct"] == 100.0
     # auth.md has no drift manifest yet -> drifted
     assert cov["drifted_articles_count"] >= 1
     assert "features/auth.md" in cov["drifted_articles"]
@@ -269,7 +272,7 @@ def test_compute_stats_accuracy_and_edge_cases(tmp_path: Path) -> None:
         "registered_extensions",
     ):
         assert key in ast_g
-    assert ast_g["governed_files_ast_covered"] == 2
+    assert ast_g["governed_files_ast_covered"] == 3
     assert ast_g["governed_files_ast_coverage_pct"] == 100.0
 
     # format_text()

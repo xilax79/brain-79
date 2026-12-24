@@ -1,0 +1,5 @@
+Reset pass 1 (saturation reset after round 1 saturated 10/10 in both reviewers). First run `git merge --no-edit feat/wiki-quality-e2-scars-roadmap` in your worktree to pick up the patched contract (commit c04bd2b), then review the full current specs/2026-12-scar-eradication-roadmap-compaction.md and dossier as a fresh pass 1.
+
+Protocol: budget 10 credits (blocker 4, major 2, minor 0 to dossier only). Every major needs a witness: Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>. Apply the spec79 rubric. Verify path:line claims against the current tree. Do not edit the spec or product files.
+
+Write your report to specs/evidence/2026-12-scar-eradication-roadmap-compaction/review-round-2-savant.md in your worktree (do not commit): findings table (ID | Severity | Provenance | Location | Evidence | Required change), counts (blockers, majors, minors, credits), final verdict line PASS or CHANGES. Finish with worker_done summarizing verdict, counts, credits, and the report path.

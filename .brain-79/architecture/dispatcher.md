@@ -2,7 +2,7 @@
 type: architecture
 summary: "CLI argument parsing, closed-whitelist subcommand routing across 23 public commands plus the hidden merge-drift-lock driver (24 WHITELIST entries), and POSIX exit code mappings"
 stability: stable
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 applies_to:
   - src/brain79/__main__.py
   - src/brain79/cli/dispatch.py
@@ -24,7 +24,7 @@ The CLI dispatcher system in `brain-79` is responsible for parsing global comman
 ## Components and entry points
 
 1. **`src/brain79/__main__.py`**: main entry point registered in `pyproject.toml` as `brain79 = "brain79.__main__:main"`.
-2. **`src/brain79/cli/dispatch.py`**: implementation of argument parsing, subcommand dispatching, `merge-drift-lock` 3-way merge driver CLI wiring, ergonomic `read-batch --paths` / `--stdin` / `--file` parity, profile-aware `bootstrap --auto-map` / `--no-auto-map` handling, and POSIX exit code mappings.
+2. **`src/brain79/cli/dispatch.py`**: implementation of argument parsing, subcommand dispatching, `merge-drift-lock` 3-way merge driver CLI wiring, ergonomic `read-batch --paths` / `--stdin` / `--file` parity, profile-aware `bootstrap --auto-map` / `--no-auto-map` handling, `session-commit` receipt `### Advisories:` rendering, additive `migrate --anchor-product` forwarding with CI-safe defaults, and POSIX exit code mappings.
 3. **`src/brain79/cli/io.py`**: helper routines for standard input and file-based payload handling (`--content-file`, `--content-stdin`).
 
 ## Dual-position flag parsing (`parse_global_flags`)
@@ -54,11 +54,5 @@ Subcommand execution maps exceptions to deterministic POSIX exit codes:
 - `2`: invalid argument or missing required parameter (`FileNotFoundError`, invalid `--wiki-root` in `merge-drift-lock`, as well as `ValueError`, `NotAGitRepoError`, and `GitError` in `ci-check`).
 - `3`: file access error or concurrency timeout (`PermissionError`, `TimeoutError`, `OSError`, write failures in `merge-drift-lock`, as well as `GitTimeoutError` in `ci-check`).
 - `130`: process interrupted via `KeyboardInterrupt` / `SIGINT`.
-
----
-
-SPEC-021 Stage 1: the `session-commit` CLI receipt renders the additive `### Advisories:` section from `commit_session()`; no new CLI subcommands.
-
-SPEC-021 Stage 2: `brain79 migrate` gained the additive `--anchor-product` flag (forwarded to `migrate_wiki(anchor_product=...)`); default migrate/update-project behavior stays CI-safe.
 
 [← Back to Index](../INDEX.md)

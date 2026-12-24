@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer in a scoped amendment round (pass 1 scope) for SPEC-202612-bounded-retrieval Amendment 1. Review the current spec and dossier in your worktree only.
+
+Scope restriction: review ONLY the Amendment 1 changes (new C-34, the C-29 path-list addition, AC-8 Verifies extension — diff against git commit fa2e4a35933dbfb9926920eb4c5fba4eaab35d09) and whether the amendment is decidable, confined, and sufficient for the two named E3 tests to pass without weakening them. Verify the two E3 test functions in tests/test_product_governance_mechanisms.py and the implementer evidence in .squad is NOT available to you; judge from repo code only.
+
+Budget 10 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by amendment-1 | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-amendment1.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

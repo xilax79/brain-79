@@ -177,6 +177,31 @@ def select_primary_product_anchor(wiki_root: Path, schema: Any) -> str | None:
 DEFAULT_INDEX_MAX_LINES = 150
 MAX_ARTICLE_LINES = 400
 MAX_ARTICLE_BYTES = 20_480  # 20 KB
+ARTICLE_SIZE_EXEMPT_DIRS: frozenset[str] = frozenset(
+    {"decisions", "changelog", "handoffs", "_raw", ".locks"}
+)
+NEAR_ARTICLE_BYTES_THRESHOLD = 17408
+
+
+def _is_article_size_exempt(rel_path: str, meta: dict[str, Any]) -> bool:
+    """Return True iff the shared size predicate exempts this article.
+
+    Exempt iff the top directory is in ``ARTICLE_SIZE_EXEMPT_DIRS``, the
+    path is an index file or ``SCHEMA.md``, or status/stability is inactive.
+    """
+    clean = rel_path.strip("/")
+    top_dir = clean.split("/")[0] if clean else ""
+    if top_dir in ARTICLE_SIZE_EXEMPT_DIRS:
+        return True
+    if clean == "SCHEMA.md":
+        return True
+    from brain79.core.navigation import is_index_path
+
+    if is_index_path(clean):
+        return True
+    status = str(meta.get("status", "") or "").lower()
+    stability = str(meta.get("stability", "") or "").lower()
+    return status in INACTIVE_STATUSES or stability in INACTIVE_STATUSES
 
 TEMPORAL_MILESTONE_REGEX = re.compile(
     r"(?<!-)\b(phase|phases|fase|fases|sprint|milestone|etapa)\s+(\d+(\.\d+)?|[ivx]+)\b"
@@ -188,6 +213,12 @@ TEMPORAL_MILESTONE_REGEX = re.compile(
 SHIPPED_SPECIFICATION_REGEX = re.compile(
     r"\b(specification|especificación|especificacion)\b",
     re.IGNORECASE,
+)
+
+DISTILLATION_SCAR_ECHO_SUBSTRINGS: tuple[str, ...] = (
+    "added public symbol '",
+    "changed public signature for '",
+    "has unresolved drift targeting",
 )
 
 
@@ -253,6 +284,28 @@ def _mask_code_fences(content: str) -> str:
     return "\n".join(masked)
 
 
+def _raise_for_distillation_scar_echo(rel_path: str, body: str, *, inactive: bool) -> None:
+    """Reject raw diagnostic echoes in non-index living articles (C-9)."""
+    if inactive:
+        return
+    top_dir = rel_path.split("/")[0]
+    if top_dir not in {"product", "architecture", "features", "decisions", "topics"}:
+        return
+    from brain79.core.navigation import is_index_path
+
+    if is_index_path(rel_path):
+        return
+    masked_body_lower = _mask_code_fences(body).lower()
+    for substring in DISTILLATION_SCAR_ECHO_SUBSTRINGS:
+        if substring in masked_body_lower:
+            raise ValidationError(
+                rule="distillation_scar_echo",
+                path=rel_path,
+                message=f"Article body contains raw diagnostic echo '{substring}'.",
+                actionable="Replace the diagnostic echo with evergreen prose describing the capability directly.",
+            )
+
+
 def validate_article_content(
     path: str,
     content: str,
@@ -289,6 +342,21 @@ def validate_article_content(
     # Exempt files: SCHEMA.md and anything under _raw/ or .cache/
     if rel_path == "SCHEMA.md" or rel_path.startswith("_raw/") or rel_path.startswith(".cache/"):
         return content
+
+    # The echo guard applies even when organizational validation is force-skipped (C-9)
+    from brain79.core.navigation import is_index_path
+
+    if not is_index_path(rel_path):
+        _echo_inactive = False
+        _echo_body = content
+        try:
+            _echo_meta, _echo_body = parse_frontmatter(content)
+            _echo_status = str(_echo_meta.get("status", "") or "").lower()
+            _echo_stability = str(_echo_meta.get("stability", "") or "").lower()
+            _echo_inactive = _echo_status in INACTIVE_STATUSES or _echo_stability in INACTIVE_STATUSES
+        except Exception:
+            pass
+        _raise_for_distillation_scar_echo(rel_path, _echo_body, inactive=_echo_inactive)
 
     if force_skip:
         sys.stderr.write(
@@ -412,9 +480,11 @@ def validate_article_content(
     stability = str(meta.get("stability", "")).lower()
     is_inactive = status in INACTIVE_STATUSES or stability in INACTIVE_STATUSES
 
+    # Reject raw diagnostic echoes at write time (C-9)
+    _raise_for_distillation_scar_echo(rel_path, body, inactive=is_inactive)
+
     # Check article atomicity and byte size
-    atomicity_exempt_dirs = {"decisions", "changelog", "handoffs", "_raw", ".locks"}
-    if top_dir not in atomicity_exempt_dirs and not is_inactive:
+    if not _is_article_size_exempt(rel_path, meta):
         new_lines = len(content.splitlines())
         new_bytes = len(content.encode("utf-8"))
         if new_lines > MAX_ARTICLE_LINES or new_bytes > MAX_ARTICLE_BYTES:

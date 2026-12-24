@@ -3,7 +3,7 @@ type: feature
 summary: model Context Protocol server exposing 9 focused hot-path tools over stdio JSON-RPC
 status: shipped
 version: 0.16.0
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 applies_to:
   - src/brain79/server.py
 related:
@@ -25,7 +25,7 @@ Built using `FastMCP 2.0+`, it suppresses standard error banners during initiali
 | MCP tool | CLI equivalent | Purpose |
 |---|---|---|
 | `brain79_orient(task?, paths?, max_articles?)` | `brain79 orient` | Collapsed 1-call cold start orientation with inlined governing context |
-| `brain79_session_commit(...)` | `brain79 session-commit` | 1-call atomic session finalization with Hard Session Ripple Gate |
+| `brain79_session_commit(...)` | `brain79 session-commit` | 1-call atomic session finalization with Hard Session Ripple Gate; receipt renders `### Advisories:` from the additive receipt field |
 | `brain79_read(path, sections?)` | `brain79 read <path>` | Read wiki article safely with section projection |
 | `brain79_read_batch(requests?, paths?)` | `brain79 read-batch` | Read multiple articles in a single call via `paths=[...]` or `requests=[...]` |
 | `brain79_edit(path, edits, ...)` | `brain79 edit <path>` | Targeted text replacement without re-emitting entire article |
@@ -46,9 +46,5 @@ In an AI assistant session:
 - Stderr output during handshake drops connection on strict clients (`agy`, `pi`); suppressed via `FASTMCP_SHOW_SERVER_BANNER=false` and silent ignoring of `BRAIN79_MCP_PROFILE`.
 - `brain79_read_batch` avoids nested `anyOf` union schemas inside `array.items` by exposing flat `paths` and `requests` parameters, returning an actionable usage error string on empty or malformed payloads.
 - Writes are guarded by inter-process `filelock` to ensure atomic mutations during concurrent execution.
-
----
-
-SPEC-021 Stage 1: `brain79_session_commit` prints `### Advisories:` from the additive receipt field; no tool-surface change.
 
 [← Back to Index](../INDEX.md)

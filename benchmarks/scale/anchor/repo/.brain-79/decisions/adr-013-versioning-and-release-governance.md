@@ -5,13 +5,6 @@ status: accepted
 date: 2026-11-03
 deciders:
   - xilax
-applies_to:
-  - src/brain79/__init__.py
-  - src/brain79/server.py
-  - pyproject.toml
-  - README.md
-  - USER_GUIDE.md
-  - tests/test_version_governance.py
 related:
   - architecture/roadmap-industrial-scale.md
   - features/version-governance.md

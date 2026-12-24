@@ -338,14 +338,21 @@ def orient(
                 if anchor_eligible:
                     anchor_section = f"## 🧭 Foundational Product Anchor\n\n### Product anchor: {anchor_rel}\n\n{anchor_raw}"
 
-    # Case A — unscoped cold start on a clean working tree (R-3.3.2): the
-    # anchor precedes the governing-articles block (which stays unentered).
+    def _joined_len(parts: list[str]) -> int:
+        return len("\n".join(parts)) if parts else 0
+
+    # Case A — unscoped cold start on a clean working tree (R-3.3.2, C-14):
+    # the anchor keeps its exact-fit check against 64000 and no unread tail
+    # is emitted on this path.
     if not task and not effective_paths:
         if anchor_pointer_line is not None:
-            current_chars_a = sum(len(s) + 1 for s in sections)
-            if anchor_section is not None and current_chars_a + len(anchor_section) <= MAX_ORIENT_INLINE_CHARS:
+            if anchor_section is not None and _joined_len(
+                [*sections, "", "---", "", anchor_section]
+            ) <= MAX_ORIENT_INLINE_CHARS:
                 sections.extend(["", "---", "", anchor_section])
-            elif current_chars_a + len(anchor_pointer_line) + 2 <= MAX_ORIENT_INLINE_CHARS:
+            elif _joined_len(
+                [*sections, "", anchor_pointer_line]
+            ) <= MAX_ORIENT_INLINE_CHARS:
                 sections.extend(["", anchor_pointer_line])
 
     if task or effective_paths:
@@ -358,114 +365,17 @@ def orient(
             wiki_root=w_root,
         )
 
-        surfaced_rels: set[str] = set()
-        manifest_articles: list[tuple[str, str, str, str]] = []
-        if not ranked:
-            sections.append("No specific governing articles matched the task or paths.")
-        else:
-            inlined_count = 0
-            current_chars = sum(len(s) + 1 for s in sections)
-
-            for idx, (score, article_p, reasons) in enumerate(ranked):
-                try:
-                    from brain79.core.navigation import is_index_path
-
-                    rel_p = article_p.relative_to(w_root).as_posix()
-                    if is_index_path(rel_p) or rel_p == "SCHEMA.md":
-                        continue
-                    content = read_article(rel_p, wiki_root=w_root)
-                    reasons_str = ", ".join(reasons)
-                    article_header = f"### === Article: {rel_p} ===\n*Relevance Score: {score:.1f} | Match Signals: {reasons_str}*\n\n"
-                    article_block = article_header + content.strip() + "\n\n"
-                    remaining_after = len(ranked) - idx - 1
-                    tail_reserve = (
-                        _ORIENT_TAIL_BASE_RESERVE_CHARS
-                        + remaining_after * _MANIFEST_ENTRY_RESERVE_CHARS
-                        if remaining_after > 0
-                        else (_UNREAD_ACTIVE_RESERVE_CHARS if (task and not paths) else 0)
-                    )
-
-                    if (
-                        manifest_articles
-                        or (current_chars + len(article_block) > MAX_ORIENT_INLINE_CHARS)
-                        or (
-                            inlined_count > 0
-                            and current_chars + len(article_block) + tail_reserve
-                            > MAX_ORIENT_INLINE_CHARS
-                        )
-                    ):
-                        meta, body = parse_frontmatter(content)
-                        summary = str(meta.get("summary") or "").strip()
-                        if not summary:
-                            _, summary = extract_title_and_summary(content)
-                        applies = meta.get("applies_to", [])
-                        applies_list = [str(x) for x in applies] if isinstance(applies, list) else ([str(applies)] if applies else [])
-                        applies_str = ", ".join(f"`{a}`" for a in applies_list) if applies_list else "*(none)*"
-
-                        h2_headers = [
-                            line.removeprefix("## ").strip()
-                            for line in body.splitlines()
-                            if line.strip().startswith("## ")
-                        ]
-                        h2_str = ", ".join(h2_headers) if h2_headers else "*(none)*"
-                        manifest_articles.append((rel_p, summary, applies_str, h2_str))
-                        surfaced_rels.add(rel_p)
-                    else:
-                        sections.append(f"### === Article: {rel_p} ===")
-                        sections.append(f"*Relevance Score: {score:.1f} | Match Signals: {reasons_str}*")
-                        sections.append("")
-                        sections.append(content.strip())
-                        sections.append("")
-                        current_chars += len(article_block)
-                        inlined_count += 1
-                        surfaced_rels.add(rel_p)
-                except Exception:
-                    continue
-
-            if inlined_count == 0 and not manifest_articles:
-                sections.append("No governing articles inlined.")
-
-            if manifest_articles:
-                sections.extend([
-                    "---",
-                    "",
-                    "## 🚨 Mandatory Reading Manifest (Must Read Before Editing)",
-                    "",
-                    "The governing context exceeds the 64,000-character inline budget. The following governing articles "
-                    "must be read using `brain79_read_batch(paths=[...])` before modifying code or documentation:",
-                    "",
-                ])
-                for rel_p, summary, applies_str, h2_str in manifest_articles:
-                    sections.append(f"- **`{rel_p}`**: {summary}")
-                    sections.append(f"  - **Governs (`applies_to`)**: {applies_str}")
-                    sections.append(f"  - **Key Sections**: {h2_str}")
-
-        # Case B (R-3.3.3): after governing articles, inline or point to the
-        # anchor unless it was already surfaced as a ranked article.
-        if anchor_rel is not None and anchor_raw is not None and anchor_rel not in surfaced_rels:
-            current_chars_b = sum(len(s) + 1 for s in sections)
-            unread_tail_reserve = _UNREAD_ACTIVE_RESERVE_CHARS if (task and not paths) else 0
-            if (
-                anchor_eligible
-                and anchor_section is not None
-                and not manifest_articles
-                and current_chars_b + len(anchor_section) + unread_tail_reserve <= MAX_ORIENT_INLINE_CHARS
-            ):
-                sections.extend(["", "---", "", anchor_section])
-                surfaced_rels.add(anchor_rel)
-            elif anchor_pointer_line is not None and current_chars_b + len(anchor_pointer_line) + 2 <= MAX_ORIENT_INLINE_CHARS:
-                sections.extend(["", anchor_pointer_line])
-
+        # Exact unread-active pool (C-11/C-13): active snapshot articles in
+        # snapshot order; the tail for a surfaced set drops surfaced rels.
+        unread_pool: list[str] = []
         if task and not paths:
             from brain79.core.context import get_wiki_snapshot
             from brain79.core.frontmatter import INACTIVE_STATUSES
+            from brain79.core.navigation import is_index_path as _is_index_path
 
-            from brain79.core.navigation import is_index_path
-
-            unread_active: list[str] = []
             for snap_p in get_wiki_snapshot(wiki_root=w_root):
                 snap_rel = snap_p.relative_to(w_root).as_posix()
-                if is_index_path(snap_rel) or snap_rel == "SCHEMA.md" or snap_rel in surfaced_rels:
+                if _is_index_path(snap_rel) or snap_rel == "SCHEMA.md":
                     continue
                 try:
                     snap_text = snap_p.read_text(encoding="utf-8")
@@ -476,18 +386,157 @@ def orient(
                         continue
                 except Exception:
                     pass
-                unread_active.append(snap_rel)
+                unread_pool.append(snap_rel)
 
-            if unread_active:
-                shown = unread_active[:20]
-                extra = len(unread_active) - len(shown)
-                paths_arg = ", ".join(f'"{p}"' for p in shown)
-                suffix = f" (+{extra} more in INDEX.md)" if extra > 0 else ""
-                sections.extend([
-                    "",
-                    f"> **Unread active articles ({len(unread_active)} remaining)**: fetch via "
-                    f"`brain79_read_batch(paths=[{paths_arg}])`{suffix}.",
-                ])
+        def _tail_sections(surfaced: set[str]) -> list[str]:
+            if not (task and not paths):
+                return []
+            unread_active = [rel for rel in unread_pool if rel not in surfaced]
+            if not unread_active:
+                return []
+            shown = unread_active[:20]
+            extra = len(unread_active) - len(shown)
+            paths_arg = ", ".join(f'"{p}"' for p in shown)
+            suffix = f" (+{extra} more in INDEX.md)" if extra > 0 else ""
+            return [
+                "",
+                f"> **Unread active articles ({len(unread_active)} remaining)**: fetch via "
+                f"`brain79_read_batch(paths=[{paths_arg}])`{suffix}.",
+            ]
+
+        def _manifest_entry_sections(rel_p: str, content: str) -> list[str]:
+            meta, body = parse_frontmatter(content)
+            summary = str(meta.get("summary") or "").strip()
+            if not summary:
+                _, summary = extract_title_and_summary(content)
+            applies = meta.get("applies_to", [])
+            applies_list = [str(x) for x in applies] if isinstance(applies, list) else ([str(applies)] if applies else [])
+            applies_str = ", ".join(f"`{a}`" for a in applies_list) if applies_list else "*(none)*"
+            h2_headers = [
+                line.removeprefix("## ").strip()
+                for line in body.splitlines()
+                if line.strip().startswith("## ")
+            ]
+            h2_str = ", ".join(h2_headers) if h2_headers else "*(none)*"
+            return [
+                f"- **`{rel_p}`**: {summary}",
+                f"  - **Governs (`applies_to`)**: {applies_str}",
+                f"  - **Key Sections**: {h2_str}",
+            ]
+
+        ranked_items: list[dict[str, Any]] = []
+        if not ranked:
+            sections.append("No specific governing articles matched the task or paths.")
+        else:
+            from brain79.core.navigation import is_index_path
+
+            for score, article_p, reasons in ranked:
+                try:
+                    rel_p = article_p.relative_to(w_root).as_posix()
+                    if is_index_path(rel_p) or rel_p == "SCHEMA.md":
+                        continue
+                    content = read_article(rel_p, wiki_root=w_root)
+                    reasons_str = ", ".join(reasons)
+                    ranked_items.append(
+                        {
+                            "rel": rel_p,
+                            "inlined": [
+                                f"### === Article: {rel_p} ===",
+                                f"*Relevance Score: {score:.1f} | Match Signals: {reasons_str}*",
+                                "",
+                                content.strip(),
+                                "",
+                            ],
+                            "entry": _manifest_entry_sections(rel_p, content),
+                        }
+                    )
+                except Exception:
+                    continue
+            if not ranked_items:
+                sections.append("No governing articles inlined.")
+
+        _MANIFEST_FRAMING = [
+            "---",
+            "",
+            "## 🚨 Mandatory Reading Manifest (Must Read Before Editing)",
+            "",
+            "The governing context exceeds the 64,000-character inline budget. The following governing articles "
+            "must be read using `brain79_read_batch(paths=[...])` before modifying code or documentation:",
+            "",
+        ]
+
+        def _complete_output(
+            base_sections: list[str],
+            inlined_rels: list[str],
+            candidates: list[dict[str, Any]],
+        ) -> tuple[list[str], int, list[dict[str, Any]], int]:
+            """Exact joined-length completion (C-11/C-13) with end shedding."""
+            emitted = list(candidates)
+            while True:
+                omitted = len(candidates) - len(emitted)
+                parts = list(base_sections)
+                if emitted:
+                    parts.extend(_MANIFEST_FRAMING)
+                    for item in emitted:
+                        parts.extend(item["entry"])
+                if omitted > 0:
+                    parts.append(f"+{omitted} more governing articles in INDEX.md")
+                surfaced = set(inlined_rels) | {item["rel"] for item in emitted}
+                anchor_surfaced = False
+                if (
+                    anchor_rel is not None
+                    and anchor_raw is not None
+                    and anchor_rel not in surfaced
+                ):
+                    placed = False
+                    if not emitted and anchor_eligible and anchor_section is not None:
+                        cand = ["", "---", "", anchor_section]
+                        if _joined_len(
+                            parts + cand + _tail_sections(surfaced | {anchor_rel})
+                        ) <= MAX_ORIENT_INLINE_CHARS:
+                            parts.extend(cand)
+                            placed = True
+                            anchor_surfaced = True
+                    if not placed and anchor_pointer_line is not None:
+                        cand = ["", anchor_pointer_line]
+                        if _joined_len(
+                            parts + cand + _tail_sections(surfaced)
+                        ) <= MAX_ORIENT_INLINE_CHARS:
+                            parts.extend(cand)
+                if anchor_surfaced and anchor_rel is not None:
+                    surfaced.add(anchor_rel)
+                parts.extend(_tail_sections(surfaced))
+                total = _joined_len(parts)
+                if total <= MAX_ORIENT_INLINE_CHARS or not emitted:
+                    return parts, total, emitted, omitted
+                emitted.pop()
+
+        if ranked_items:
+            inlined_rels: list[str] = []
+            manifest_candidates: list[dict[str, Any]] = []
+            manifesting = False
+            for idx, item in enumerate(ranked_items):
+                if manifesting:
+                    manifest_candidates.append(item)
+                    continue
+                _sim_parts, sim_total, _sim_emitted, _sim_omitted = _complete_output(
+                    sections + item["inlined"],
+                    [*inlined_rels, item["rel"]],
+                    ranked_items[idx + 1:],
+                )
+                if sim_total <= MAX_ORIENT_INLINE_CHARS:
+                    sections.extend(item["inlined"])
+                    inlined_rels.append(item["rel"])
+                else:
+                    manifesting = True
+                    manifest_candidates.append(item)
+            sections, _total, _emitted, _omitted = _complete_output(
+                sections, inlined_rels, manifest_candidates
+            )
+        else:
+            sections, _total, _emitted, _omitted = _complete_output(
+                sections, [], []
+            )
 
     return "\n".join(sections)
 

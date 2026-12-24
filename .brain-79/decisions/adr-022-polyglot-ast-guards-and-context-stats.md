@@ -8,7 +8,7 @@ deciders:
 related:
   - decisions/adr-012-structural-quality-and-drift-detection.md
   - decisions/adr-020-focused-mcp-surface-and-cli-superset.md
-last_updated: 2026-11-24
+last_updated: 2026-12-23
 ---
 
 # ADR-022 — Polyglot AST guards and context budget telemetry

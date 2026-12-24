@@ -1284,7 +1284,7 @@ def _ci_count(text: str) -> int:
 def test_docs_zero_handoff_occurrences() -> None:
     """AC-11/C-11: root docs and templates carry zero case-insensitive
     occurrences of the removed feature term outside the closed exception set:
-    historical CHANGELOG entries, one USER_GUIDE upgrade paragraph naming the
+    historical wiki changelog entries, one USER_GUIDE upgrade paragraph naming the
     v3-to-v4 migration, and ADR-025 supersession notes inside .brain-79/."""
     zero_files = [
         "README.md",
@@ -1324,15 +1324,18 @@ def test_docs_zero_handoff_occurrences() -> None:
         "the single USER_GUIDE paragraph must name the v3-to-v4 migration"
     )
 
-    # CHANGELOG: historical entries (0.22.0 and older) are the closed
-    # exception and stay verbatim; everything above ## [0.22.0] (Unreleased
-    # and any new entry) must carry zero occurrences.
+    # CHANGELOG: per SPEC-202612-content-synchronization C-8/C-26 the root
+    # file is now a pointer carrying zero occurrences, and the historical
+    # record (0.22.0 and older) is the closed exception preserved verbatim
+    # in the canonical wiki changelog articles.
     changelog = (_REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    marker = "## [0.22.0]"
-    assert marker in changelog
-    head, historical = changelog.split(marker, 1)
-    assert _ci_count(head) == 0, "CHANGELOG Unreleased/new entries must not name the removed feature"
-    assert _ci_count(historical) > 0, "historical CHANGELOG entries must be preserved verbatim"
+    assert _ci_count(changelog) == 0, "root CHANGELOG.md pointer must not name the removed feature"
+    wiki_changelog = "".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((_REPO_ROOT / ".brain-79" / "changelog").glob("*.md"))
+        if p.name != "INDEX.md"
+    )
+    assert _ci_count(wiki_changelog) > 0, "historical wiki changelog entries must be preserved verbatim"
 
 
 def test_wiki_adr025_supersedes_handoff_adrs() -> None:

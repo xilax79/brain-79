@@ -5,14 +5,14 @@ status: accepted
 date: 2026-08-11
 deciders:
   - xilax
-last_updated: 2026-10-29
+last_updated: 2026-12-23
 ---
 
-# ADR-001 — Architecture — Dual-mode hybrid CLI and MCP server interface
+# ADR-001 — Dual-mode hybrid CLI and MCP server interface
 
 ## Status
 
-Accepted
+Accepted. Only the clauses enumerated in ADR-020 are superseded as mapped there, and every other clause stands.
 
 ## Context
 
@@ -29,13 +29,13 @@ We chose to implement `brain-79` as a dual-mode hybrid tool:
 ## Consequences
 
 - **Positive**: 1:1 operational symmetry between CLI and MCP tool interfaces.
-- **Positive**: Pre-commit hooks and CI scripts can execute `brain79 lint` directly.
-- **Negative**: Entry point `__main__.py` must parse flags carefully to suppress MCP startup banners (`FASTMCP_SHOW_SERVER_BANNER=false`) when serving.
+- **Positive**: pre-commit hooks and CI scripts can execute `brain79 lint` directly.
+- **Negative**: entry point `__main__.py` must parse flags carefully to suppress MCP startup banners (`FASTMCP_SHOW_SERVER_BANNER=false`) when serving.
 
 ## Alternatives considered
 
-- **Separate CLI binary (`brain79-cli`)**: Rejected to avoid binary clutter and separate package entry points.
-- **MCP-only interface**: Rejected because git hooks and terminal pipelines cannot interact with stdio JSON-RPC directly.
+- **Separate CLI binary (`brain79-cli`)**: rejected to avoid binary clutter and separate package entry points.
+- **MCP-only interface**: rejected because git hooks and terminal pipelines cannot interact with stdio JSON-RPC directly.
 
 ---
 

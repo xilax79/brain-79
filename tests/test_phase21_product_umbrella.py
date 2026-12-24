@@ -80,7 +80,8 @@ def _init_project(
     )
     (w_root / "SCHEMA.md").write_text(
         f"---\nprofile: {profile}\nenforcement: {enforcement}\nschema_version: 3\n"
-        f"index_layout: hierarchical\nhandoff_layout: scoped\n{extra_schema}---\n\n# Schema\n",
+        f"index_layout: hierarchical\nhandoff_layout: scoped\nunknown_key_policy: strict\n"
+        f"foundational_anchor_severity: info\ncoverage_exclude: []\n{extra_schema}---\n\n# Schema\n",
         encoding="utf-8", newline="\n",
     )
     (p_root / "src" / "auth.py").write_text(
@@ -691,7 +692,7 @@ def test_ac3_severity_optin_and_invalid_schema(tmp_path: Path) -> None:
     _disk_article(w_root, "features/auth.md", _feature_md("Auth", ["src/auth.py"], status="planned"))
     (w_root / "SCHEMA.md").write_text(
         "---\nprofile: software\nenforcement: strict\nschema_version: 4\nindex_layout: hierarchical\n"
-        "unknown_key_policy: strict\nfoundational_anchor_severity: warning\n---\n\n# Schema\n",
+        "unknown_key_policy: strict\nfoundational_anchor_severity: warning\ncoverage_exclude: []\n---\n\n# Schema\n",
         encoding="utf-8", newline="\n",
     )
     clear_schema_cache()

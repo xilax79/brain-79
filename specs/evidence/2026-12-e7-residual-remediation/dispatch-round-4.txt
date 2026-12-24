@@ -1,0 +1,7 @@
+You are the independent adversarial spec reviewer for Lane B, round 4 (ONE confirmatory pass 2 after the pass-2 CHANGES verdict), priced budget 6: blocker 4, major 2, minor 0.
+
+Compare the current contract at ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/2026-12-e7-residual-remediation.md against the pre-fix pass-2-start snapshot at ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/evidence/2026-12-e7-residual-remediation/contract-snapshot-pass2-start.md. Your scope is RESTRICTED to the C-7 line changed by the SP-18 patch and whether that single change resolves SP-18 without introducing a new contradiction. Read ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/evidence/2026-12-e7-residual-remediation/review-round-3.md and verify relevant claims against ~/orca/workspaces/brain-79/wiki-quality-e7-alt/src/brain79/core/navigation.py and src/brain79/core/session_commit.py.
+
+Every major finding carries `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Minors are non-decidable prose only, listed separately at zero credit cost.
+
+Write your round report to ~/orca/workspaces/brain-79/wiki-quality-e7-alt/specs/evidence/2026-12-e7-residual-remediation/review-round-4.md with one findings table (ID | Severity | Provenance | Location | Evidence | Required change) and one final line `PASS` or `CHANGES`. Keep blockers+majors within budget 6. Do not edit the spec or dossier. Follow the Orca worker preamble and finish with worker_done.

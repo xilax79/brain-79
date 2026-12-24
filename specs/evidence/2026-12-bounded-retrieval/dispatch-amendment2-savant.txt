@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer in a scoped amendment round (pass 1 scope) for SPEC-202612-bounded-retrieval Amendment 2. Review the current spec and dossier in your worktree only.
+
+Scope restriction: review ONLY the Amendment 2 changes (new C-35, the C-29 smoke clause extension, AC-8 Verifies extension — diff against git commit b08afa4aff418c2f45d3e9c122e26b3b54034dce) and whether the three named smoke.sh checks can pass at HEAD under C-35 without weakening them. Verify the three checks in smoke.sh at candidate HEAD and the C-30 protected surfaces.
+
+Budget 10 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by amendment-2 | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-amendment2-savant.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

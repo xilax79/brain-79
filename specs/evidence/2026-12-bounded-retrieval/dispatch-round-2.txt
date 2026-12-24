@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer (priced protocol, reset pass 1 after saturation) for SPEC-202612-bounded-retrieval. Your worktree is already reset to the patched spec commit; review the current spec and dossier only.
+
+Read: specs/2026-12-bounded-retrieval.md, specs/evidence/2026-12-bounded-retrieval/dossier.md, and every context_refs path. Pass-1 findings were patched by union; verify each prior finding is actually closed by the new text and hunt for introduced-by defects in the patched lines (C-4, C-7, C-10..C-13, C-16, C-17, C-25, C-26, C-29, C-31).
+
+Apply pass 1 again: budget 10 credits (blocker 4, major 2, minor 0). Credits = 4*Blockers + 2*Majors must not exceed 10. Every major needs a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Findings format: `SP-<n> | severity blocker|major|minor | provenance pre-existing|introduced-by SP-<round1 n> | location | evidence | required change`.
+
+Write your full report to specs/evidence/2026-12-bounded-retrieval/review-round-2.md in your worktree (findings table, then exactly one final verdict line `PASS` or `CHANGES`). Return the same findings table and verdict in your worker_done body. Do not edit the spec or any product code. Do not commit.

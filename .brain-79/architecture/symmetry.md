@@ -2,7 +2,7 @@
 type: architecture
 summary: enforces MCP-subset / CLI-superset symmetry between the 9 focused FastMCP tools and the 23 public CLI subcommands plus hidden merge-drift-lock (24 WHITELIST entries)
 stability: stable
-last_updated: 2026-12-18
+last_updated: 2026-12-21
 applies_to:
   - src/brain79/cli/dispatch.py
   - src/brain79/server.py
@@ -42,7 +42,7 @@ Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite 
 | Write wiki article | `brain79 write <path>` | *(Use `brain79_session_commit`)* |
 | Partial in-place edit | `brain79 edit <path>` | `brain79_edit(path, edits, ...)` |
 | Batch write articles | `brain79 write-many --file <f>` | *(Use `brain79_session_commit`)* |
-| 1-call atomic session commit | `brain79 session-commit --file <f>` | `brain79_session_commit(...)` |
+| 1-call atomic session commit (additive `advisories` receipt field rendered on both surfaces) | `brain79 session-commit --file <f>` | `brain79_session_commit(...)` |
 | List articles | `brain79 list [--section <name>]` | *(CLI only)* |
 | Search articles | `brain79 search <query>` | `brain79_search(query)` |
 | Ingest session summary | `brain79 ingest` | *(Use `brain79_session_commit`)* |
@@ -50,7 +50,7 @@ Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite 
 | Sync navigation registry | `brain79 navigate [--regenerate]` | *(CLI only)* |
 | 3-way `drift.lock` Git merge driver | `brain79 merge-drift-lock <base> <ours> <theirs> [--wiki-root PATH]` | *(CLI only; ADR-020 / ADR-023)* |
 | Query relevant context | `brain79 context <query>` | `brain79_context(task, top_n?, paths?)` |
-| Migrate legacy frontmatter | `brain79 migrate [--apply]` | *(CLI only)* |
+| Migrate legacy frontmatter | `brain79 migrate [--apply] [--anchor-product]` | *(CLI only)* |
 | Lint wiki organization | `brain79 lint [--strict]` | `brain79_lint()` |
 | CI PR gate and lifecycle hooks | `brain79 ci-check` | *(CLI only; ADR-020 / ADR-021)* |
 | Context budget & governance telemetry | `brain79 stats` | *(CLI only; ADR-020 / ADR-022)* |
@@ -61,11 +61,6 @@ Symmetry is automatically validated by `tests/test_symmetry.py`. The test suite 
 
 To ensure safety in the CLI, destructive administrative actions default to dry-run preview:
 - `brain79 migrate` defaults to dry-run preview (requires `--apply` to apply frontmatter and `drift.lock` mutations).
-
----
-
-SPEC-021 Stage 1: symmetry is preserved (9 MCP tools, 23 public CLI subcommands plus hidden `merge-drift-lock`, 24 `WHITELIST` entries); `advisories` is an additive receipt field rendered on both surfaces.
-
-SPEC-021 Stage 2: symmetry preserved at 9 MCP tools / 23 public CLI subcommands plus hidden `merge-drift-lock` (24 `WHITELIST` entries); `--anchor-product` is an additive flag on existing `migrate`, and orient anchor sections use `### Product anchor:` so ranked-article parsing stays symmetric with scale benchmarks.
+- `--anchor-product` is an additive flag on the existing `migrate` command, and orient anchor sections use `### Product anchor:` so ranked-article parsing stays symmetric.
 
 [← Back to Index](../INDEX.md)

@@ -1,0 +1,7 @@
+You are a spec79 adversarial reviewer (priced protocol, reset pass 1) for SPEC-202612-product-governance-mechanisms. This is a fresh pass-1 cycle after a saturation reset: review the whole current contract, not only changed lines.
+
+First run `git merge --ff-only feat/wiki-quality-e3-governance` in your worktree so you read the patched contract at the new tip. Read specs/2026-12-product-governance-mechanisms.md, specs/evidence/2026-12-product-governance-mechanisms/dossier.md, your round-1 report, and every context_refs path. Verify the pass-1 patches actually close SP-1..SP-4 (vararg order and C-5 reducer, writes/verified precedence, doctor key-presence wording, C-37 token rule and C-38 98/23 recount) and hunt for regressions or new divergences anywhere.
+
+Priced pass-1 rules apply again: budget 10 (blocker 4, major 2, minor 0), majors need a witness `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`, findings format `SP-<n> | severity | provenance | location | evidence | required change` with provenance `introduced-by SP-<n>` for defects in the patch round itself.
+
+Write your full report to specs/evidence/2026-12-product-governance-mechanisms/review-round-2-savant.md in your worktree (findings table then exactly one final verdict line `PASS` or `CHANGES`) and return the same in your worker_done body. Do not edit the spec or product code. Do not commit.

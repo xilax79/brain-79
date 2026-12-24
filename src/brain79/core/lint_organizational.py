@@ -4,7 +4,7 @@ import re
 from typing import Any, Literal
 
 from brain79.config import get_wiki_root
-from brain79.core.drift import WorkspaceIndex
+from brain79.core.drift import WorkspaceIndex, match_applies_to_pattern
 from brain79.core.frontmatter import (
     INACTIVE_STATUSES,
     LEGACY_BACKLINK_MARKERS,
@@ -19,6 +19,7 @@ from brain79.core.frontmatter import (
     validate_frontmatter,
     validate_location_consistency,
 )
+from brain79.core.locks import normalize_posix_input
 from brain79.core.navigation import is_index_path, load_registry
 from brain79.core.validation import (
     DECISION_BULLET_STRICT,
@@ -26,6 +27,8 @@ from brain79.core.validation import (
     INDEX_ALLOWED_H2,
     MAX_ARTICLE_BYTES,
     MAX_ARTICLE_LINES,
+    NEAR_ARTICLE_BYTES_THRESHOLD,
+    _is_article_size_exempt,
     SHIPPED_SPECIFICATION_REGEX,
     TECHNICAL_DEBT_BULLET_STRICT,
     TECHNICAL_DEBT_HEADER_STRICT,
@@ -350,17 +353,12 @@ def check_article_atomicity(
     for md_file in files:
         rel = md_file.relative_to(wiki_root)
         rel_str = rel.as_posix()
-        if rel.parts[0] in ("_raw", ".locks", "handoffs", "decisions", "changelog") or (is_index_path(rel_str) or rel_str == "SCHEMA.md"):
-            continue
-
         content = _snapshot_content(snapshot, md_file)
         try:
             meta, _ = _snapshot_parse(snapshot, md_file, content)
         except Exception:
             meta = {}
-        status = str(meta.get("status", "")).lower()
-        stability = str(meta.get("stability", "")).lower()
-        if status in INACTIVE_STATUSES or stability in INACTIVE_STATUSES:
+        if _is_article_size_exempt(rel_str, meta):
             continue
 
         lines = content.splitlines()
@@ -378,6 +376,18 @@ def check_article_atomicity(
                     severity="warning",
                     message=f"Article has {len(lines)} lines and {byte_len} bytes (max recommended: {MAX_ARTICLE_LINES} lines / {MAX_ARTICLE_BYTES} bytes).",
                     actionable="Split into multiple focused articles.",
+                )
+            )
+
+        if NEAR_ARTICLE_BYTES_THRESHOLD <= byte_len <= MAX_ARTICLE_BYTES:
+            issues.append(
+                OrganizationalIssue(
+                    rule="near_byte_ceiling",
+                    path=rel_str,
+                    line=None,
+                    severity="info",
+                    message=f"Article is {byte_len} bytes, approaching the byte ceiling (near threshold {NEAR_ARTICLE_BYTES_THRESHOLD} bytes, ceiling {MAX_ARTICLE_BYTES} bytes).",
+                    actionable="Split or distill the article before it exceeds 20480 bytes.",
                 )
             )
 
@@ -1227,6 +1237,102 @@ SOURCE_CODE_EXTENSIONS = (
 )
 
 
+def _is_coverage_excluded(
+    path: str,
+    schema: Any,
+    wiki_rel: str,
+    ws: WorkspaceIndex,
+    brain_parents: set[str],
+) -> bool:
+    """Return True iff the C-23 exclusion predicate excludes this candidate path."""
+    if not getattr(schema, "coverage_exclude_present", False):
+        return False
+    for raw_pat in getattr(schema, "coverage_exclude", []) or []:
+        pat = normalize_posix_input(raw_pat).strip().lstrip("/")
+        if pat.startswith("./"):
+            pat = pat[2:]
+        if pat == "**":
+            return True
+        if pat.endswith("/**"):
+            prefix = pat[:-3].rstrip("/")
+            if any(ch in prefix for ch in "*?["):
+                if match_applies_to_pattern(
+                    pat,
+                    path,
+                    known_dirs=ws.known_dirs,
+                    known_wiki_prefixes=ws.known_wiki_prefixes,
+                    wiki_rel_posix=wiki_rel,
+                ):
+                    return True
+            elif path == prefix or path.startswith(prefix + "/"):
+                return True
+        elif match_applies_to_pattern(
+            pat,
+            path,
+            known_dirs=ws.known_dirs,
+            known_wiki_prefixes=ws.known_wiki_prefixes,
+            wiki_rel_posix=wiki_rel,
+        ):
+            return True
+    parts = path.split("/")
+    for idx in range(1, len(parts)):
+        if "/".join(parts[:idx]) in brain_parents:
+            return True
+    return False
+
+
+def _coverage_candidate_paths(ws: WorkspaceIndex, schema: Any, wiki_rel: str) -> list[str]:
+    """Return the shared C-24 source-coverage universe over the workspace index."""
+    brain_parents: set[str] = set()
+    if getattr(schema, "coverage_exclude_present", False):
+        for raw in ws.all_paths:
+            parts = raw.replace("\\", "/").strip().lstrip("/").split("/")
+            if ".brain-79" in parts:
+                brain_idx = parts.index(".brain-79")
+                if brain_idx > 0:
+                    brain_parents.add("/".join(parts[:brain_idx]))
+        # On-disk detection: empty/untracked nested wiki dirs have no
+        # workspace paths, so probe each ancestor directory directly.
+        ancestor_dirs: set[str] = set()
+        for raw in ws.all_paths:
+            parts = raw.replace("\\", "/").strip().lstrip("/").split("/")
+            for jdx in range(1, len(parts)):
+                ancestor_dirs.add("/".join(parts[:jdx]))
+        for ancestor in ancestor_dirs:
+            if (ws.project_root / ancestor / ".brain-79").is_dir():
+                brain_parents.add(ancestor)
+    excluded_prefixes = (
+        f"{wiki_rel}/",
+        ".git/",
+        "tests/",
+        "test/",
+        "scripts/",
+        ".venv/",
+        "node_modules/",
+    )
+    candidates: list[str] = []
+    for path_str in sorted(ws.all_paths):
+        posix_p = path_str.replace("\\", "/").strip().lstrip("/")
+        if posix_p == wiki_rel or posix_p.startswith(excluded_prefixes):
+            continue
+        if not any(posix_p.endswith(ext) for ext in SOURCE_CODE_EXTENSIONS):
+            continue
+        base_name = posix_p.split("/")[-1]
+        if (
+            base_name.startswith("test_")
+            or base_name.endswith("_test.py")
+            or base_name.endswith(".test.js")
+            or base_name.endswith(".spec.js")
+            or base_name.endswith(".test.ts")
+            or base_name.endswith(".spec.ts")
+        ):
+            continue
+        if _is_coverage_excluded(posix_p, schema, wiki_rel, ws, brain_parents):
+            continue
+        candidates.append(posix_p)
+    return candidates
+
+
 def check_uncovered_source_files(
     wiki_root: Path,
     md_files: list[Path] | None = None,
@@ -1273,33 +1379,8 @@ def check_uncovered_source_files(
 
     issues: list[OrganizationalIssue] = []
 
-    for path_str in sorted(ws.all_paths):
-        posix_p = path_str.replace("\\", "/").strip().lstrip("/")
-        if (
-            posix_p.startswith(".brain-79/")
-            or posix_p.startswith(".git/")
-            or posix_p.startswith("tests/")
-            or posix_p.startswith("test/")
-            or posix_p.startswith("scripts/")
-            or posix_p.startswith(".venv/")
-            or posix_p.startswith("node_modules/")
-        ):
-            continue
-
-        if not any(posix_p.endswith(ext) for ext in SOURCE_CODE_EXTENSIONS):
-            continue
-
-        base_name = posix_p.split("/")[-1]
-        if (
-            base_name.startswith("test_")
-            or base_name.endswith("_test.py")
-            or base_name.endswith(".test.js")
-            or base_name.endswith(".spec.js")
-            or base_name.endswith(".test.ts")
-            or base_name.endswith(".spec.ts")
-        ):
-            continue
-
+    wiki_rel_cov = resolve_wiki_rel_posix(wiki_root, wiki_root.parent)
+    for posix_p in _coverage_candidate_paths(ws, schema, wiki_rel_cov):
         if posix_p not in governed_files:
             issues.append(
                 OrganizationalIssue(
@@ -1502,6 +1583,75 @@ def check_temporal_contamination(
     return issues
 
 
+APPEND_ONLY_DISTILLATION_SCAR_PATTERN = (
+    r"^\s*(?:[-*+]\s*)?(SPEC-[0-9A-Za-z][0-9A-Za-z-]*\b[^.\n]{0,120}"
+    r"\b(?:stage|distillation|closure|fix|refinement|shipped|release|s\d|q-\d|phase\s+\d+)\b"
+    r"|Phase\s+\d+(?:\.\d+)?\b[^.\n]{0,120}\b(?:closure|fix|distillation|stage|s\d)\b"
+    r"|fix-s\d|release mechanics\b)"
+    r"|\bdigests?\s+(?:are\s+)?restamped\b|\brestamped by\b"
+    r"|added public symbol '|changed public signature for '"
+    r"|has unresolved drift targeting"
+    r"|\bfix-s\d+-c\d+\b"
+)
+APPEND_ONLY_DISTILLATION_SCAR_REGEX = re.compile(
+    APPEND_ONLY_DISTILLATION_SCAR_PATTERN, re.IGNORECASE
+)
+
+
+def check_append_only_distillation_scar(
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
+) -> list[OrganizationalIssue]:
+    """Flag append-only distillation scars in living manuals and decisions (C-1 to C-5)."""
+    files = md_files if md_files is not None else _filter_md_files(wiki_root)
+    issues: list[OrganizationalIssue] = []
+    scar_dirs = {"product", "architecture", "features", "decisions"}
+
+    for md_p in files:
+        try:
+            rel_str = md_p.relative_to(wiki_root).as_posix()
+        except ValueError:
+            continue
+        if (
+            (is_index_path(rel_str) or rel_str == "SCHEMA.md")
+            or rel_str.startswith("_raw/")
+            or rel_str.startswith("handoffs/")
+        ):
+            continue
+        parts = rel_str.split("/")
+        if not parts or parts[0] not in scar_dirs:
+            continue
+
+        try:
+            content = _snapshot_content(snapshot, md_p)
+            meta, body = _snapshot_parse(snapshot, md_p, content)
+        except Exception:
+            continue
+
+        status = str(meta.get("status", "") or "").strip().lower()
+        stability = str(meta.get("stability", "") or "").strip().lower()
+        if status in INACTIVE_STATUSES or stability in INACTIVE_STATUSES:
+            continue
+
+        body_masked = _mask_code_fences(body)
+        for line_no, raw_line in enumerate(body_masked.splitlines(), start=1):
+            if raw_line.strip().startswith("#"):
+                continue
+            if APPEND_ONLY_DISTILLATION_SCAR_REGEX.search(raw_line):
+                issues.append(
+                    OrganizationalIssue(
+                        rule="append_only_distillation_scar",
+                        path=rel_str,
+                        line=line_no,
+                        severity="error",
+                        message=f"Append-only distillation scar detected: `{raw_line[:80].strip()}`",
+                        actionable="Integrate the fact into the owning section in evergreen prose and delete the process note.",
+                    )
+                )
+    return issues
+
+
 def check_legacy_frontmatter_digest(
     wiki_root: Path,
     md_files: list[Path] | None = None,
@@ -1665,6 +1815,119 @@ def check_unanchored_product_articles(
     ]
 
 
+def _check_roadmap_inter_section_wildcards(
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
+) -> list[OrganizationalIssue]:
+    """Flag roadmap articles whose section wildcards govern other sections."""
+    schema = load_active_schema(wiki_root)
+    wiki_rel = resolve_wiki_rel_posix(wiki_root, wiki_root.parent)
+    files = md_files if md_files is not None else _filter_md_files(wiki_root)
+    issues: list[OrganizationalIssue] = []
+    for md_file in files:
+        if not md_file.name.lower().startswith("roadmap"):
+            continue
+        rel = md_file.relative_to(wiki_root)
+        rel_str = rel.as_posix()
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md":
+            continue
+        own_section = rel.parts[0] if len(rel.parts) > 1 else ""
+        try:
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
+        except Exception:
+            continue
+        applies = meta.get("applies_to")
+        if not applies:
+            continue
+        patterns = [str(x) for x in applies] if isinstance(applies, list) else [str(applies)]
+        for pat in patterns:
+            wildcard_dir = section_wildcard_dir(pat, schema, wiki_rel=wiki_rel)
+            if wildcard_dir is not None and wildcard_dir != own_section:
+                issues.append(
+                    OrganizationalIssue(
+                        rule="roadmap_inter_section_wildcard",
+                        path=rel_str,
+                        line=None,
+                        severity="error",
+                        message=f"Roadmap article '{rel_str}' governs section '{wildcard_dir}' via pattern '{pat}', outside its own section '{own_section}'.",
+                        actionable="Scope the roadmap pattern to its own section or to explicit paths.",
+                    )
+                )
+    return issues
+
+
+def check_feature_version_bound(
+    wiki_root: Path,
+    md_files: list[Path] | None = None,
+    snapshot: dict[Path, _LintSnapshotEntry] | None = None,
+) -> list[OrganizationalIssue]:
+    """Bound `type: feature` versions by semver format and the package `__version__`."""
+    marker = wiki_root.resolve().parent / "src" / "brain79" / "__init__.py"
+    if not marker.is_file():
+        return []
+    try:
+        marker_text = marker.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    ver_match = re.search(
+        r'^__version__\s*=\s*["\']([^"\']+)["\']', marker_text, re.MULTILINE
+    )
+    if not ver_match:
+        return []
+    pkg_version = ver_match.group(1)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", pkg_version):
+        return []
+    pkg_tuple = tuple(int(x) for x in pkg_version.split("."))
+
+    issues: list[OrganizationalIssue] = []
+    files = md_files if md_files is not None else _filter_md_files(wiki_root)
+    for md_file in files:
+        try:
+            rel = md_file.relative_to(wiki_root)
+        except ValueError:
+            continue
+        rel_str = rel.as_posix()
+        if is_index_path(rel_str) or rel_str == "SCHEMA.md" or rel.parts[0] in ("_raw", ".locks", ".cache"):
+            continue
+        try:
+            content = _snapshot_content(snapshot, md_file)
+            meta, _ = _snapshot_parse(snapshot, md_file, content)
+        except Exception:
+            continue
+        if meta.get("type") != "feature":
+            continue
+        raw_version = meta.get("version")
+        if raw_version is None:
+            continue
+        version = str(raw_version).strip()
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            issues.append(
+                OrganizationalIssue(
+                    rule="feature_version_invalid",
+                    path=rel_str,
+                    line=1,
+                    severity="error",
+                    message=f"Feature version '{version}' is not valid semantic version (expected MAJOR.MINOR.PATCH).",
+                    actionable="Set frontmatter `version` to a numeric MAJOR.MINOR.PATCH value.",
+                )
+            )
+            continue
+        if tuple(int(x) for x in version.split(".")) > pkg_tuple:
+            issues.append(
+                OrganizationalIssue(
+                    rule="feature_version_exceeds_package",
+                    path=rel_str,
+                    line=1,
+                    severity="error",
+                    message=f"Feature version '{version}' exceeds package version '{pkg_version}'.",
+                    actionable=f"Set frontmatter `version` to at most '{pkg_version}'.",
+                )
+            )
+    return issues
+
+
 def lint_organizational(
     wiki_root: Path,
     *,
@@ -1679,6 +1942,7 @@ def lint_organizational(
     issues.extend(check_git_repository(wiki_root))
     issues.extend(check_index_size(wiki_root))
     issues.extend(check_frontmatter_consistency(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_feature_version_bound(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_type_location_mismatch(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_decision_leakage(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_technical_debt_leakage(wiki_root, md_files=md_files, snapshot=snapshot))
@@ -1698,8 +1962,10 @@ def lint_organizational(
     issues.extend(check_architectural_decision_deficit(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_missing_foundational_articles(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_unanchored_product_articles(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(_check_roadmap_inter_section_wildcards(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_uncovered_source_files(wiki_root, md_files=md_files, workspace_index=ws, snapshot=snapshot))
     issues.extend(check_temporal_contamination(wiki_root, md_files=md_files, snapshot=snapshot))
+    issues.extend(check_append_only_distillation_scar(wiki_root, md_files=md_files, snapshot=snapshot))
     issues.extend(check_legacy_frontmatter_digest(wiki_root, md_files=md_files, snapshot=snapshot))
     return issues
 

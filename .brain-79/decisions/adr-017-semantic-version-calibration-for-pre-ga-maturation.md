@@ -4,10 +4,12 @@ summary: semantic versioning calibration to 0.7.2 for pre-GA maturation prior to
 status: accepted
 date: 2026-11-05
 deciders: Team
-last_updated: 2026-11-05
+supersedes:
+  - decisions/adr-013-versioning-and-release-governance.md
+last_updated: 2026-12-23
 ---
 
-# ADR-017: Semantic versioning calibration for pre-GA maturation
+# ADR-017 — Semantic versioning calibration for pre-GA maturation
 
 ## Status
 

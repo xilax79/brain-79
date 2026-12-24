@@ -5,13 +5,6 @@ status: accepted
 date: 2026-11-03
 deciders:
   - xilax
-applies_to:
-  - src/brain79/core/frontmatter.py
-  - src/brain79/core/validation.py
-  - src/brain79/core/drift.py
-  - src/brain79/core/lint_organizational.py
-  - src/brain79/core/orient.py
-  - src/brain79/core/wiki.py
 related:
   - decisions/adr-007-frontmatter-summary-and-backlink-navigation.md
   - decisions/adr-010-orient-and-3-signal-context-ranking.md

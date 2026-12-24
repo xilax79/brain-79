@@ -5,7 +5,7 @@ status: accepted
 date: 2026-11-02
 deciders:
   - xilax
-last_updated: 2026-11-02
+last_updated: 2026-12-23
 ---
 
 # ADR-009 — Declarative schema loading and dual built-in ontologies (mechanism vs. policy)
@@ -39,10 +39,10 @@ We separated the **validation and navigation engine (mechanism)** from the **dir
 
 ## Consequences
 
-- **Positive**: Universal applicability of `brain-79` across both engineering and general knowledge domains.
-- **Positive**: Zero performance penalty due to nanosecond mtime caching.
+- **Positive**: universal applicability of `brain-79` across both engineering and general knowledge domains.
+- **Positive**: zero performance penalty due to nanosecond mtime caching.
 - **Positive**: 100% backward compatibility with all existing software repositories.
-- **Positive**: Full CLI and MCP symmetry preserved across all profile interactions.
+- **Positive**: full CLI and MCP symmetry preserved across all profile interactions.
 
 ---
 

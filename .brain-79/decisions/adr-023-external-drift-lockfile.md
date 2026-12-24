@@ -11,7 +11,9 @@ related:
   - decisions/adr-020-focused-mcp-surface-and-cli-superset.md
   - features/transitive-drift-and-ripple-guards.md
   - features/team-collaboration-and-onboarding.md
-last_updated: 2026-11-27
+supersedes:
+  - decisions/adr-012-structural-quality-and-drift-detection.md
+last_updated: 2026-12-22
 ---
 
 # ADR-023 — External drift lockfile and hash-free Markdown frontmatter
@@ -40,7 +42,7 @@ Prior to `v0.18.0`, `brain-79` stored `applies_to_digest` and `applies_to_count`
 
 ---
 
-## Evolution note — SPEC-021 empty-section sentinel (v0.21.0)
+## Evolution note — empty-section sentinel
 
 ### Sentinel persistence and merge semantics
 

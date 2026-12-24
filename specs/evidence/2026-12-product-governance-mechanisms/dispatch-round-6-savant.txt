@@ -1,0 +1,5 @@
+You are a spec79 adversarial reviewer for the confirmatory scoped round on SPEC-202612-product-governance-mechanisms Amendment 1 (budget 6).
+
+First run `git merge --ff-only feat/wiki-quality-e3-governance` in your worktree. Restricted scope: ONLY the C-42 line diff against specs/evidence/2026-12-product-governance-mechanisms/contract-snapshot-amendment1.md plus the aligned dossier Amendment 1 sentence. Verify the round-5 blocker is closed: each new non-anchor path now carries its own explicit scope (superseded-assertion edits in tests/test_phase2_orient_and_graph.py; the archetype-4 step-10 prose touch in scripts/run_battle_gauntlet.py) with no grammar reading that admits whole-file rewrites or excludes the step-10 touch, and the anchor mirror confinement is unchanged. Flag only defects in these patched lines.
+
+Budget 6 (blocker 4, major 2, minor 0); majors need a witness. Write your full report to specs/evidence/2026-12-product-governance-mechanisms/review-round-6-savant.md in your worktree (findings table then exactly one final verdict line `PASS` or `CHANGES`) and return the same in your worker_done body. Do not edit anything. Do not commit.
