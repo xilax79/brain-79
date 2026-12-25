@@ -502,6 +502,31 @@ def generate_quick_navigation(wiki_root: Path) -> str:
     return _render_quick_navigation(registry)
 
 
+_LAST_UPDATED_LINE_RE = re.compile(r"^last_updated:.*$", re.MULTILINE)
+
+
+def _index_content_signature(content: str) -> str:
+    """Content comparable ignoring the volatile ``last_updated`` stamp."""
+    normalized = content.replace("\r\n", "\n")
+    return _LAST_UPDATED_LINE_RE.sub("last_updated: <volatile>", normalized)
+
+
+def _atomic_write_lf_if_changed(target: Path, content: str) -> bool:
+    """Write only when content differs beyond the ``last_updated`` stamp.
+
+    Regenerating navigation on a later day must not dirty the worktree with
+    timestamp-only diffs: when the rendered index is otherwise identical to
+    the file on disk, keep the existing file (and its stamp) untouched.
+    Returns True when a write happened.
+    """
+    if target.is_file():
+        existing = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if _index_content_signature(existing) == _index_content_signature(content):
+            return False
+    _atomic_write_lf(target, content)
+    return True
+
+
 def _atomic_write_lf(target: Path, content: str) -> None:
     """Atomically write LF-only UTF-8 text to target via temp+replace."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -870,7 +895,7 @@ def regenerate_index_navigation(wiki_root: Path, *, rebuild: bool = False) -> st
                     today=today,
                 )
                 for rel_idx, idx_content in desired_files.items():
-                    _atomic_write_lf(wiki_root / rel_idx, idx_content)
+                    _atomic_write_lf_if_changed(wiki_root / rel_idx, idx_content)
                 for existing_idx in _list_existing_index_files(wiki_root):
                     if existing_idx != "INDEX.md" and existing_idx not in desired_files:
                         try:
@@ -900,7 +925,7 @@ def regenerate_index_navigation(wiki_root: Path, *, rebuild: bool = False) -> st
 
                 # Insert the new Quick navigation section
                 updated = cleaned_content + "\n\n" + new_section + "\n"
-                _atomic_write_lf(index_path, updated)
+                _atomic_write_lf_if_changed(index_path, updated)
 
     cleanup_legacy_inline_locks(wiki_root)
     return "INDEX.md Quick navigation regenerated."

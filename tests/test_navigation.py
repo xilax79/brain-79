@@ -608,3 +608,48 @@ def test_regenerate_index_navigation_no_unlocked_read_window(setup_wiki_root: Pa
     assert events.index("acquire:INDEX.md") < events.index("release:.navigation_registry.json"), (
         f"Unlocked window between registry release and INDEX.md lock: {events}"
     )
+
+
+def _stamp_old(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"^last_updated:.*$", "last_updated: 2020-01-01", text, flags=re.MULTILINE)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _register_materialized(wiki_root: Path, stem: str, title: str) -> None:
+    target = wiki_root / "features" / f"{stem}.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        f"---\ntitle: {title}\nsummary: {title} summary\n---\n\n# {title}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    register_article(wiki_root, f"features/{stem}.md", title, f"{title} summary", "features")
+
+
+def test_regenerate_index_navigation_preserves_stamp_when_unchanged(setup_wiki_root: Path) -> None:
+    """Timestamp-only regeneration must not rewrite INDEX files (clean worktree)."""
+    wiki_root = setup_wiki_root / ".brain-79"
+    _register_materialized(wiki_root, "f1", "F1")
+    regenerate_index_navigation(wiki_root)
+    index_files = [wiki_root / "INDEX.md", *sorted(wiki_root.glob("*/INDEX.md"))]
+    assert index_files[0].is_file()
+    for path in index_files:
+        _stamp_old(path)
+    before = {path: path.read_text(encoding="utf-8") for path in index_files}
+    regenerate_index_navigation(wiki_root)
+    for path, content in before.items():
+        assert path.read_text(encoding="utf-8") == content, path
+
+
+def test_regenerate_index_navigation_rewrites_when_index_changes(setup_wiki_root: Path) -> None:
+    """A real index change (new article) still rewrites the indexes."""
+    wiki_root = setup_wiki_root / ".brain-79"
+    _register_materialized(wiki_root, "f1", "F1")
+    regenerate_index_navigation(wiki_root)
+    _register_materialized(wiki_root, "f2", "F2")
+    regenerate_index_navigation(wiki_root)
+    combined = "\n".join(
+        p.read_text(encoding="utf-8") for p in wiki_root.rglob("INDEX*.md")
+    )
+    assert "F2" in combined
