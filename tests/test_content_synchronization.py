@@ -542,11 +542,7 @@ def test_feature_version_semantics_applied() -> None:
                 text=True,
             )
             assert res.returncode == 0, res.stderr
-            expected_date = (
-                "2026-12-23"
-                if rel == ".brain-79/features/organizational-enforcement.md"
-                else res.stdout.strip()
-            )
+            expected_date = res.stdout.strip()
             assert str(fmeta.get("last_updated")) == expected_date, (
                 f"{md_file.name}: last_updated must equal git %cs of last touching commit"
             )

@@ -11,7 +11,7 @@ related:
   - architecture/roadmap-industrial-scale.md
   - decisions/adr-013-versioning-and-release-governance.md
   - decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 ---
 
 # Feature — Versioning and release governance

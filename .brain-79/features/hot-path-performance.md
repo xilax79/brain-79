@@ -13,7 +13,7 @@ related:
   - features/transitive-drift-and-ripple-guards.md
   - features/session-triage-and-research-persistence.md
   - topics/phase-18-scale-benchmark-results.md
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Feature — Hot-path performance engine (FTS5 Signal 2)

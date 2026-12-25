@@ -12,7 +12,7 @@ related:
   - features/project-upgrade-and-multi-harness-doctor.md
   - features/team-collaboration-and-onboarding.md
   - features/cli.md
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Feature — Passive lifecycle hooks and CI PR gate

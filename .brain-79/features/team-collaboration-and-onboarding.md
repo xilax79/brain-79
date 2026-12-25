@@ -18,7 +18,7 @@ related:
   - decisions/adr-014-centralized-locks-and-cross-platform-io.md
   - decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md
   - decisions/adr-023-external-drift-lockfile.md
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 ---
 
 # Feature — Team-safe Git collaboration and low-friction onboarding

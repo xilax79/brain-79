@@ -2,7 +2,7 @@
 type: architecture
 summary: "high-level overview of system architecture, active milestones, runtime invariants, and roadmap"
 stability: stable
-last_updated: 2026-12-23
+last_updated: 2026-12-25
 applies_to:
   - README.md
   - USER_GUIDE.md

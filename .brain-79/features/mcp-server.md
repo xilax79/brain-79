@@ -3,7 +3,7 @@ type: feature
 summary: model Context Protocol server exposing 9 focused hot-path tools over stdio JSON-RPC
 status: shipped
 version: 0.16.0
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 applies_to:
   - src/brain79/server.py
 related:

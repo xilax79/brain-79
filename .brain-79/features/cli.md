@@ -3,7 +3,7 @@ type: feature
 summary: "23 public deterministic CLI subcommands plus the hidden merge-drift-lock driver (24 WHITELIST entries) for managing wiki knowledge, context telemetry, CI governance, lifecycle hooks, linters, and session summaries"
 status: shipped
 version: 0.20.0
-last_updated: 2026-12-21
+last_updated: 2026-12-25
 applies_to:
   - src/brain79/cli/dispatch.py
   - src/brain79/cli/io.py

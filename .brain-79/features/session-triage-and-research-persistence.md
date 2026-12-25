@@ -14,7 +14,7 @@ applies_to:
 related:
   - architecture/roadmap-industrial-scale.md
   - architecture/defect-backlog.md
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Feature — Session knowledge triage and research persistence

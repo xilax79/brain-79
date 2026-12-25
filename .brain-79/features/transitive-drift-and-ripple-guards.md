@@ -25,7 +25,7 @@ related:
   - architecture/current-state.md
   - features/session-triage-and-research-persistence.md
   - features/polyglot-ast-guards-and-stats.md
-last_updated: 2026-12-22
+last_updated: 2026-12-25
 ---
 
 # Feature — Transitive drift detection, holistic ripple gates, anti-sprawl guards, and bounded governing context
