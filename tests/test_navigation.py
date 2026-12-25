@@ -616,24 +616,28 @@ def _stamp_old(path: Path) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def _register_materialized(wiki_root: Path, stem: str, title: str) -> None:
-    target = wiki_root / "features" / f"{stem}.md"
+def _register_materialized(wiki_root: Path, rel_dir: str, stem: str, title: str) -> None:
+    target = wiki_root / rel_dir / f"{stem}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
-        f"---\ntitle: {title}\nsummary: {title} summary\n---\n\n# {title}\n",
+        f"---\ntype: feature\ntitle: {title}\nsummary: {title} summary\nstatus: planned\nversion: 0.1.0\nlast_updated: 2026-01-01\n---\n\n# {title}\n",
         encoding="utf-8",
         newline="\n",
     )
-    register_article(wiki_root, f"features/{stem}.md", title, f"{title} summary", "features")
+    register_article(wiki_root, f"{rel_dir}/{stem}.md", title, f"{title} summary", rel_dir)
+
+
+def _all_index_files(wiki_root: Path) -> list[Path]:
+    return sorted(wiki_root.rglob("INDEX*.md"))
 
 
 def test_regenerate_index_navigation_preserves_stamp_when_unchanged(setup_wiki_root: Path) -> None:
     """Timestamp-only regeneration must not rewrite INDEX files (clean worktree)."""
     wiki_root = setup_wiki_root / ".brain-79"
-    _register_materialized(wiki_root, "f1", "F1")
+    _register_materialized(wiki_root, "features", "f1", "F1")
     regenerate_index_navigation(wiki_root)
-    index_files = [wiki_root / "INDEX.md", *sorted(wiki_root.glob("*/INDEX.md"))]
-    assert index_files[0].is_file()
+    index_files = _all_index_files(wiki_root)
+    assert (wiki_root / "INDEX.md").is_file()
     for path in index_files:
         _stamp_old(path)
     before = {path: path.read_text(encoding="utf-8") for path in index_files}
@@ -642,14 +646,59 @@ def test_regenerate_index_navigation_preserves_stamp_when_unchanged(setup_wiki_r
         assert path.read_text(encoding="utf-8") == content, path
 
 
-def test_regenerate_index_navigation_rewrites_when_index_changes(setup_wiki_root: Path) -> None:
-    """A real index change (new article) still rewrites the indexes."""
+def test_regenerate_rewrites_only_changed_indexes(setup_wiki_root: Path) -> None:
+    """Substantive change rewrites only affected indexes; others keep their stamp."""
     wiki_root = setup_wiki_root / ".brain-79"
-    _register_materialized(wiki_root, "f1", "F1")
+    _register_materialized(wiki_root, "features", "f1", "F1")
+    _register_materialized(wiki_root, "topics", "t1", "T1")
     regenerate_index_navigation(wiki_root)
-    _register_materialized(wiki_root, "f2", "F2")
+    index_files = _all_index_files(wiki_root)
+    for path in index_files:
+        _stamp_old(path)
+    before = {path: path.read_text(encoding="utf-8") for path in index_files}
+    _register_materialized(wiki_root, "features", "f2", "F2")
     regenerate_index_navigation(wiki_root)
-    combined = "\n".join(
-        p.read_text(encoding="utf-8") for p in wiki_root.rglob("INDEX*.md")
+    changed = [p for p in index_files if "F2" in p.read_text(encoding="utf-8")]
+    assert changed, "expected at least one index to gain the new article"
+    assert all("2020-01-01" not in p.read_text(encoding="utf-8") for p in changed)
+    topics_index = wiki_root / "topics" / "INDEX.md"
+    if topics_index.is_file():
+        assert topics_index.read_text(encoding="utf-8") == before[topics_index]
+
+
+def test_regenerate_flat_layout_preserves_stamp_when_unchanged(setup_wiki_root: Path) -> None:
+    """Flat layout (schema_version 2): unchanged regen keeps stamp; change rewrites."""
+    wiki_root = setup_wiki_root / ".brain-79"
+    from brain79.core.frontmatter import clear_schema_cache
+
+    schema_path = wiki_root / "SCHEMA.md"
+    schema_path.write_text(
+        "---\nprofile: software\nschema_version: 2\nenforcement: strict\nlast_updated: 2026-01-01\n---\n\n# Wiki schema\n",
+        encoding="utf-8",
+        newline="\n",
     )
-    assert "F2" in combined
+    clear_schema_cache()
+    _register_materialized(wiki_root, "features", "f1", "F1")
+    regenerate_index_navigation(wiki_root)
+    root_index = wiki_root / "INDEX.md"
+    _stamp_old(root_index)
+    before = root_index.read_text(encoding="utf-8")
+    regenerate_index_navigation(wiki_root)
+    assert root_index.read_text(encoding="utf-8") == before
+    _register_materialized(wiki_root, "features", "f2", "F2")
+    regenerate_index_navigation(wiki_root)
+    after = root_index.read_text(encoding="utf-8")
+    assert "F2" in after
+    assert "2020-01-01" not in after
+
+
+def test_atomic_write_if_changed_normalizes_crlf(tmp_path: Path) -> None:
+    """A CRLF index with otherwise-identical content is rewritten as LF once."""
+    from brain79.core.navigation import _atomic_write_lf_if_changed
+
+    target = tmp_path / "INDEX.md"
+    content = "---\nlast_updated: 2026-01-01\n---\nbody\n"
+    target.write_bytes(content.replace("\n", "\r\n").encode("utf-8"))
+    assert _atomic_write_lf_if_changed(target, content) is True
+    assert b"\r\n" not in target.read_bytes()
+    assert _atomic_write_lf_if_changed(target, content) is False

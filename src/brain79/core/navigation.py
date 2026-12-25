@@ -506,9 +506,18 @@ _LAST_UPDATED_LINE_RE = re.compile(r"^last_updated:.*$", re.MULTILINE)
 
 
 def _index_content_signature(content: str) -> str:
-    """Content comparable ignoring the volatile ``last_updated`` stamp."""
+    """Content comparable ignoring the volatile ``last_updated`` stamp.
+
+    Only the leading frontmatter block is normalized: a body line starting
+    with ``last_updated:`` is real content and must never compare equal.
+    """
     normalized = content.replace("\r\n", "\n")
-    return _LAST_UPDATED_LINE_RE.sub("last_updated: <volatile>", normalized)
+    if normalized.startswith("---\n"):
+        end = normalized.find("\n---", 4)
+        if end != -1:
+            head, tail = normalized[:end], normalized[end:]
+            return _LAST_UPDATED_LINE_RE.sub("last_updated: <volatile>", head) + tail
+    return normalized
 
 
 def _atomic_write_lf_if_changed(target: Path, content: str) -> bool:
@@ -520,9 +529,11 @@ def _atomic_write_lf_if_changed(target: Path, content: str) -> bool:
     Returns True when a write happened.
     """
     if target.is_file():
-        existing = target.read_text(encoding="utf-8").replace("\r\n", "\n")
-        if _index_content_signature(existing) == _index_content_signature(content):
-            return False
+        raw = target.read_bytes()
+        if b"\r\n" not in raw:
+            existing = raw.decode("utf-8")
+            if _index_content_signature(existing) == _index_content_signature(content):
+                return False
     _atomic_write_lf(target, content)
     return True
 
