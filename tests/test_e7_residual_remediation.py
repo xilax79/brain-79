@@ -313,6 +313,28 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WIKI_ROOT = REPO_ROOT / ".brain-79"
 STAGE_BASE_SHA = "23e6a72"
 RESTAMP_DATE = "2026-12-23"
+# Post-squash stamp sweep (2026-12-25): the squash merge re-dated article
+# history to 2026-12-24, so these manuals were restamped to the sweep commit
+# date to restore stamp == last-touching-commit. Same wave pattern as the
+# test-tiering union addition below.
+POST_SQUASH_STAMP_DATE = "2026-12-25"
+POST_SQUASH_STAMPED_PATHS: tuple[str, ...] = (
+    ".brain-79/architecture/current-state.md",
+    ".brain-79/decisions/INDEX.md",
+    ".brain-79/features/cli.md",
+    ".brain-79/features/cross-platform-and-lock-isolation.md",
+    ".brain-79/features/hot-path-performance.md",
+    ".brain-79/features/lifecycle-hooks-and-ci-gate.md",
+    ".brain-79/features/mcp-server.md",
+    ".brain-79/features/organizational-enforcement.md",
+    ".brain-79/features/polyglot-ast-guards-and-stats.md",
+    ".brain-79/features/project-upgrade-and-multi-harness-doctor.md",
+    ".brain-79/features/session-triage-and-research-persistence.md",
+    ".brain-79/features/team-collaboration-and-onboarding.md",
+    ".brain-79/features/transitive-drift-and-ripple-guards.md",
+    ".brain-79/features/version-governance.md",
+    ".brain-79/product/overview.md",
+)
 LIVING_CLI_LABEL = "23 public CLI commands plus the hidden merge-drift-lock driver (24 WHITELIST entries)"
 PINNED_SWEEP_PATHS: tuple[str, ...] = (
     ".brain-79/architecture/defect-backlog.md",
@@ -492,7 +514,8 @@ def test_r3_last_updated_sweep() -> None:
     assert len(sweep) == 20
     assert ".brain-79/architecture/roadmap-industrial-scale.md" in sweep
     for rel in sweep:
-        assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == RESTAMP_DATE, rel
+        expected = POST_SQUASH_STAMP_DATE if rel in POST_SQUASH_STAMPED_PATHS else RESTAMP_DATE
+        assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == expected, rel
 
     assert len(PINNED_C4_EDITED_ADRS) == 15
     if _has_stage_base():
@@ -517,13 +540,15 @@ def test_r3_last_updated_sweep() -> None:
             ".brain-79/features/version-governance.md",
             ".brain-79/product/overview.md",
         }
+        | set(POST_SQUASH_STAMPED_PATHS)
     )
     assert set(sweep) <= restamp_union
     assert index_files <= restamp_union
     assert ".brain-79/decisions/adr-020-focused-mcp-surface-and-cli-superset.md" in restamp_union
     assert ".brain-79/features/organizational-enforcement.md" in restamp_union
     for rel in sorted(restamp_union):
-        assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == RESTAMP_DATE, rel
+        expected = POST_SQUASH_STAMP_DATE if rel in POST_SQUASH_STAMPED_PATHS else RESTAMP_DATE
+        assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == expected, rel
     if _has_stage_base():
         for p in sorted(WIKI_ROOT.rglob("*.md")):
             rel = p.relative_to(REPO_ROOT).as_posix()
@@ -580,7 +605,7 @@ def test_r8_workflow_exclusion_and_provenance() -> None:
     assert _is_coverage_excluded(".github/workflows/ci.yml", schema, ".brain-79", ws, set())
 
     manual = (WIKI_ROOT / "features" / "organizational-enforcement.md").read_text(encoding="utf-8")
-    assert _frontmatter_field(manual, "last_updated") == RESTAMP_DATE
+    assert _frontmatter_field(manual, "last_updated") == POST_SQUASH_STAMP_DATE
     exclusion_bullet = next(line for line in manual.splitlines() if "**Coverage exclusions**" in line)
     assert ".github/workflows/**" in exclusion_bullet
     assert "CI runner configuration" in exclusion_bullet
