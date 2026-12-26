@@ -976,6 +976,7 @@ def _run_hook_no_python3(proj: Path, env: dict[str, str]) -> subprocess.Complete
     return subprocess.run(_hook_cmd(hook), cwd=proj, env=env, capture_output=True, text=True)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="restricted-PATH/no-python3 premise is POSIX-shaped (MSYS2 vs CreateProcess PATH and DLL search semantics differ); shebang-resolution coverage on Windows comes from the shimmed subcases of test_strict_mode_blocks_and_non_strict_warns")
 def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
     proj = _make_project(tmp_path)
     env = _restricted_no_python3_env(tmp_path / "case-a")
