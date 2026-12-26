@@ -1,6 +1,6 @@
 You are the blind adversarial reviewer for a spec79 schema-2 draft in the repository `xilax79/brain-79` (current workspace). You are a fresh session: you see only the spec, the repository, and its `context_refs`; you have no author transcript and must not ask for or read one. Do not read `specs/evidence/2026-12-smoke-gate-integrity/probe-*` or any other review report. Do not modify the spec or any repository file except your single review report path below. Do not commit, push, or create branches.
 
-Spec to review: `specs/2026-12-smoke-gate-integrity.md` (SPEC-202612-smoke-gate-integrity, spec_schema 2, kind bugfix, status draft, HEAD 265bd5a). Its unfrozen companion dossier is `specs/evidence/2026-12-smoke-gate-integrity/dossier.md`. Frontmatter `frozen_sha256: PENDING` and `adversarial.status: pending` are expected during review and are not findings; the ledger and freeze fields are updated after your report.
+Spec to review: `specs/2026-12-smoke-gate-integrity.md` (SPEC-202612-smoke-gate-integrity, spec_schema 2, kind bugfix, status draft, HEAD bd6f900). Its unfrozen companion dossier is `specs/evidence/2026-12-smoke-gate-integrity/dossier.md`. Frontmatter `frozen_sha256: PENDING` and `adversarial.status: pending` are expected during review and are not findings; the ledger and freeze fields are updated after your report.
 
 Read first:
 - The spec79 rubric and priced protocol: `~/.agents/skills/spec79/references/spec-rubric.md`
