@@ -3020,7 +3020,7 @@ else
 fi
 
 # [NEW S3@pypi--distribution-0dbe8809 AC-6] pinned gitleaks v8.30.1 full-history scan exits 0 with zero findings
-pypi_s3_ac6_desc="pinned gitleaks v8.30.1 detect --log-opts=--all exits 0 with zero findings (tarball sha256 pinned in stage-3-evidence.md)"
+pypi_s3_ac6_desc="pinned gitleaks v8.30.1 detect --log-opts=--all exits 0 with zero findings (tarball sha256 pinned in this check)"
 pypi_s3_ac6_ok=1
 pypi_s3_ac6_dir="$TMP_BASE/pypi_s3_ac6"
 mkdir -p "$pypi_s3_ac6_dir"
@@ -3032,10 +3032,7 @@ case "$(uname -s)_$(uname -m)" in
     Linux_aarch64|Linux_arm64) pypi_s3_ac6_asset="linux_arm64" ;;
 esac
 [ -n "$pypi_s3_ac6_asset" ] || pypi_s3_ac6_ok=0
-pypi_s3_ac6_evidence="$REPO_ROOT/.squad/pypi--distribution-0dbe8809/stage-3-evidence.md"
-pypi_s3_ac6_expected=""
-[ -f "$pypi_s3_ac6_evidence" ] && pypi_s3_ac6_expected="$(sed -n 's/^gitleaks_tarball_sha256: //p' "$pypi_s3_ac6_evidence" | head -n 1)"
-[ -n "$pypi_s3_ac6_expected" ] || pypi_s3_ac6_ok=0
+pypi_s3_ac6_expected="b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"
 pypi_s3_ac6_tar="$pypi_s3_ac6_dir/gitleaks_8.30.1_$pypi_s3_ac6_asset.tar.gz"
 if [ "$pypi_s3_ac6_ok" -eq 1 ]; then
     curl -fsSL -o "$pypi_s3_ac6_tar" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_$pypi_s3_ac6_asset.tar.gz" >/dev/null 2>&1 || pypi_s3_ac6_ok=0
