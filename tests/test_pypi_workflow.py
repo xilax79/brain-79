@@ -20,13 +20,9 @@ import tomllib
 from typing import Any
 import zipfile
 
+from packaging.requirements import Requirement as _Requirement
 import pytest
 import yaml
-
-try:
-    from packaging.requirements import Requirement as _Requirement
-except ImportError:  # pragma: no cover - packaging ships with pytest/uv envs
-    _Requirement = None  # type: ignore[assignment]
 
 WORKFLOW_PATH = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "pypi.yml"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -262,33 +258,19 @@ def _requirement_key(specifier_text: str) -> tuple[str, str, str]:
     deliberately excluded so wheel ``Requires-Dist`` entries (which carry an
     ``extra ==`` marker) compare against bare ``pyproject.toml`` specifiers.
     """
-    if _Requirement is not None:
-        parsed = _Requirement(specifier_text)
-        normalized_name = re.sub(r"[-_.]+", "-", parsed.name).lower()
-        return normalized_name, str(parsed.specifier), str(parsed.url or "")
-    match = re.match(r"^\s*([A-Za-z0-9_.-]+)\s*(.*)$", specifier_text)
-    assert match is not None, f"Cannot parse requirement: {specifier_text!r}"
-    name, rest = match.group(1), match.group(2).strip()
-    url = ""
-    if " @ " in rest:
-        rest, url = (part.strip() for part in rest.split(" @ ", 1))
-    specifier = ",".join(sorted(part.strip() for part in rest.split(",") if part.strip()))
-    return re.sub(r"[-_.]+", "-", name).lower(), specifier, url
+    parsed = _Requirement(specifier_text)
+    normalized_name = re.sub(r"[-_.]+", "-", parsed.name).lower()
+    return normalized_name, str(parsed.specifier), str(parsed.url or "")
 
 
 def _is_extra_requirement(specifier_text: str, extra: str) -> bool:
-    if _Requirement is not None:
-        marker = _Requirement(specifier_text).marker
-        return marker is not None and f'extra == "{extra}"' in str(marker)
-    normalized = specifier_text.replace("'", '"')
-    return f'extra == "{extra}"' in normalized
+    marker = _Requirement(specifier_text).marker
+    return marker is not None and f'extra == "{extra}"' in str(marker)
 
 
 def _has_any_extra_marker(specifier_text: str) -> bool:
-    if _Requirement is not None:
-        marker = _Requirement(specifier_text).marker
-        return marker is not None and "extra ==" in str(marker)
-    return "extra ==" in specifier_text.replace("'", '"')
+    marker = _Requirement(specifier_text).marker
+    return marker is not None and "extra ==" in str(marker)
 
 
 def _wheel_metadata(wheel_path: Path) -> tuple[Any, str]:
@@ -386,7 +368,8 @@ def test_distribution_archives_allowlist_and_templates(tmp_path: Path) -> None:
         try:
             archive.extractall(unpack_dir, filter="data")
         except TypeError:  # older Python without extraction filters
-            archive.extractall(unpack_dir)  # noqa: S202 - test-local tmp extraction of our own build
+            # test-local tmp extraction of our own build
+            archive.extractall(unpack_dir)
     unpacked_root = unpack_dir / top_level
     assert (unpacked_root / "pyproject.toml").is_file(), "unpacked sdist must contain pyproject.toml"
     assert (unpacked_root / "src" / "brain79" / "__main__.py").is_file(), "unpacked sdist must keep src/ layout"
