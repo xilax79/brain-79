@@ -3002,5 +3002,72 @@ else
     record_fail "NEW S2@pypi--distribution-0dbe8809 AC-14" "$pypi_s2_ac14_desc"
 fi
 
+# [NEW S3@pypi--distribution-0dbe8809 AC-5] Phase 22 archived spec is implemented and its add-commit is an ancestor of HEAD
+pypi_s3_ac5_desc="archived Phase 22 spec has status implemented and its add-commit is an ancestor of HEAD"
+pypi_s3_ac5_ok=1
+pypi_s3_ac5_file="$REPO_ROOT/specs/archive/2026-12-phase-22-hot-path-performance-engine.md"
+[ -f "$pypi_s3_ac5_file" ] || pypi_s3_ac5_ok=0
+grep -q '^status: implemented' "$pypi_s3_ac5_file" 2>/dev/null || pypi_s3_ac5_ok=0
+pypi_s3_ac5_add="$(cd "$REPO_ROOT" && git log --diff-filter=A --format=%H -- specs/archive/2026-12-phase-22-hot-path-performance-engine.md | tail -n 1)"
+[ -n "$pypi_s3_ac5_add" ] || pypi_s3_ac5_ok=0
+if [ "$pypi_s3_ac5_ok" -eq 1 ]; then
+    (cd "$REPO_ROOT" && git merge-base --is-ancestor "$pypi_s3_ac5_add" HEAD) >/dev/null 2>&1 || pypi_s3_ac5_ok=0
+fi
+if [ "$pypi_s3_ac5_ok" -eq 1 ]; then
+    record_pass "NEW S3@pypi--distribution-0dbe8809 AC-5" "$pypi_s3_ac5_desc"
+else
+    record_fail "NEW S3@pypi--distribution-0dbe8809 AC-5" "$pypi_s3_ac5_desc"
+fi
+
+# [NEW S3@pypi--distribution-0dbe8809 AC-6] pinned gitleaks v8.30.1 full-history scan exits 0 with zero findings
+pypi_s3_ac6_desc="pinned gitleaks v8.30.1 detect --log-opts=--all exits 0 with zero findings (tarball sha256 pinned in stage-3-evidence.md)"
+pypi_s3_ac6_ok=1
+pypi_s3_ac6_dir="$TMP_BASE/pypi_s3_ac6"
+mkdir -p "$pypi_s3_ac6_dir"
+pypi_s3_ac6_asset=""
+case "$(uname -s)_$(uname -m)" in
+    Darwin_arm64) pypi_s3_ac6_asset="darwin_arm64" ;;
+    Darwin_x86_64) pypi_s3_ac6_asset="darwin_x64" ;;
+    Linux_x86_64) pypi_s3_ac6_asset="linux_x64" ;;
+    Linux_aarch64|Linux_arm64) pypi_s3_ac6_asset="linux_arm64" ;;
+esac
+[ -n "$pypi_s3_ac6_asset" ] || pypi_s3_ac6_ok=0
+pypi_s3_ac6_evidence="$REPO_ROOT/.squad/pypi--distribution-0dbe8809/stage-3-evidence.md"
+pypi_s3_ac6_expected=""
+[ -f "$pypi_s3_ac6_evidence" ] && pypi_s3_ac6_expected="$(sed -n 's/^gitleaks_tarball_sha256: //p' "$pypi_s3_ac6_evidence" | head -n 1)"
+[ -n "$pypi_s3_ac6_expected" ] || pypi_s3_ac6_ok=0
+pypi_s3_ac6_tar="$pypi_s3_ac6_dir/gitleaks_8.30.1_$pypi_s3_ac6_asset.tar.gz"
+if [ "$pypi_s3_ac6_ok" -eq 1 ]; then
+    curl -fsSL -o "$pypi_s3_ac6_tar" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_$pypi_s3_ac6_asset.tar.gz" >/dev/null 2>&1 || pypi_s3_ac6_ok=0
+fi
+if [ "$pypi_s3_ac6_ok" -eq 1 ]; then
+    pypi_s3_ac6_actual="$(shasum -a 256 "$pypi_s3_ac6_tar" | awk '{print $1}')"
+    [ "$pypi_s3_ac6_actual" = "$pypi_s3_ac6_expected" ] || pypi_s3_ac6_ok=0
+fi
+if [ "$pypi_s3_ac6_ok" -eq 1 ]; then
+    tar -xzf "$pypi_s3_ac6_tar" -C "$pypi_s3_ac6_dir" gitleaks >/dev/null 2>&1 || pypi_s3_ac6_ok=0
+fi
+if [ "$pypi_s3_ac6_ok" -eq 1 ] && [ -x "$pypi_s3_ac6_dir/gitleaks" ]; then
+    (cd "$REPO_ROOT" && "$pypi_s3_ac6_dir/gitleaks" detect --log-opts="--all") >"$pypi_s3_ac6_dir/scan.log" 2>&1
+    [ "$?" -eq 0 ] || pypi_s3_ac6_ok=0
+else
+    pypi_s3_ac6_ok=0
+fi
+if [ "$pypi_s3_ac6_ok" -eq 1 ]; then
+    record_pass "NEW S3@pypi--distribution-0dbe8809 AC-6" "$pypi_s3_ac6_desc"
+else
+    record_fail "NEW S3@pypi--distribution-0dbe8809 AC-6" "$pypi_s3_ac6_desc"
+fi
+
+# [NEW S3@pypi--distribution-0dbe8809 AC-7] no stale remote feat/* heads remain (owner action)
+pypi_s3_ac7_desc="git ls-remote --heads origin feat/* returns no rows"
+pypi_s3_ac7_rows="$(cd "$REPO_ROOT" && git ls-remote --heads origin 'feat/*' 2>/dev/null)"
+pypi_s3_ac7_rc=$?
+if [ "$pypi_s3_ac7_rc" -eq 0 ] && [ -z "$pypi_s3_ac7_rows" ]; then
+    record_pass "NEW S3@pypi--distribution-0dbe8809 AC-7" "$pypi_s3_ac7_desc"
+else
+    record_fail "NEW S3@pypi--distribution-0dbe8809 AC-7" "$pypi_s3_ac7_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
