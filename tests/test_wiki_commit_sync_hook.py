@@ -1182,6 +1182,10 @@ def _hook_path(proj: Path) -> Path:
 def _set_hook(proj: Path, data: bytes, mode: int) -> Path:
     hook = _hook_path(proj)
     if hook.is_symlink() or hook.exists():
+        try:
+            hook.chmod(0o666)
+        except OSError:
+            pass
         hook.unlink()
     hook.write_bytes(data)
     hook.chmod(mode)
@@ -1363,7 +1367,11 @@ def test_sync_upgrades_outdated_and_preserves_local_or_third_party_hooks(tmp_pat
     target.chmod(0o640)
     hook.symlink_to(target)
     _brain79(proj, "update-project")
-    assert hook.is_symlink() and os.readlink(hook) == str(target)
+    def _norm_link(value: str) -> str:
+        # Windows may return extended-length (\\?\\) paths from readlink.
+        return os.path.normpath(value.removeprefix("\\\\?\\"))
+
+    assert hook.is_symlink() and _norm_link(os.readlink(hook)) == _norm_link(str(target))
     assert target.read_bytes() == V1_HOOK_BYTES
     _assert_hook_mode(target, 0o640)
     hook.unlink()

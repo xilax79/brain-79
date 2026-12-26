@@ -220,6 +220,7 @@ BRAIN79_EXE=$(command -v brain79 || true)
 BRAIN79_INTERP=""
 if [ -n "$BRAIN79_EXE" ]; then
     IFS= read -r _SHEBANG < "$BRAIN79_EXE" || true
+    _SHEBANG="${_SHEBANG%$'\r'}"
     case "$_SHEBANG" in
         '#!'*)
             read -ra _SHEBANG_PARTS <<< "${_SHEBANG#\\#!}" || true
@@ -241,10 +242,40 @@ if [ -n "$BRAIN79_EXE" ]; then
             ;;
     esac
 fi
+if [ -z "$BRAIN79_INTERP" ] && [ -n "$BRAIN79_EXE" ]; then
+    # Windows .exe launchers carry no shebang; their venv interpreter
+    # sits beside the launcher (Scripts/python.exe layout).
+    case "$BRAIN79_EXE" in
+        *.exe|*.EXE)
+            _EXE_DIR="${BRAIN79_EXE%/*}"
+            for _cand in python.exe python3.exe; do
+                if [ -x "$_EXE_DIR/$_cand" ]; then
+                    BRAIN79_INTERP="$_EXE_DIR/$_cand"
+                    break
+                fi
+            done
+            ;;
+    esac
+fi
 if [ -n "$BRAIN79_INTERP" ]; then
     case "$BRAIN79_INTERP" in
-        */*) ;;
-        *) BRAIN79_INTERP=$(command -v "$BRAIN79_INTERP" || true) ;;
+        */*|*\\\\*) ;;
+        *)
+            # Bare names: resolve through candidates, skipping the
+            # WindowsApps python3 stub which is not a real interpreter.
+            _WANT="$BRAIN79_INTERP"
+            BRAIN79_INTERP=""
+            for _cand in "$_WANT" python3 python python3.exe python.exe; do
+                _found=$(command -v "$_cand" || true)
+                case "$_found" in
+                    *WindowsApps*) continue ;;
+                esac
+                if [ -n "$_found" ]; then
+                    BRAIN79_INTERP="$_found"
+                    break
+                fi
+            done
+            ;;
     esac
 fi
 if [ -z "$BRAIN79_INTERP" ] || [ ! -x "$BRAIN79_INTERP" ]; then
@@ -351,8 +382,14 @@ def enforcement():
                     return None
             else:
                 interp = parts[0]
-            if '/' not in interp:
-                interp = shutil.which(interp) or interp
+            if '/' not in interp and '\\\\' not in interp:
+                resolved = None
+                for cand in (interp, 'python3', 'python', 'python3.exe', 'python.exe'):
+                    found = shutil.which(cand)
+                    if found and 'WindowsApps' not in found:
+                        resolved = found
+                        break
+                interp = resolved or interp
             return interp
 
         interp = _brain79_interpreter()
