@@ -125,7 +125,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 |---|---|---|---|
 | `smoke.sh` | file | C-1 | 19 |
 | `--no-verify` | flag | C-4 | 5 |
-| `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 4 |
+| `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 5 |
 | `SKIP [NEW S3@pypi--distribution-0dbe8809 AC-7] owner-gated: set BRAIN79_OWNER_PYPI_PRECHECK=1 to run` | skip line | C-6 | 1 |
 | `130` | pass floor | C-8 | 1 |
 | `${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh` | validator path | C-9 | 4 |
@@ -137,11 +137,11 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `test_smoke_commit_commands_use_no_verify` | test name | C-13 | 3 |
 | `test_scanner_rejects_moving_range_and_accepts_fixed_pair` | test name | C-14 | 3 |
 | `test_scanner_rejects_bare_commit_and_accepts_no_verify` | test name | C-15 | 3 |
-| `ubuntu-latest` | runner | C-16 | 2 |
-| `actions/checkout@v7` | action pin | C-16 | 2 |
+| `ubuntu-latest` | runner | C-16 | 3 |
+| `actions/checkout@v7` | action pin | C-16 | 3 |
 | `fetch-depth: 0` | checkout input | C-16 | 2 |
 | `astral-sh/setup-uv@v10.4.0` | action pin | C-16 | 2 |
-| `uv sync --group dev` | CI step | C-16 | 1 |
+| `uv sync --group dev` | CI step | C-16 | 2 |
 | `bash smoke.sh` | CI step | C-16 | 5 |
 | `test_ci_workflow_has_full_history_smoke_job` | test name | C-17 | 3 |
 | `test_pypi_ac7_is_owner_gated` | test name | C-18 | 3 |
@@ -157,8 +157,9 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 
 ## Amendments
 
-- Baseline: chars=11407; lines=131
+- Baseline: chars=13514; lines=134
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: pending
+- Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
 
 ## Adversarial review ledger
 

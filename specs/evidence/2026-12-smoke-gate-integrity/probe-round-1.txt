@@ -1,0 +1,5 @@
+You are the blind shadow probe for a spec79 schema-2 contract. Read only these two paths plus repository files they reference: `specs/2026-12-smoke-gate-integrity.md` and `specs/evidence/2026-12-smoke-gate-integrity/dossier.md`. You are a fresh session: do not read any review findings, author transcript, or other evidence files, and do not modify any repository file except the single report path below. Do not produce a verdict or a ledger row.
+
+Return witnesses only: list every witnessable divergence or ambiguity in the contract as `<input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. If you find none, write `witnesses=0`.
+
+Write your witness list to `specs/evidence/2026-12-smoke-gate-integrity/probe-round-1-report.md` and finish with a one-line summary naming the number of witnesses.
