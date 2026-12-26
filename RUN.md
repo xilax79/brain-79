@@ -83,6 +83,28 @@ uv run --project /path/to/brain-79 brain79 doctor
   produces are `NON_GATING`). The recorded closure report stays at
   `phase22-scale/results.json` and `phase22-scale/report.md`.
 
+## Wiki commit sync hook (v2)
+
+- `brain79 init` in a git repo installs `.git/hooks/pre-commit` v2. Staging wiki
+  files still runs `brain79 lint --strict` first. Otherwise, staging a governed
+  file change without a wiki update prints the sync checklist: strict
+  enforcement blocks the commit, balanced/advisory only warn.
+- Skip only that new check for one commit:
+  `BRAIN79_SKIP_WIKI_CHECK=1 git commit`. It never skips the lint direction.
+- The new check is read-only: it never edits files, stages anything, or
+  refreshes `drift.lock` digests, and it is silent when no tracked governed
+  file changed.
+- `brain79 doctor` classifies the installed hook in its `git_hooks` check
+  as exactly one of `hook status: current|missing|outdated|locally-modified|third-party`,
+  from raw bytes by lstat precedence (a non-executable regular-file hook
+  warns with a `chmod +x` actionable regardless of token).
+- `brain79 init` and `brain79 update-project` install the v2 hook only
+  when the hook path is absent, upgrade a stock v1 (`outdated`) hook in
+  place preserving its other mode bits, and never overwrite a
+  locally-modified, third-party, or non-regular hook path; dry runs and
+  `init --no-git-hooks` (including `--upgrade`) leave hooks untouched.
+- Generated harness instructions state that on-demand recording applies only to session summaries and session-closing records, and that same-commit governing-article updates are a Type C completion criterion.
+
 ## Verification and smoke suite
 
 ```bash

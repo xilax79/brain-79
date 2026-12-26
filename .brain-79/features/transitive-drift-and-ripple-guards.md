@@ -2,7 +2,7 @@
 type: feature
 summary: "external drift.lock Merkle tracking, multi-hop DAG propagation, zero-diff verified_articles, Guard C AST verification, and Hard Session Ripple Gate"
 status: shipped
-version: 0.23.0
+version: 0.24.0
 applies_to:
   - src/brain79/core/drift.py
   - src/brain79/core/content_hash_cache.py
@@ -25,7 +25,7 @@ related:
   - architecture/current-state.md
   - features/session-triage-and-research-persistence.md
   - features/polyglot-ast-guards-and-stats.md
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Feature — Transitive drift detection, holistic ripple gates, anti-sprawl guards, and bounded governing context

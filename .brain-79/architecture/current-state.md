@@ -1,8 +1,8 @@
 ---
 type: architecture
-summary: "high-level overview of system architecture, active milestones, runtime invariants, and roadmap"
+summary: "system architecture, milestones, runtime invariants, and roadmap overview"
 stability: stable
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 applies_to:
   - README.md
   - USER_GUIDE.md
@@ -22,7 +22,7 @@ related:
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of the Phase 22 closure (hot-path engine slices landed ahead of Phase 20; the release version is `0.23.0`).
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of the Phase 22 closure (hot-path engine slices landed ahead of Phase 20; the release version is `0.24.0`, with materially changed feature manuals (including cross-platform, lifecycle-hooks, transitive-drift, and version-governance) carrying version `0.24.0`).
 
 ## Active subsystem topology
 
@@ -38,7 +38,7 @@ This document maintains a high-level summary of the repository's current archite
 | **CI PR Gate & Lifecycle Hooks** | `src/brain79/core/ci_check.py`, `src/brain79/core/harnesses/lifecycle_hooks.py`, `action.yml` | [Feature — Passive lifecycle hooks and CI PR gate](../features/lifecycle-hooks-and-ci-gate.md), [ADR-021](../decisions/adr-021-passive-lifecycle-hooks-and-ci-pr-gate.md) |
 | **Polyglot AST Guards & Context Stats** | `src/brain79/core/ast_guards/treesitter_inspector.py`, `src/brain79/core/ast_guards/polyglot.py`, `src/brain79/core/stats.py` | [Feature — Polyglot AST guards and context budget telemetry](../features/polyglot-ast-guards-and-stats.md), [ADR-022](../decisions/adr-022-polyglot-ast-guards-and-context-stats.md) |
 | **Cross-Platform Lock & Scoped Context** | `src/brain79/core/locks.py`, `src/brain79/config.py` | [Feature — Cross-platform portability and centralized lock isolation](../features/cross-platform-and-lock-isolation.md), [ADR-014](../decisions/adr-014-centralized-locks-and-cross-platform-io.md) |
-| **Project Protocol Upgrade & Harness Registry** | `src/brain79/core/init_project.py`, `src/brain79/core/doctor.py`, `src/brain79/core/harnesses/`, `src/brain79/core/migration.py` | [Feature — Project upgrade, legacy wiki conditioning, multi-harness setup and doctor diagnostics](../features/project-upgrade-and-multi-harness-doctor.md) |
+| **Project Protocol Upgrade & Harness Registry** | `src/brain79/core/init_project.py` (including the v2 bidirectional pre-commit hook template with shebang-resolved stale-set interpreter (never ambient `python3`, lock validation before the silent no-MDT return, malformed-lock fail-closed), raw-byte hook classification, and outdated-only hook sync (read-only included; final mode original OR `0o111`)), `src/brain79/core/doctor.py`, `src/brain79/core/harnesses/`, `src/brain79/core/migration.py` | [Feature — Project upgrade, legacy wiki conditioning, multi-harness setup and doctor diagnostics](../features/project-upgrade-and-multi-harness-doctor.md) |
 | **Scale Benchmark Harness** | `benchmarks/scale/*.py`, `scripts/run_scale_benchmark.py` | [Architecture — Scale benchmark harness](benchmark-harnesses.md), [Scale stress test baseline results](../topics/phase-18-scale-benchmark-results.md) |
 
 > For the historical sequence of developmental milestones and releases, refer to [Architecture — Industrial-scale roadmap and adoption evolution](roadmap-industrial-scale.md) and [Changelog — Historical internal development milestones](../changelog/legacy-internal-releases.md).
@@ -47,7 +47,7 @@ This document maintains a high-level summary of the repository's current archite
 
 - **Wiki primacy & hierarchical bounded routing**: long-term wiki in `.brain-79/` is the absolute source of truth over ephemeral session notes (guarded by `index_desync`, disk-reconciled `.navigation_registry.json`, `schema_version: 3` hierarchical `<section>/INDEX.md` + deterministic `<section>/INDEX-<0..f>.md` sharding and `x_*` extension keys; the current committed contract is `schema_version: 4` per ADR-025; index regeneration is timestamp-idempotent, writing only on substantive change so clean worktrees stay clean across days, with frontmatter-scoped stamp comparison and CRLF normalization).
 - **External drift lockfile & hash-free Markdown**: machine-managed `digest`, `count`, and leaf `targets` live in Git-tracked `.brain-79/drift.lock` (`version: "2.0"`), protected by `brain79 merge-drift-lock` (`ADR-023`), while Markdown frontmatter remains hash-free.
-- **Bundled template and root index governance**: the six `src/brain79/templates/*.md` templates are governed by `features/project-upgrade-and-multi-harness-doctor.md`, and `llms.txt` is governed here, so editing either drifts the owning article through `drift.lock`.
+- **Bundled template and root index governance**: the six `src/brain79/templates/*.md` templates are governed by `features/project-upgrade-and-multi-harness-doctor.md`, and `llms.txt` is governed here, so editing either drifts the owning article through `drift.lock`; the three edited templates state the on-demand recording scope and the Type C same-commit completion criterion, refreshed into the five generated copies by `brain79 update-project`.
 - **Signature reference depth**: living manuals render real public signatures (`name(first_param, ...)`) for owned modules, keeping signature presence checks anchored in maintained prose.
 - **Scoped supersession metadata**: successor ADRs carry `supersedes:` frontmatter while replaced ADRs keep `status: accepted` with a scoped Status note, so orientation cost stays zero without retiring standing clauses.
 - **Zero-modification idempotence**: wiki updates strictly require real repository mutations; synthetic documentation churn is rejected.
@@ -73,6 +73,6 @@ This document maintains a high-level summary of the repository's current archite
 - **Shipped (`v0.21.0`)**: phase 21 product umbrella governance + `BUG-011` (`SPEC-021`, Capabilities 1-4, two-phase `migrate_wiki()`, sentinel drift tracking, cold-start product anchor in `orient()`).
 - **Shipped (`v0.22.0`)**: phase 22 hot-path performance engine (prefix-bucketed `applies_to` matching, diff-scoped `ci-check`, single-pass lint, git-OID content-hash cache, visible timeouts with bounded in-process caches, stdlib FTS5 BM25 Signal 2 with TF-IDF fallback; zero committed-format change). Tier `M`/`L` budgets gate via the scoped `phase22_gating` block; the amended-floor rerun recorded 16 of 16 verdicts passing (`L` orient p95 = 3.059839s PASS and `L` lint p95 = 3.194874s PASS in `phase22-scale/results.json`; `L` distractor Recall@4 = 0.5 meets the amended 0.50 floor under `R-6.10`, see `architecture/benchmark-harnesses.md`).
 - **Shipped (S5, SPEC-202612)**: session-transition feature removed before first publication; root docs and templates swept to zero occurrences outside the closed exceptions, ADR-025 supersedes ADR-002/ADR-016 and the scoped ADR-024 clauses, the feature article was retired, and the repo wiki migrated to `schema_version: 4`.
-- **Later (`v0.23.0`–`v0.24.0`)**: phase 20 PyPI distribution (`v0.23.0`, unblocked by the Phase 19 format freeze) and Phase 23 high-throughput team operations (`v0.24.0`) driven by `H-7` and adoption demand follow.
+- **Later**: phase 23 high-throughput team operations driven by `H-7` and adoption demand follow (the wiki commit-time sync hook shipped in `v0.24.0`).
 
 [← Back to Index](../INDEX.md)

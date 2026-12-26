@@ -1,0 +1,13 @@
+You are the spec79 adversarial reviewer (schema-2 priced protocol, pass 2 of 2, budget 6 credits: blocker 4, major 2, minor 0) for SPEC-202612-wiki-commit-sync. You are blind to the author session and to prior review rounds. Pass 2 reviews ONLY lines changed since the saved pass-1 snapshot; it hunts introduced-by defects on changed lines rather than re-reviewing unchanged lines.
+
+Read:
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/2026-12-wiki-commit-sync.md (current contract)
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/evidence/2026-12-wiki-commit-sync/contract-snapshot-pass1.md (pass-1 snapshot to diff against)
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/evidence/2026-12-wiki-commit-sync/dossier.md (dossier, including the ledger and Amendments)
+- repository code, tests, and context_refs named by the changed lines
+
+Diff the current contract against contract-snapshot-pass1.md and review only the changed lines. Check for introduced-by defects, contradictions between the changed clauses and unchanged clauses or live code, decidable behavior, AC traceability, slice completeness, scope creep, hidden assumptions, and hostile edges. Pay special attention to the changed Invariants out-of-scope and bullets 4 and 6, C-2 digest/symlink/uncomputable rules, C-6 coverage and accepted gaps, C-8 new-check-only no-op and index lock absence, C-11 exact sentence and 6800-byte AGENTS template cap, C-13 fixture matrix, C-14 hook literals, AC-1 wording and test label, S1/S3 slice scopes, verification_commands, and all dossier evidence/constants/guarantee inventory updates.
+
+Banned unless defined in the contract: appropriate, valid, proper, reasonable, as needed, etc., similar, fast, small, usual. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by SP-<n> | location | evidence | required change`. Every major MUST carry a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Credits = 4*Blockers + 2*Majors must not exceed 6; minors are recorded but never patched mid-loop. Finish with exactly one verdict line: PASS or CHANGES.
+
+Write your complete report to specs/evidence/2026-12-wiki-commit-sync/review-round-8.md in your worktree (create directories if needed) and repeat the complete findings table and verdict in your worker_done body. Do not edit the spec, dossier, or any product code. Do not commit.

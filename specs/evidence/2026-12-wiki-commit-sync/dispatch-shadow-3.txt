@@ -1,0 +1,5 @@
+You are a blind shadow probe for SPEC-202612-wiki-commit-sync under the spec79 schema-2 protocol. You are blind to the author session and receive no review findings. Read only the spec and dossier at the absolute paths below plus repository files they name:
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/2026-12-wiki-commit-sync.md
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/evidence/2026-12-wiki-commit-sync/dossier.md
+
+Return witnesses only, numbered, each in the form `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`, for concrete ambiguities or contradictions a competent implementer could read differently. Do not return a verdict, do not write a ledger row, do not write or edit files, and do not commit. Reply with the witness lines in your worker_done body, or `witnesses=0` when none.

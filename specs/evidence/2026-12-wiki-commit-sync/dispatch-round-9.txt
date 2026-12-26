@@ -1,0 +1,13 @@
+You are the spec79 adversarial reviewer (schema-2 priced protocol, confirmatory pass 2, budget 6 credits: blocker 4, major 2, minor 0) for SPEC-202612-wiki-commit-sync. You are blind to the author session and to prior review rounds. This confirmatory pass 2 is restricted to the lines changed by the pass-2 patches against the pre-fix snapshot of the pass-2-start contract; it hunts introduced-by defects on those changed lines.
+
+Read:
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/2026-12-wiki-commit-sync.md (current contract)
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/evidence/2026-12-wiki-commit-sync/contract-snapshot-pass2-start.md (pre-fix pass-2-start contract to diff against)
+- $HOME/orca/workspaces/brain-79/wiki-commit-sync-spec/specs/evidence/2026-12-wiki-commit-sync/dossier.md (dossier, including the ledger and Amendments)
+- repository code, tests, and context_refs named by the changed lines
+
+Diff the current contract against contract-snapshot-pass2-start.md and review only the lines changed by the pass-2 patches. Check for introduced-by defects, contradictions with unchanged clauses or live code, decidable behavior, AC traceability, slice completeness, scope creep, hidden assumptions, and hostile edges. Pay special attention to the changed C-2 symlink containment wording, C-4 exception scope, C-6 type-change and deletion coverage, C-9 chmod-hint scope, C-11 sentence and 6800-byte template cap, C-13/C-14 traceability, AC-14 title and Test ref, verification_commands, and dossier ledger/constants/guarantee updates.
+
+Banned unless defined in the contract: appropriate, valid, proper, reasonable, as needed, etc., similar, fast, small, usual. Findings format: `SP-<n> | severity blocker|major|minor | provenance introduced-by SP-<n> | location | evidence | required change`. Every major MUST carry a witness: `Witness: <input> -> reading1 <output> != reading2 <output>; deciding test: <none|Test ref>`. Credits = 4*Blockers + 2*Majors must not exceed 6; minors are recorded but never patched mid-loop. Finish with exactly one verdict line: PASS or CHANGES.
+
+Write your complete report to specs/evidence/2026-12-wiki-commit-sync/review-round-9.md in your worktree (create directories if needed) and repeat the complete findings table and verdict in your worker_done body. Do not edit the spec, dossier, or any product code. Do not commit.

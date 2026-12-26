@@ -1,6 +1,6 @@
 # brain-79
 
-[![Version](https://img.shields.io/badge/version-0.23.0-blue.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.24.0-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-brightgreen.svg)](https://www.python.org/)
 
@@ -145,7 +145,7 @@ tool; `brain79 update-project` updates one project's files.
 ## For AI assistants and parsers
 
 - Identity: product `brain-79`; PyPI/CLI package and command `brain79`; wiki directory `.brain-79/` inside the target repo.
-- Version: `0.23.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
+- Version: `0.24.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
 - Requirements: Python >= 3.11, `uv`. No standalone binary, no database, no embeddings.
 - Install: `uv tool install git+https://github.com/xilax79/brain-79.git` then `brain79 --version`.
 - Init a project: `brain79 init` (software profile) or `brain79 init --profile general`.

@@ -335,6 +335,35 @@ POST_SQUASH_STAMPED_PATHS: tuple[str, ...] = (
     ".brain-79/features/version-governance.md",
     ".brain-79/product/overview.md",
 )
+# Wiki-commit-sync stamp wave (2026-12-26): the SPEC-202612 S1-S3
+# session_commit syncs restamped these articles and section indexes to the
+# sync date. Same wave pattern as POST_SQUASH_STAMPED_PATHS above.
+STAMP_WAVE_2026_12_26_DATE = "2026-12-26"
+STAMP_WAVE_2026_12_26_PATHS: tuple[str, ...] = (
+    ".brain-79/INDEX.md",
+    ".brain-79/architecture/INDEX.md",
+    ".brain-79/architecture/current-state.md",
+    ".brain-79/changelog/INDEX.md",
+    ".brain-79/features/INDEX.md",
+    ".brain-79/features/cross-platform-and-lock-isolation.md",
+    ".brain-79/features/lifecycle-hooks-and-ci-gate.md",
+    ".brain-79/features/organizational-enforcement.md",
+    ".brain-79/features/project-upgrade-and-multi-harness-doctor.md",
+    ".brain-79/features/session-triage-and-research-persistence.md",
+    ".brain-79/features/transitive-drift-and-ripple-guards.md",
+    ".brain-79/features/version-governance.md",
+    ".brain-79/product/overview.md",
+)
+
+
+def _expected_stamp_date(rel: str) -> str:
+    if rel in STAMP_WAVE_2026_12_26_PATHS:
+        return STAMP_WAVE_2026_12_26_DATE
+    if rel in POST_SQUASH_STAMPED_PATHS:
+        return POST_SQUASH_STAMP_DATE
+    return RESTAMP_DATE
+
+
 LIVING_CLI_LABEL = "23 public CLI commands plus the hidden merge-drift-lock driver (24 WHITELIST entries)"
 PINNED_SWEEP_PATHS: tuple[str, ...] = (
     ".brain-79/architecture/defect-backlog.md",
@@ -514,7 +543,7 @@ def test_r3_last_updated_sweep() -> None:
     assert len(sweep) == 20
     assert ".brain-79/architecture/roadmap-industrial-scale.md" in sweep
     for rel in sweep:
-        expected = POST_SQUASH_STAMP_DATE if rel in POST_SQUASH_STAMPED_PATHS else RESTAMP_DATE
+        expected = _expected_stamp_date(rel)
         assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == expected, rel
 
     assert len(PINNED_C4_EDITED_ADRS) == 15
@@ -547,7 +576,7 @@ def test_r3_last_updated_sweep() -> None:
     assert ".brain-79/decisions/adr-020-focused-mcp-surface-and-cli-superset.md" in restamp_union
     assert ".brain-79/features/organizational-enforcement.md" in restamp_union
     for rel in sorted(restamp_union):
-        expected = POST_SQUASH_STAMP_DATE if rel in POST_SQUASH_STAMPED_PATHS else RESTAMP_DATE
+        expected = _expected_stamp_date(rel)
         assert _frontmatter_field((REPO_ROOT / rel).read_text(encoding="utf-8"), "last_updated") == expected, rel
     if _has_stage_base():
         for p in sorted(WIKI_ROOT.rglob("*.md")):
@@ -588,6 +617,16 @@ def test_r5_living_cli_label() -> None:
         assert _frontmatter_field(text, "date") and _frontmatter_field(text, "last_updated"), p
         if _has_stage_base():
             rel = p.relative_to(REPO_ROOT).as_posix()
+            # Changelog entries added after the E7 stage base (e.g. release
+            # entries) have no base blob; the byte-identity contract covers
+            # only files that existed at the base.
+            probe = subprocess.run(
+                ["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{STAGE_BASE_SHA}:{rel}"],
+                capture_output=True,
+                text=True,
+            )
+            if probe.returncode != 0:
+                continue
             assert text == _git_show_base(rel), rel
     _assert_changelog_pointer_stub()
 
@@ -605,7 +644,7 @@ def test_r8_workflow_exclusion_and_provenance() -> None:
     assert _is_coverage_excluded(".github/workflows/ci.yml", schema, ".brain-79", ws, set())
 
     manual = (WIKI_ROOT / "features" / "organizational-enforcement.md").read_text(encoding="utf-8")
-    assert _frontmatter_field(manual, "last_updated") == POST_SQUASH_STAMP_DATE
+    assert _frontmatter_field(manual, "last_updated") == _expected_stamp_date(".brain-79/features/organizational-enforcement.md")
     exclusion_bullet = next(line for line in manual.splitlines() if "**Coverage exclusions**" in line)
     assert ".github/workflows/**" in exclusion_bullet
     assert "CI runner configuration" in exclusion_bullet

@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
+import errno
+import hashlib
 from importlib import resources
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from typing import Any
@@ -161,21 +164,445 @@ def sync_git_merge_driver(
     return True, "; ".join(actions)
 
 PRE_COMMIT_HOOK_SCRIPT = """#!/usr/bin/env bash
-# brain-79 pre-commit hook: validate wiki changes via lint --strict
+# brain-79 pre-commit hook v2
 set -e
 
 # Augment PATH so non-interactive shells and GUI clients locate brain79
 export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$XDG_BIN_HOME:$USERPROFILE/.local/bin"
 
-# Find staged wiki files
-STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E "^\\.brain-79/(.*\\.md|drift\\.lock)$" || true)
-if [ -z "$STAGED" ]; then
+# C-1 lint direction first: NUL-delimited staged wiki paths trigger
+# lint --strict independently of drift.lock and of BRAIN79_SKIP_WIKI_CHECK.
+STAGED_WIKI=0
+while IFS= read -r -d '' entry; do
+    if [[ $entry =~ ^\\.brain-79/(.*\\.md|drift\\.lock)$ ]]; then
+        STAGED_WIKI=1
+        break
+    fi
+done < <(git diff --cached --name-only -z --no-renames --diff-filter=ACMT)
+if [ "$STAGED_WIKI" -eq 1 ]; then
+    brain79 --project-root . lint --strict
+fi
+
+# C-2..C-8/C-16 stale-set check (read-only; never writes, stages, or commits).
+# Bash-level early no-ops run before any interpreter is needed, using only
+# bash builtins and git, and only for the C-16-sanctioned skips: the
+# BRAIN79_SKIP_WIKI_CHECK=1 bypass (C-5/C-16), a staged .brain-79 markdown
+# path disabling the check (C-2), and no .brain-79/drift.lock entry in the
+# index (C-8) all exit 0 silently and never require an interpreter. The
+# silent empty-stale-set outcome for no staged MDT paths happens later,
+# inside the interpreter-resolved python path, after lock validation
+# (C-16: a malformed index lock fails closed even with no MDT paths).
+if [ "${BRAIN79_SKIP_WIKI_CHECK:-}" = "1" ]; then
+    exit 0
+fi
+STAGED_WIKI_MD=0
+while IFS= read -r -d '' entry; do
+    if [[ $entry =~ ^\\.brain-79/.*\\.md$ ]]; then
+        STAGED_WIKI_MD=1
+        break
+    fi
+done < <(git diff --cached --name-only -z --no-renames)
+if [ "$STAGED_WIKI_MD" -eq 1 ]; then
+    exit 0
+fi
+if [ -z "$(git ls-files -- .brain-79/drift.lock)" ]; then
     exit 0
 fi
 
-# Run lint --strict (fails on issues, blocks commit)
-brain79 --project-root . lint --strict
+# Resolve the stale-set interpreter from the brain79 executable's shebang
+# (the same discovery the C-3 enforcement delegation below uses, including
+# the env form), never ambient python3. When the check is actually needed
+# (an index lock entry reaches the python path) but no interpreter
+# resolves, fail closed with the lock-error surface, defaulting to strict
+# (exit 1) because
+# the enforcement profile cannot be loaded without an interpreter.
+BRAIN79_EXE=$(command -v brain79 || true)
+BRAIN79_INTERP=""
+if [ -n "$BRAIN79_EXE" ]; then
+    IFS= read -r _SHEBANG < "$BRAIN79_EXE" || true
+    case "$_SHEBANG" in
+        '#!'*)
+            read -ra _SHEBANG_PARTS <<< "${_SHEBANG#\\#!}" || true
+            if [ "${#_SHEBANG_PARTS[@]}" -gt 0 ]; then
+                case "${_SHEBANG_PARTS[0]}" in
+                    */env|env)
+                        for _tok in "${_SHEBANG_PARTS[@]:1}"; do
+                            case "$_tok" in
+                                -*|*=*) continue ;;
+                                *) BRAIN79_INTERP="$_tok"; break ;;
+                            esac
+                        done
+                        ;;
+                    *)
+                        BRAIN79_INTERP="${_SHEBANG_PARTS[0]}"
+                        ;;
+                esac
+            fi
+            ;;
+    esac
+fi
+if [ -n "$BRAIN79_INTERP" ]; then
+    case "$BRAIN79_INTERP" in
+        */*) ;;
+        *) BRAIN79_INTERP=$(command -v "$BRAIN79_INTERP" || true) ;;
+    esac
+fi
+if [ -z "$BRAIN79_INTERP" ] || [ ! -x "$BRAIN79_INTERP" ]; then
+    printf 'brain79 wiki sync check: lock-error\\n' >&2
+    exit 1
+fi
+"$BRAIN79_INTERP" - <<'PYEOF'
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+
+MAX_SIZE = 10485760
+DIGEST_RE = re.compile(r'^sha256:[0-9a-f]{16}$')
+CHECKLIST = [
+    '- Features added, modified, or removed?',
+    '- Architecture changes?',
+    '- ADR-worthy decisions?',
+    '- Product overview (product/overview) update?',
+    '- Changelog entry?',
+]
+
+
+def git_bytes(args):
+    try:
+        res = subprocess.run(['git'] + args, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except Exception:
+        return None
+    if res.returncode != 0:
+        return None
+    return res.stdout
+
+
+def staged_names(diff_filter=None):
+    args = ['diff', '--cached', '--name-only', '-z', '--no-renames']
+    if diff_filter:
+        args.append('--diff-filter=' + diff_filter)
+    out = git_bytes(args)
+    if out is None:
+        return []
+    return [os.fsdecode(p) for p in out.split(b'\\0') if p]
+
+
+def index_entries():
+    out = git_bytes(['ls-files', '-s', '-z'])
+    entries = {}
+    if out is None:
+        return entries
+    for item in out.split(b'\\0'):
+        if not item or b'\\t' not in item:
+            continue
+        meta, path = item.split(b'\\t', 1)
+        parts = meta.split()
+        if len(parts) < 2:
+            continue
+        mode = parts[0].decode('ascii', 'replace')
+        oid = parts[1].decode('ascii', 'replace')
+        entries[os.fsdecode(path)] = (mode, oid)
+    return entries
+
+
+def enforcement():
+    # Delegate to the real loader through brain79's own interpreter: find
+    # the brain79 executable on PATH (the C-1 lint branch already depends
+    # on it), read its shebang to locate its Python interpreter, and run
+    # load_active_schema there. This works even when the hook interpreter
+    # (ambient python3) has no PyYAML. Any failure defaults to strict.
+    try:
+        import shutil
+
+        def _brain79_interpreter():
+            exe = shutil.which('brain79')
+            if not exe:
+                return None
+            try:
+                with open(exe, 'rb') as fh:
+                    first = fh.readline().decode('utf-8', 'replace').strip()
+            except Exception:
+                return None
+            if not first.startswith('#!'):
+                return None
+            parts = first[2:].strip().split()
+            if not parts:
+                return None
+            if parts[0].endswith('env'):
+                interp = None
+                for tok in parts[1:]:
+                    if tok.startswith('-') or '=' in tok:
+                        continue
+                    interp = tok
+                    break
+                if interp is None:
+                    return None
+            else:
+                interp = parts[0]
+            if '/' not in interp:
+                interp = shutil.which(interp) or interp
+            return interp
+
+        interp = _brain79_interpreter()
+        if interp is None:
+            return 'strict'
+        program = (
+            'import sys; '
+            'from pathlib import Path; '
+            'from brain79.core.frontmatter import load_active_schema; '
+            'print(load_active_schema(Path(sys.argv[1])).enforcement)'
+        )
+        wiki_dir = os.path.join(os.getcwd(), '.brain-79')
+        res = subprocess.run(
+            [interp, '-c', program, wiki_dir],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+        )
+        if res.returncode != 0:
+            return 'strict'
+        value = res.stdout.decode('utf-8', 'replace').strip()
+        return value if value in ('strict', 'balanced', 'advisory') else 'strict'
+    except Exception:
+        return 'strict'
+
+
+def digest_of(data):
+    if len(data) > MAX_SIZE:
+        return None
+    if b'\\x00' in data[:8192]:
+        payload = data
+    else:
+        if data.startswith(b'\\xef\\xbb\\xbf'):
+            data = data[3:]
+        payload = data.replace(b'\\r\\n', b'\\n')
+    return 'sha256:' + hashlib.sha256(payload).hexdigest()[:16]
+
+
+def has_control(text):
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text)
+
+
+def valid_rel_path(key, forbid_wiki_prefix):
+    if not isinstance(key, str) or not key:
+        return False
+    if '\\\\' in key or key.startswith('/'):
+        return False
+    if any(seg in ('', '.', '..') for seg in key.split('/')):
+        return False
+    if forbid_wiki_prefix and (key == '.brain-79' or key.startswith('.brain-79/')):
+        return False
+    return True
+
+
+def validate_lock(data):
+    if not isinstance(data, dict) or set(data.keys()) != {'version', 'articles'}:
+        return None
+    if data['version'] != '2.0' or not isinstance(data['articles'], dict):
+        return None
+    articles = {}
+    for art_key, entry in data['articles'].items():
+        if has_control(art_key) or not valid_rel_path(art_key, True):
+            return None
+        if not isinstance(entry, dict):
+            return None
+        if not set(entry.keys()).issubset({'digest', 'count', 'targets', 'conflict'}):
+            return None
+        if not {'digest', 'count', 'targets'}.issubset(set(entry.keys())):
+            return None
+        digest = entry['digest']
+        if not isinstance(digest, str) or not DIGEST_RE.match(digest):
+            return None
+        count = entry['count']
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            return None
+        if not isinstance(entry['targets'], dict):
+            return None
+        targets = {}
+        for t_key, t_val in entry['targets'].items():
+            if has_control(t_key) or not valid_rel_path(t_key, False):
+                return None
+            if not isinstance(t_val, str) or not DIGEST_RE.match(t_val):
+                return None
+            targets[t_key] = t_val
+        if 'conflict' in entry and entry['conflict'] is not True:
+            return None
+        articles[art_key] = targets
+    return articles
+
+
+def parse_lock(raw_bytes):
+    try:
+        raw = raw_bytes.decode('utf-8')
+    except Exception:
+        return None
+    if not raw.strip():
+        return None
+
+    def no_dups(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError('duplicate key')
+            obj[k] = v
+        return obj
+
+    def bad_constant(_val):
+        raise ValueError('invalid constant')
+
+    try:
+        parsed = json.loads(raw, object_pairs_hook=no_dups, parse_constant=bad_constant)
+    except Exception:
+        return None
+    return validate_lock(parsed)
+
+
+def lock_error(mode):
+    sys.stderr.write('brain79 wiki sync check: lock-error\\n')
+    return 1 if mode == 'strict' else 0
+
+
+def current_digest(path, mode, oid):
+    if mode not in ('100644', '100755', '120000'):
+        return None
+    size_out = git_bytes(['cat-file', '-s', oid])
+    if size_out is None:
+        return None
+    try:
+        size = int(size_out.strip())
+    except Exception:
+        return None
+    if size > MAX_SIZE:
+        return None
+    blob = git_bytes(['cat-file', 'blob', oid])
+    if blob is None or len(blob) > MAX_SIZE:
+        return None
+    if mode in ('100644', '100755'):
+        return digest_of(blob)
+    target = os.fsdecode(blob)
+    if os.path.isabs(target):
+        joined = target
+    else:
+        joined = os.path.join(os.path.dirname(path), target)
+    try:
+        final = os.path.realpath(joined, strict=True)
+    except TypeError:
+        try:
+            final = os.path.realpath(joined)
+        except (OSError, RuntimeError, ValueError):
+            return None
+    except (OSError, RuntimeError, ValueError):
+        return None
+    top = git_bytes(['rev-parse', '--show-toplevel'])
+    root = os.path.realpath(os.fsdecode(top).removesuffix('\\n')) if top else os.path.realpath(os.getcwd())
+    if final != root and not final.startswith(root + os.sep):
+        return None
+    try:
+        st = os.stat(final)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_SIZE:
+        return None
+    try:
+        with open(final, 'rb') as fh:
+            data = fh.read()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return digest_of(data)
+
+
+def main():
+    if any(re.fullmatch(r'\\.brain-79/.*\\.md', name) for name in staged_names()):
+        return 0
+    entries = index_entries()
+    if '.brain-79/drift.lock' not in entries:
+        return 0
+    if os.environ.get('BRAIN79_SKIP_WIKI_CHECK') == '1':
+        return 0
+    mode = enforcement()
+    _lock_mode, lock_oid = entries['.brain-79/drift.lock']
+    # No size cap on the lock blob: the 10485760-byte cap in C-2 applies to
+    # governed staged blobs and resolved symlink targets only, so a readable
+    # lock of any size takes the normal parse/validate path below.
+    lock_blob = git_bytes(['cat-file', 'blob', lock_oid])
+    if lock_blob is None:
+        return lock_error(mode)
+    articles = parse_lock(lock_blob)
+    if articles is None:
+        return lock_error(mode)
+    candidates = set(staged_names('MDT'))
+    stale = {}
+    for article_path in sorted(articles):
+        for governed_path, recorded in articles[article_path].items():
+            if governed_path not in candidates:
+                continue
+            if governed_path not in entries:
+                stale.setdefault(article_path, set()).add(governed_path)
+                continue
+            entry_mode, entry_oid = entries[governed_path]
+            current = current_digest(governed_path, entry_mode, entry_oid)
+            if current is None or current != recorded:
+                stale.setdefault(article_path, set()).add(governed_path)
+    if not stale:
+        return 0
+    word = 'block' if mode == 'strict' else 'warn'
+    lines = ['brain79 wiki sync check: ' + word]
+    for article_path in sorted(stale):
+        joined = ', '.join(sorted(stale[article_path]))
+        lines.append('stale article: ' + article_path + ' triggered by: ' + joined)
+    lines.extend(CHECKLIST)
+    lines.append('Skip only this check: BRAIN79_SKIP_WIKI_CHECK=1 git commit')
+    if mode == 'strict':
+        lines.append('Bypass all hooks: git commit --no-verify')
+    sys.stderr.write('\\n'.join(lines) + '\\n')
+    return 1 if mode == 'strict' else 0
+
+
+sys.exit(main())
+PYEOF
 """
+
+# C-9: SHA-256 of the raw bytes of the v1 hook template.
+PRE_COMMIT_HOOK_V1_SHA256 = "098c5df2c1da2435d0b791a4e40477fbc493755dbf2d62edd1d2b952857f03c0"
+_PRE_COMMIT_HOOK_MARKER = b"# brain-79 pre-commit hook"
+
+
+def classify_pre_commit_hook(hook_path: Path) -> str:
+    """Classify a pre-commit hook path by raw bytes and lstat precedence (C-9).
+
+    Returns exactly one of `current`, `missing`, `outdated`,
+    `locally-modified`, or `third-party`. Bytes are read without UTF-8
+    decoding and without newline normalization; existence and file type
+    are determined by lstat, so symlinks are never followed.
+    """
+    try:
+        st = hook_path.lstat()
+    except FileNotFoundError:
+        return "missing"
+    except OSError as exc:
+        # ENOTDIR also means the path cannot exist; every other lstat
+        # failure (e.g. EACCES on the hooks directory) means a path may
+        # exist but cannot be inspected, so it is never `missing`.
+        return "missing" if exc.errno == errno.ENOTDIR else "locally-modified"
+    if not stat.S_ISREG(st.st_mode):
+        return "locally-modified"
+    try:
+        data = hook_path.read_bytes()
+    except OSError:
+        return "locally-modified"
+    if _PRE_COMMIT_HOOK_MARKER not in data:
+        return "third-party"
+    if data == PRE_COMMIT_HOOK_SCRIPT.encode():
+        return "current"
+    if hashlib.sha256(data).hexdigest() == PRE_COMMIT_HOOK_V1_SHA256:
+        return "outdated"
+    return "locally-modified"
 
 
 def install_git_hooks(project_root: Path, install: bool = True) -> None:
@@ -615,37 +1042,58 @@ def sync_project_mcp_configs(
 
 
 def sync_git_hooks(project_root: Path, install: bool = True, dry_run: bool = False) -> tuple[bool, str]:
-    """Install or sync .git/hooks/pre-commit while preserving third-party hook managers."""
+    """Install or upgrade .git/hooks/pre-commit per C-10.
+
+    Installs the v2 template only when the hook path is absent by lstat,
+    overwrites a regular-file hook classified `outdated` (OR-ing 0o111
+    into its existing mode bits), and preserves `current`,
+    `locally-modified`, `third-party`, and non-regular hook paths
+    untouched without following symlinks. Writes nothing on dry run,
+    when `install` is false, or when no `.git` directory exists.
+    """
     git_dir = project_root / ".git"
-    if not git_dir.exists() or not install:
+    if not install or not git_dir.is_dir():
         return False, "no git repository detected"
 
     hooks_dir = git_dir / "hooks"
-    if not dry_run:
-        hooks_dir.mkdir(exist_ok=True)
     hook_path = hooks_dir / "pre-commit"
+    hook_status = classify_pre_commit_hook(hook_path)
 
-    if not hook_path.exists():
+    if hook_status == "missing":
         if not dry_run:
-            hook_path.write_text(PRE_COMMIT_HOOK_SCRIPT, encoding="utf-8", newline="\n")
-            mode = hook_path.stat().st_mode
+            hooks_dir.mkdir(exist_ok=True)
+            hook_path.write_bytes(PRE_COMMIT_HOOK_SCRIPT.encode())
+            mode = stat.S_IMODE(hook_path.lstat().st_mode)
             hook_path.chmod(mode | 0o111)
         return True, "installed .git/hooks/pre-commit"
 
-    content = hook_path.read_text(encoding="utf-8")
-    if "# brain-79 pre-commit hook" in content:
-        if content == PRE_COMMIT_HOOK_SCRIPT:
-            return False, ".git/hooks/pre-commit is already up-to-date"
+    if hook_status == "outdated":
         if not dry_run:
-            hook_path.write_text(PRE_COMMIT_HOOK_SCRIPT, encoding="utf-8", newline="\n")
-            mode = hook_path.stat().st_mode
+            mode = stat.S_IMODE(hook_path.lstat().st_mode)
+            if not mode & 0o200:
+                # Read-only outdated hook: grant owner-write only for the
+                # duration of the write window.
+                hook_path.chmod(mode | 0o200)
+            hook_path.write_bytes(PRE_COMMIT_HOOK_SCRIPT.encode())
+            # Final mode is exactly the original mode OR 0o111 (C-10); the
+            # temporary owner-write grant never survives unless it was
+            # already present in the original mode.
             hook_path.chmod(mode | 0o111)
         return True, "updated .git/hooks/pre-commit"
 
-    # Third-party hook manager or custom hook
+    if hook_status == "current":
+        return False, ".git/hooks/pre-commit is already up-to-date"
+
+    if hook_status == "third-party":
+        return (
+            False,
+            "preserved third-party git hook manager; add 'brain79 --project-root . lint --strict' to your hook configuration",
+        )
+
+    # locally-modified (including non-regular or unreadable hook paths): preserved.
     return (
         False,
-        "preserved third-party git hook manager; add 'brain79 --project-root . lint --strict' to your hook configuration",
+        "preserved locally-modified .git/hooks/pre-commit; brain79 hooks are never overwritten, add 'brain79 --project-root . lint --strict' manually if desired",
     )
 
 
@@ -655,6 +1103,7 @@ def update_project(
     include_desktop: bool = False,
     desktop_config_dir: Path | None = None,
     install_lifecycle_hooks: bool = False,
+    install_git_hooks_flag: bool = True,
 ) -> dict[str, Any]:
     """Non-destructively upgrade project templates, schemas, and multi-harness registrations."""
     from brain79.core.migration import migrate_wiki
@@ -711,7 +1160,7 @@ def update_project(
             else:
                 lifecycle_hooks.extend(hook_adapter.sync(project_root))
 
-    git_hook_updated, g_msg = sync_git_hooks(project_root, dry_run=dry_run)
+    git_hook_updated, g_msg = sync_git_hooks(project_root, install=install_git_hooks_flag, dry_run=dry_run)
     merge_driver_updated, md_msg = sync_git_merge_driver(project_root, install=True, dry_run=dry_run)
 
     return {
@@ -902,6 +1351,7 @@ def init_project(
                 project_root,
                 include_desktop=include_desktop,
                 install_lifecycle_hooks=install_lifecycle_hooks,
+                install_git_hooks_flag=install_git_hooks_flag,
             )
             print("Project upgrade complete.")
             return

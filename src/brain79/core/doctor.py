@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from typing import Any, Literal
@@ -22,6 +23,7 @@ from brain79.core.git_workspace import is_git_workspace
 from brain79.core.init_project import (
     AGENTS_END_REGEX,
     AGENTS_START_REGEX,
+    classify_pre_commit_hook,
     update_project,
 )
 from brain79.core.locks import acquire_wiki_lock
@@ -743,44 +745,60 @@ def run_doctor(
             )
         )
     else:
+        # C-9: exactly one `hook status: <token>` in the message, classified
+        # from raw bytes by lstat precedence (see classify_pre_commit_hook).
         hook_path = git_dir / "hooks" / "pre-commit"
-        if not hook_path.is_file():
+        hook_token = classify_pre_commit_hook(hook_path)
+        try:
+            is_regular_file = stat.S_ISREG(hook_path.lstat().st_mode)
+        except OSError:
+            is_regular_file = False
+        is_executable = os.access(hook_path, os.X_OK)
+        hook_message = f"Pre-commit hook: hook status: {hook_token} (.git/hooks/pre-commit)."
+        if is_regular_file and not is_executable:
             checks.append(
                 DoctorCheck(
                     category="git_hooks",
                     status="warning",
-                    message="Pre-commit hook is not installed.",
+                    message=hook_message,
+                    actionable="Run 'chmod +x .git/hooks/pre-commit'.",
+                )
+            )
+        elif hook_token in ("current", "third-party"):
+            checks.append(
+                DoctorCheck(
+                    category="git_hooks",
+                    status="ok",
+                    message=hook_message,
+                )
+            )
+        elif hook_token == "missing":
+            checks.append(
+                DoctorCheck(
+                    category="git_hooks",
+                    status="warning",
+                    message=hook_message,
                     actionable="Run 'brain79 update-project' to install .git/hooks/pre-commit.",
                 )
             )
+        elif hook_token == "outdated":
+            checks.append(
+                DoctorCheck(
+                    category="git_hooks",
+                    status="warning",
+                    message=hook_message,
+                    actionable="Run 'brain79 update-project' to upgrade .git/hooks/pre-commit to the current hook template.",
+                )
+            )
         else:
-            content = hook_path.read_text(encoding="utf-8")
-            is_executable = os.access(hook_path, os.X_OK)
-            if "# brain-79 pre-commit hook" in content and is_executable:
-                checks.append(
-                    DoctorCheck(
-                        category="git_hooks",
-                        status="ok",
-                        message="Executable .git/hooks/pre-commit hook installed.",
-                    )
+            checks.append(
+                DoctorCheck(
+                    category="git_hooks",
+                    status="warning",
+                    message=hook_message,
+                    actionable="Inspect .git/hooks/pre-commit; brain79 preserves locally-modified hooks and never overwrites them.",
                 )
-            elif not is_executable:
-                checks.append(
-                    DoctorCheck(
-                        category="git_hooks",
-                        status="warning",
-                        message="Pre-commit hook file exists but lacks executable permission.",
-                        actionable="Run 'chmod +x .git/hooks/pre-commit'.",
-                    )
-                )
-            else:
-                checks.append(
-                    DoctorCheck(
-                        category="git_hooks",
-                        status="ok",
-                        message="Third-party git hook manager detected; hook preserved.",
-                    )
-                )
+            )
 
     # 7. legacy_schema_migration (SPEC-202612 C-7): exactly one warning
     # when the trigger computed above is active; an ok item otherwise

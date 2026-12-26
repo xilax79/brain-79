@@ -1,8 +1,8 @@
 ---
 type: feature
-summary: "session knowledge triage (Amnesia Test), zero-code research persistence, profile-aware curation guide, path prefix normalization, and session-summary ergonomics"
+summary: "session triage (Amnesia Test), zero-code research persistence, curation guide, path normalization, and summary ergonomics"
 status: shipped
-version: 0.23.0
+version: 0.24.0
 applies_to:
   - src/brain79/core/session_commit.py
   - src/brain79/core/curate.py
@@ -14,7 +14,7 @@ applies_to:
 related:
   - architecture/roadmap-industrial-scale.md
   - architecture/defect-backlog.md
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 ---
 
 # Feature — Session knowledge triage and research persistence
@@ -29,10 +29,10 @@ The Session Knowledge Triage and Research Persistence system guarantees that val
 At the conclusion of each session, knowledge is triaged into three deterministic categories:
 - **Type A — Ephemeral or read-only consultation**: casual interaction or read-only queries producing zero durable findings. Governed by the zero-modification rule: no wiki files are edited or invented.
 - **Type B — Zero-code research, analysis, and discovery**: domain research, benchmarks, market forecasts, or strategic decisions where zero source code files changed. The distilled knowledge is the primary deliverable and must be persisted into structured wiki articles (`topics/`, `decisions/`, etc.) via `brain79_session_commit`.
-- **Type C — Workspace and code mutation**: source code, tests, or configuration were modified. Governing articles (`features/`, `architecture/`, `decisions/`, `changelog/`) must be updated and committed atomically.
+- **Type C — Workspace and code mutation**: source code, tests, or configuration were modified. Governing articles (`features/`, `architecture/`, `decisions/`, `changelog/`) must be updated and committed atomically. Updating governing articles in the same commit as the code that changes governed behavior is a completion criterion under Type C triage.
 
 ### 2. Summary-only session commits
-A commit carrying only a `session_summary` (no writes, edits, or verified articles) succeeds on a clean working tree and writes only the raw session log; on a dirty tree the hard ripple gate still applies unchanged. The former knowledge-session rejection was retired with the removed session-transition feature (ADR-025) and is not re-implemented at any other surface.
+A commit carrying only a `session_summary` (no writes, edits, or verified articles) succeeds on a clean working tree and writes only the raw session log; on a dirty tree the hard ripple gate still applies unchanged. On-demand recording applies only to session summaries and session-closing records. The former knowledge-session rejection was retired with the removed session-transition feature (ADR-025) and is not re-implemented at any other surface.
 
 ### 3. Session-summary schema ergonomics and path tolerance
 - **Summary-only commits**: a `session_summary` without writes or edits follows the behavior described in section 2; a payload carrying the retired top-level transition key is rejected before any file is written.
@@ -48,7 +48,7 @@ A commit carrying only a `session_summary` (no writes, edits, or verified articl
 - Exclude internal `.locks/` and `is_index_path()` files from article counts, and reflect `get_index_max_lines(wiki_root)` alongside `ensure_gitattributes()` and `orient()` tail-bounded `MAX_ORIENT_INLINE_CHARS`.
 - Present the Amnesia Test decision rubric to guide the incoming agent during raw session digestion.
 
-Bootstrap emits exactly one canonical `product/overview.md` block (auto-map emits none); `commit_session()` returns `advisories` for newly created feature or decision articles in headless software wikis; `prepare_curation_guide()` renders missing-foundational advisory lines while resolving `wiki_rel` dynamically; and `orient()` surfaces missing foundational anchors and inlines the product anchor within budget, so headless software wikis are visible on cold start without disturbing ranked-article parsing. `init_project()` seeding of foundational articles happens only at creation time on fresh software-profile wikis; brownfield wikis get no foundational creation and existing session-triage surfaces stay unchanged.
+Bootstrap emits exactly one canonical `product/overview.md` block (auto-map emits none); `commit_session()` returns `advisories` for newly created feature or decision articles in headless software wikis; `prepare_curation_guide()` renders missing-foundational advisory lines while resolving `wiki_rel` dynamically; and `orient()` surfaces missing foundational anchors and inlines the product anchor within budget, so headless software wikis are visible on cold start without disturbing ranked-article parsing. `init_project()` seeding of foundational articles happens only at creation time on fresh software-profile wikis; brownfield wikis get no foundational creation and existing session-triage surfaces stay unchanged. `init_project()` also installs the v2 pre-commit hook template (`PRE_COMMIT_HOOK_SCRIPT`), whose stale-set inline code runs under the interpreter named by the `brain79` shebang (never ambient `python3`), delegates enforcement resolution to `load_active_schema(wiki_root: Path | None = None) -> ActiveSchema` in that interpreter, exits silently in bash before any interpreter only when the index lock is absent (or the env bypass or a staged wiki markdown path applies), validates the index lock inside the interpreter path before the silent empty-stale-set return so a malformed lock fails closed even with no MDT paths staged, fails closed with `lock-error` (defaulting to strict) when the check is needed but no interpreter resolves, and honors `BRAIN79_SKIP_WIKI_CHECK=1` for that check only. Hook sync classifies the installed hook via `def classify_pre_commit_hook(hook_path) -> str` and upgrades only outdated regular-file hooks through `def sync_git_hooks(project_root, install=True, dry_run=False) -> tuple[bool, str]`, preserving locally-modified, third-party, and non-regular hooks (uninspectable paths classify as locally-modified, never missing; read-only outdated hooks upgrade to exactly original mode OR `0o111`); `def update_project(project_root, dry_run, include_desktop, desktop_config_dir, install_lifecycle_hooks, install_git_hooks_flag) -> dict[str, Any]` forwards the `init --no-git-hooks` opt-out through the `--upgrade` path.
 
 ### 5. Public interfaces (`wiki.py`, `context.py`, `orient.py`, `session_commit.py`)
 - `wiki.py`:

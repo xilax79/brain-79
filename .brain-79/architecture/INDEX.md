@@ -2,7 +2,7 @@
 type: navigation
 index_kind: section
 section: architecture
-last_updated: 2026-12-23
+last_updated: 2026-12-26
 ---
 
 # Architecture index
@@ -15,6 +15,6 @@ last_updated: 2026-12-23
 - [Architecture — Industrial-scale roadmap and adoption evolution](roadmap-industrial-scale.md) — project roadmap covering completed foundation (phases 0-19 and v0.20.0) and prioritized evolution (phases 20-23)
 - [Architecture — MCP server](mcp-server.md) — FastMCP server architecture, logging suppression, focused 9-tool surface, and lifecycle management
 - [Architecture — Scale benchmark harness](benchmark-harnesses.md) — architecture and contracts for the deterministic scale stress test benchmark harness and multi-OS smoke runner
-- [Architecture — System current state](current-state.md) — high-level overview of system architecture, active milestones, runtime invariants, and roadmap
+- [Architecture — System current state](current-state.md) — system architecture, milestones, runtime invariants, and roadmap overview
 
 [← Back to Index](../INDEX.md)

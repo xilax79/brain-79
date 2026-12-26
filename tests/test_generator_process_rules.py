@@ -227,7 +227,7 @@ def test_wiki_synthesis_scar_free_and_templates_governed() -> None:
     assert issues == [], f"distillation scars in synthesized articles: {issues}"
     for rel in WIKI_SYNTHESIS_ARTICLES[:3]:
         meta, _ = parse_frontmatter((wiki_root / rel).read_text(encoding="utf-8"))
-        assert str(meta.get("version")) == "0.23.0", f"{rel} version changed"
+        assert str(meta.get("version")) == "0.24.0", f"{rel} version changed"
     lock = load_drift_lock(wiki_root)
     assert lock is not None
     entry = lock["articles"]["features/project-upgrade-and-multi-harness-doctor.md"]

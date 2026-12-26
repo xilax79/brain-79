@@ -2641,5 +2641,286 @@ else
     record_fail "NEW S3@e6-generator-process-rules AC-8" "$e6s3_ac8_desc"
 fi
 
+# [NEW S1@wiki--commit--sync-030eb3f9 AC-14] init installs hook v2 with shebang, v2 marker, set -e, PATH, lint --strict, and wiki regex anchors
+s1_hook_desc="brain79 init installs pre-commit hook v2 with C-14 literal anchors"
+S1_HOOK_DIR="$TMP_BASE/wiki_commit_sync_hook"
+mkdir -p "$S1_HOOK_DIR/src"
+printf 'x = 1\n' > "$S1_HOOK_DIR/src/auth.py"
+git -C "$S1_HOOK_DIR" init -q -b main
+git -C "$S1_HOOK_DIR" config user.email "smoke@example.com"
+git -C "$S1_HOOK_DIR" config user.name "Smoke"
+run_b79 "$S1_HOOK_DIR" init >/dev/null 2>&1
+cat > "$S1_HOOK_DIR/auth_article.md" <<'EOF'
+---
+type: feature
+summary: auth module governance
+status: shipped
+version: 1.0.0
+applies_to:
+  - src/auth.py
+last_updated: 2026-12-16
+---
+
+# Auth
+
+## Overview
+
+Auth governance.
+
+[← Back to Index](../INDEX.md)
+EOF
+run_b79 "$S1_HOOK_DIR" write features/auth.md --content-file "$S1_HOOK_DIR/auth_article.md" >/dev/null 2>&1
+git -C "$S1_HOOK_DIR" add -A >/dev/null 2>&1
+git -C "$S1_HOOK_DIR" commit -q --no-verify -m "s1 fixture" >/dev/null 2>&1
+s1_hook_path="$S1_HOOK_DIR/.git/hooks/pre-commit"
+if [ "$(sed -n '1p' "$s1_hook_path" 2>/dev/null)" = '#!/usr/bin/env bash' ] \
+    && [ "$(sed -n '2p' "$s1_hook_path" 2>/dev/null)" = '# brain-79 pre-commit hook v2' ] \
+    && grep -qx 'set -e' "$s1_hook_path" \
+    && grep -qF 'lint --strict' "$s1_hook_path" \
+    && grep -qF '^\.brain-79/(.*\.md|drift\.lock)$' "$s1_hook_path"; then
+    record_pass "NEW S1@wiki--commit--sync-030eb3f9 AC-14" "$s1_hook_desc"
+else
+    record_fail "NEW S1@wiki--commit--sync-030eb3f9 AC-14" "$s1_hook_desc"
+fi
+
+# [NEW S1@wiki--commit--sync-030eb3f9 AC-3] strict blocks governed drift with block message; balanced warns without --no-verify
+s1_ac3_desc="staged governed drift blocks in strict mode with checklist and warns in balanced mode"
+printf 'x = 2\n' > "$S1_HOOK_DIR/src/auth.py"
+git -C "$S1_HOOK_DIR" add src/auth.py >/dev/null 2>&1
+s1_strict_err="$TMP_BASE/s1_strict.err"
+(cd "$S1_HOOK_DIR" && "$s1_hook_path") >/dev/null 2>"$s1_strict_err"
+s1_strict_rc=$?
+python3 - "$S1_HOOK_DIR/.brain-79/SCHEMA.md" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace("enforcement: strict", "enforcement: balanced", 1), encoding="utf-8", newline="\n")
+PY
+s1_warn_err="$TMP_BASE/s1_warn.err"
+(cd "$S1_HOOK_DIR" && "$s1_hook_path") >/dev/null 2>"$s1_warn_err"
+s1_warn_rc=$?
+if [ "$s1_strict_rc" -eq 1 ] \
+    && [ "$(head -n 1 "$s1_strict_err")" = 'brain79 wiki sync check: block' ] \
+    && grep -qx 'stale article: features/auth.md triggered by: src/auth.py' "$s1_strict_err" \
+    && grep -qx -- '- Features added, modified, or removed?' "$s1_strict_err" \
+    && grep -qxF 'Skip only this check: BRAIN79_SKIP_WIKI_CHECK=1 git commit' "$s1_strict_err" \
+    && grep -qxF 'Bypass all hooks: git commit --no-verify' "$s1_strict_err" \
+    && [ "$s1_warn_rc" -eq 0 ] \
+    && [ "$(head -n 1 "$s1_warn_err")" = 'brain79 wiki sync check: warn' ] \
+    && ! grep -q -- '--no-verify' "$s1_warn_err"; then
+    record_pass "NEW S1@wiki--commit--sync-030eb3f9 AC-3" "$s1_ac3_desc"
+else
+    record_fail "NEW S1@wiki--commit--sync-030eb3f9 AC-3" "$s1_ac3_desc"
+fi
+
+# [NEW S1@wiki--commit--sync-030eb3f9 AC-5] BRAIN79_SKIP_WIKI_CHECK=1 skips only the new stale-set check
+s1_ac5_desc="BRAIN79_SKIP_WIKI_CHECK=1 skips the stale check silently with exit 0"
+s1_skip_err="$TMP_BASE/s1_skip.err"
+(cd "$S1_HOOK_DIR" && BRAIN79_SKIP_WIKI_CHECK=1 "$s1_hook_path") >/dev/null 2>"$s1_skip_err"
+s1_skip_rc=$?
+if [ "$s1_skip_rc" -eq 0 ] && [ ! -s "$s1_skip_err" ]; then
+    record_pass "NEW S1@wiki--commit--sync-030eb3f9 AC-5" "$s1_ac5_desc"
+else
+    record_fail "NEW S1@wiki--commit--sync-030eb3f9 AC-5" "$s1_ac5_desc"
+fi
+
+# [NEW S1@wiki--commit--sync-030eb3f9 AC-16] malformed index drift.lock fails closed with lock-error in strict mode
+s1_ac16_desc="malformed index drift.lock emits only the lock-error line and blocks in strict mode"
+S1_LOCK_DIR="$TMP_BASE/wiki_commit_sync_lock"
+mkdir -p "$S1_LOCK_DIR/src"
+printf 'x = 1\n' > "$S1_LOCK_DIR/src/auth.py"
+git -C "$S1_LOCK_DIR" init -q -b main
+git -C "$S1_LOCK_DIR" config user.email "smoke@example.com"
+git -C "$S1_LOCK_DIR" config user.name "Smoke"
+run_b79 "$S1_LOCK_DIR" init >/dev/null 2>&1
+run_b79 "$S1_LOCK_DIR" write features/auth.md --content-file "$S1_HOOK_DIR/auth_article.md" >/dev/null 2>&1
+git -C "$S1_LOCK_DIR" add -A >/dev/null 2>&1
+git -C "$S1_LOCK_DIR" commit -q --no-verify -m "s1 lock fixture" >/dev/null 2>&1
+s1_bad_oid="$(printf '{not json\n' | git -C "$S1_LOCK_DIR" hash-object -w --stdin)"
+git -C "$S1_LOCK_DIR" update-index --cacheinfo "100644,$s1_bad_oid,.brain-79/drift.lock" >/dev/null 2>&1
+git -C "$S1_LOCK_DIR" commit -q --no-verify -m "malformed lock" >/dev/null 2>&1
+printf 'x = 2\n' > "$S1_LOCK_DIR/src/auth.py"
+git -C "$S1_LOCK_DIR" add src/auth.py >/dev/null 2>&1
+s1_lock_err="$TMP_BASE/s1_lock.err"
+(cd "$S1_LOCK_DIR" && "$S1_LOCK_DIR/.git/hooks/pre-commit") >/dev/null 2>"$s1_lock_err"
+s1_lock_rc=$?
+if [ "$s1_lock_rc" -eq 1 ] && [ "$(cat "$s1_lock_err")" = 'brain79 wiki sync check: lock-error' ]; then
+    record_pass "NEW S1@wiki--commit--sync-030eb3f9 AC-16" "$s1_ac16_desc"
+else
+    record_fail "NEW S1@wiki--commit--sync-030eb3f9 AC-16" "$s1_ac16_desc"
+fi
+
+# [NEW S2@wiki--commit--sync-030eb3f9 AC-9] doctor reports exactly one hook status token per C-9 precedence
+wiki_s2_ac9_desc="doctor git_hooks message carries hook status: current, missing, and third-party tokens across hook states"
+WIKI_S2_DIR="$TMP_BASE/wiki_commit_sync_s2"
+mkdir -p "$WIKI_S2_DIR/src"
+printf 'x = 1\n' > "$WIKI_S2_DIR/src/auth.py"
+git -C "$WIKI_S2_DIR" init -q -b main
+git -C "$WIKI_S2_DIR" config user.email "smoke@example.com"
+git -C "$WIKI_S2_DIR" config user.name "Smoke"
+run_b79 "$WIKI_S2_DIR" init >/dev/null 2>&1
+WIKI_S2_HOOK="$WIKI_S2_DIR/.git/hooks/pre-commit"
+cat > "$TMP_BASE/wiki_s2_v1_hook" <<'EOF'
+#!/usr/bin/env bash
+# brain-79 pre-commit hook: validate wiki changes via lint --strict
+set -e
+
+# Augment PATH so non-interactive shells and GUI clients locate brain79
+export PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$XDG_BIN_HOME:$USERPROFILE/.local/bin"
+
+# Find staged wiki files
+STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E "^\.brain-79/(.*\.md|drift\.lock)$" || true)
+if [ -z "$STAGED" ]; then
+    exit 0
+fi
+
+# Run lint --strict (fails on issues, blocks commit)
+brain79 --project-root . lint --strict
+EOF
+wiki_s2_doctor_out="$(run_b79 "$WIKI_S2_DIR" doctor 2>&1)"
+wiki_s2_ac9_ok=1
+printf '%s' "$wiki_s2_doctor_out" | grep -qF 'hook status: current' || wiki_s2_ac9_ok=0
+if [ "$(printf '%s' "$wiki_s2_doctor_out" | grep -oF 'hook status:' | wc -l | tr -d ' ')" != "1" ]; then wiki_s2_ac9_ok=0; fi
+rm -f "$WIKI_S2_HOOK"
+wiki_s2_doctor_out="$(run_b79 "$WIKI_S2_DIR" doctor 2>&1)"
+printf '%s' "$wiki_s2_doctor_out" | grep -qF 'hook status: missing' || wiki_s2_ac9_ok=0
+printf '#!/bin/sh\nnpx lint-staged\n' > "$WIKI_S2_HOOK"
+chmod +x "$WIKI_S2_HOOK"
+wiki_s2_doctor_out="$(run_b79 "$WIKI_S2_DIR" doctor 2>&1)"
+printf '%s' "$wiki_s2_doctor_out" | grep -qF 'hook status: third-party' || wiki_s2_ac9_ok=0
+if [ "$wiki_s2_ac9_ok" -eq 1 ]; then
+    record_pass "NEW S2@wiki--commit--sync-030eb3f9 AC-9" "$wiki_s2_ac9_desc"
+else
+    record_fail "NEW S2@wiki--commit--sync-030eb3f9 AC-9" "$wiki_s2_ac9_desc"
+fi
+
+# [NEW S2@wiki--commit--sync-030eb3f9 AC-10] sync upgrades outdated v1 hook, preserves local/third-party, honors --no-git-hooks --upgrade
+wiki_s2_ac10_desc="update-project upgrades outdated hook to v2 with exec bits, preserves third-party and locally-modified hooks, and init --upgrade --no-git-hooks leaves hooks untouched"
+wiki_s2_ac10_ok=1
+cp "$TMP_BASE/wiki_s2_v1_hook" "$WIKI_S2_HOOK"
+chmod 640 "$WIKI_S2_HOOK"
+run_b79 "$WIKI_S2_DIR" update-project >/dev/null 2>&1
+[ "$(sed -n '2p' "$WIKI_S2_HOOK" 2>/dev/null)" = '# brain-79 pre-commit hook v2' ] || wiki_s2_ac10_ok=0
+python3 - "$WIKI_S2_HOOK" <<'PY' || wiki_s2_ac10_ok=0
+import os, stat, sys
+mode = stat.S_IMODE(os.lstat(sys.argv[1]).st_mode)
+sys.exit(0 if mode == (0o640 | 0o111) else 1)
+PY
+printf '#!/bin/sh\n# brain-79 pre-commit hook custom\necho local\n' > "$WIKI_S2_HOOK"
+chmod 755 "$WIKI_S2_HOOK"
+cp "$WIKI_S2_HOOK" "$TMP_BASE/wiki_s2_local_hook"
+run_b79 "$WIKI_S2_DIR" update-project >/dev/null 2>&1
+cmp -s "$WIKI_S2_HOOK" "$TMP_BASE/wiki_s2_local_hook" || wiki_s2_ac10_ok=0
+printf '#!/bin/sh\nnpx lint-staged\n' > "$WIKI_S2_HOOK"
+chmod 755 "$WIKI_S2_HOOK"
+cp "$WIKI_S2_HOOK" "$TMP_BASE/wiki_s2_third_party_hook"
+run_b79 "$WIKI_S2_DIR" update-project >/dev/null 2>&1
+cmp -s "$WIKI_S2_HOOK" "$TMP_BASE/wiki_s2_third_party_hook" || wiki_s2_ac10_ok=0
+python3 - "$WIKI_S2_HOOK" <<'PY' || wiki_s2_ac10_ok=0
+import os, stat, sys
+mode = stat.S_IMODE(os.lstat(sys.argv[1]).st_mode)
+sys.exit(0 if mode == 0o755 else 1)
+PY
+cp "$TMP_BASE/wiki_s2_v1_hook" "$WIKI_S2_HOOK"
+chmod 644 "$WIKI_S2_HOOK"
+run_b79 "$WIKI_S2_DIR" init --upgrade --no-git-hooks >/dev/null 2>&1
+cmp -s "$WIKI_S2_HOOK" "$TMP_BASE/wiki_s2_v1_hook" || wiki_s2_ac10_ok=0
+if [ "$wiki_s2_ac10_ok" -eq 1 ]; then
+    record_pass "NEW S2@wiki--commit--sync-030eb3f9 AC-10" "$wiki_s2_ac10_desc"
+else
+    record_fail "NEW S2@wiki--commit--sync-030eb3f9 AC-10" "$wiki_s2_ac10_desc"
+fi
+
+# [NEW S3@wiki--commit--sync-030eb3f9 AC-11] on-demand sentence in 3 template sources + 5 generated copies, AGENTS template <= 6800 bytes
+wiki_s3_ac11_desc="all three template sources and five generated copies state the on-demand recording scope sentence and the AGENTS template stays at or under 6800 bytes"
+wiki_s3_ac11_ok=1
+wiki_s3_s1='On-demand recording applies only to session summaries and session-closing records.'
+for wiki_s3_f in src/brain79/templates/AGENTS.md src/brain79/templates/HARNESS_COMPACT.md src/brain79/templates/SKILL.md AGENTS.md CLAUDE.md .cursor/rules/brain79.mdc .github/copilot-instructions.md .agents/plugins/brain79/skills/brain79-wiki/SKILL.md; do
+    grep -qF "$wiki_s3_s1" "$wiki_s3_f" || wiki_s3_ac11_ok=0
+done
+[ "$(wc -c < src/brain79/templates/AGENTS.md | tr -d ' ')" -le 6800 ] || wiki_s3_ac11_ok=0
+if [ "$wiki_s3_ac11_ok" -eq 1 ]; then
+    record_pass "NEW S3@wiki--commit--sync-030eb3f9 AC-11" "$wiki_s3_ac11_desc"
+else
+    record_fail "NEW S3@wiki--commit--sync-030eb3f9 AC-11" "$wiki_s3_ac11_desc"
+fi
+
+# [NEW S3@wiki--commit--sync-030eb3f9 AC-12] Type C completion sentence in 3 template sources + 5 generated copies
+wiki_s3_ac12_desc="all three template sources and five generated copies state the Type C same-commit completion criterion sentence"
+wiki_s3_ac12_ok=1
+wiki_s3_s2='Updating governing articles in the same commit as the code that changes governed behavior is a completion criterion under Type C triage.'
+for wiki_s3_f in src/brain79/templates/AGENTS.md src/brain79/templates/HARNESS_COMPACT.md src/brain79/templates/SKILL.md AGENTS.md CLAUDE.md .cursor/rules/brain79.mdc .github/copilot-instructions.md .agents/plugins/brain79/skills/brain79-wiki/SKILL.md; do
+    grep -qF "$wiki_s3_s2" "$wiki_s3_f" || wiki_s3_ac12_ok=0
+done
+if [ "$wiki_s3_ac12_ok" -eq 1 ]; then
+    record_pass "NEW S3@wiki--commit--sync-030eb3f9 AC-12" "$wiki_s3_ac12_desc"
+else
+    record_fail "NEW S3@wiki--commit--sync-030eb3f9 AC-12" "$wiki_s3_ac12_desc"
+fi
+
+# [NEW S3@wiki--commit--sync-030eb3f9 AC-13] matrix behavioral exercise: oversized staged blob blocks (strict), symlink loop warns (balanced), plus inventory of the mapped behavioral tests
+wiki_s3_ac13_desc="real hook blocks an oversized staged governed blob in strict mode and warns on a symlink-loop governed path in balanced mode; test_wiki_commit_sync_hook.py defines the mapped fix-s3-c2 behavioral tests"
+wiki_s3_ac13_ok=1
+for wiki_s3_t in test_lock_missing_version_or_entry_fields_fails_closed test_lock_control_character_in_target_key_fails_closed test_non_regular_index_modes_for_governed_paths_are_stale test_oversized_or_unreadable_governed_blob_is_stale test_symlink_resolution_failures_are_stale_and_match_is_not test_wiki_staged_non_ascii_path_runs_lint_direction_first test_wiki_typechange_and_removal_settle_hook_branches test_no_wiki_project_hook_exits_silently test_hook_matrix_covers_required_cases; do
+    grep -qF "def ${wiki_s3_t}(" tests/test_wiki_commit_sync_hook.py || wiki_s3_ac13_ok=0
+done
+S3_HOOK_DIR="$TMP_BASE/wiki_commit_sync_s3_hook"
+mkdir -p "$S3_HOOK_DIR/src"
+printf 'x = 1\n' > "$S3_HOOK_DIR/src/auth.py"
+git -C "$S3_HOOK_DIR" init -q -b main
+git -C "$S3_HOOK_DIR" config user.email "smoke@example.com"
+git -C "$S3_HOOK_DIR" config user.name "Smoke"
+run_b79 "$S3_HOOK_DIR" init >/dev/null 2>&1
+run_b79 "$S3_HOOK_DIR" write features/auth.md --content-file "$S1_HOOK_DIR/auth_article.md" >/dev/null 2>&1
+git -C "$S3_HOOK_DIR" add -A >/dev/null 2>&1
+git -C "$S3_HOOK_DIR" commit -q --no-verify -m "s3 hook fixture" >/dev/null 2>&1
+python3 - "$S3_HOOK_DIR/src/auth.py" <<'PY' || wiki_s3_ac13_ok=0
+import pathlib, sys
+pathlib.Path(sys.argv[1]).write_bytes(b"x" * (10485760 + 1))
+PY
+git -C "$S3_HOOK_DIR" add src/auth.py >/dev/null 2>&1
+s3_over_err="$TMP_BASE/s3_oversized.err"
+(cd "$S3_HOOK_DIR" && "$S3_HOOK_DIR/.git/hooks/pre-commit") >/dev/null 2>"$s3_over_err"
+s3_over_rc=$?
+[ "$s3_over_rc" -eq 1 ] || wiki_s3_ac13_ok=0
+[ "$(head -n 1 "$s3_over_err")" = 'brain79 wiki sync check: block' ] || wiki_s3_ac13_ok=0
+grep -qx 'stale article: features/auth.md triggered by: src/auth.py' "$s3_over_err" || wiki_s3_ac13_ok=0
+if grep -q 'Traceback' "$s3_over_err"; then wiki_s3_ac13_ok=0; fi
+git -C "$S3_HOOK_DIR" restore --staged src/auth.py >/dev/null 2>&1
+git -C "$S3_HOOK_DIR" checkout -- src/auth.py >/dev/null 2>&1
+python3 - "$S3_HOOK_DIR/.brain-79/SCHEMA.md" <<'PY' || wiki_s3_ac13_ok=0
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace("enforcement: strict", "enforcement: balanced", 1), encoding="utf-8", newline="\n")
+PY
+rm -f "$S3_HOOK_DIR/src/auth.py"
+ln -s loop.py "$S3_HOOK_DIR/src/auth.py"
+ln -s auth.py "$S3_HOOK_DIR/src/loop.py"
+git -C "$S3_HOOK_DIR" add src/auth.py >/dev/null 2>&1
+s3_loop_err="$TMP_BASE/s3_loop.err"
+(cd "$S3_HOOK_DIR" && "$S3_HOOK_DIR/.git/hooks/pre-commit") >/dev/null 2>"$s3_loop_err"
+s3_loop_rc=$?
+[ "$s3_loop_rc" -eq 0 ] || wiki_s3_ac13_ok=0
+[ "$(head -n 1 "$s3_loop_err")" = 'brain79 wiki sync check: warn' ] || wiki_s3_ac13_ok=0
+grep -qx 'stale article: features/auth.md triggered by: src/auth.py' "$s3_loop_err" || wiki_s3_ac13_ok=0
+if grep -q 'Traceback' "$s3_loop_err"; then wiki_s3_ac13_ok=0; fi
+if [ "$wiki_s3_ac13_ok" -eq 1 ]; then
+    record_pass "NEW S3@wiki--commit--sync-030eb3f9 AC-13" "$wiki_s3_ac13_desc"
+else
+    record_fail "NEW S3@wiki--commit--sync-030eb3f9 AC-13" "$wiki_s3_ac13_desc"
+fi
+
+# [NEW S3@wiki--commit--sync-030eb3f9 AC-15] force commit flag absent from hook template and policy surfaces
+wiki_s3_ac15_desc="the literal force commit flag appears in neither the hook template nor any template source or generated copy"
+wiki_s3_ac15_ok=1
+if grep -qF 'git commit --force' src/brain79/core/init_project.py; then wiki_s3_ac15_ok=0; fi
+for wiki_s3_f in src/brain79/templates/AGENTS.md src/brain79/templates/HARNESS_COMPACT.md src/brain79/templates/SKILL.md AGENTS.md CLAUDE.md .cursor/rules/brain79.mdc .github/copilot-instructions.md .agents/plugins/brain79/skills/brain79-wiki/SKILL.md; do
+    if grep -qF 'git commit --force' "$wiki_s3_f"; then wiki_s3_ac15_ok=0; fi
+done
+if [ "$wiki_s3_ac15_ok" -eq 1 ]; then
+    record_pass "NEW S3@wiki--commit--sync-030eb3f9 AC-15" "$wiki_s3_ac15_desc"
+else
+    record_fail "NEW S3@wiki--commit--sync-030eb3f9 AC-15" "$wiki_s3_ac15_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

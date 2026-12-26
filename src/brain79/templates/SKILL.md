@@ -55,7 +55,7 @@ degradation. Always run these checks before declaring wiki work complete.
 
 1. **Cold start**: `brain79_orient(task?, paths?)` — returns the routing table (`INDEX.md`) and inlines the top governing articles and ADRs.
 2. **Work phase**: edit codebase, optionally inspect specific sections via `brain79_read(path, sections=[...])` or `brain79_read_batch(paths=[...])`.
-3. **Session finalization**: `brain79_session_commit(writes?, edits?, session_summary?)` — executes the entire wrap-up in a single atomic all-or-nothing transaction.
+3. **Session finalization**: `brain79_session_commit(writes?, edits?, session_summary?)` — executes the entire wrap-up in a single atomic all-or-nothing transaction. On-demand recording applies only to session summaries and session-closing records. Updating governing articles in the same commit as the code that changes governed behavior is a completion criterion under Type C triage.
    Canonical call pattern:
    ```json
    brain79_session_commit(

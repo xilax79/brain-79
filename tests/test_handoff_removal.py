@@ -1108,14 +1108,17 @@ def test_doctor_fix_empty_handoffs_and_copy_failure(
 # =========================================================================
 
 
-def _git_run(project_root: Path, *args: str) -> None:
+def _git_run(project_root: Path, *args: str, env_extra: dict[str, str] | None = None) -> None:
+    import os
     import subprocess
 
+    env = {**os.environ, **env_extra} if env_extra else None
     subprocess.run(
         ["git", "-c", "user.email=s4@example.com", "-c", "user.name=S4", *args],
         cwd=str(project_root),
         check=True,
         capture_output=True,
+        env=env,
     )
 
 
@@ -1238,7 +1241,13 @@ def test_lifecycle_hooks_no_handoff(clean_project: Path) -> None:
     assert "features/ripple-probe.md" in str(drift_result.get("reason", ""))
     assert not handoffs_dir.exists()
     _git_run(clean_project, "add", "-A")
-    _git_run(clean_project, "commit", "-m", "dirty probe committed")
+    # Re-anchor (wiki-commit-sync S1/C-5): this commit intentionally creates
+    # governed drift (probe.py at x=99 vs the tracked article), so skip only
+    # the new stale-set check via the env bypass.
+    _git_run(
+        clean_project, "commit", "-m", "dirty probe committed",
+        env_extra={"BRAIN79_SKIP_WIKI_CHECK": "1"},
+    )
 
     # Legacy v3 wiki: SessionStart/Stop neither read-modify nor write the
     # legacy handoff file; with no drift, Stop stays silent.

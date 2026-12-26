@@ -1,6 +1,6 @@
 ---
 type: navigation
-last_updated: 2026-12-23
+last_updated: 2026-12-26
 index_kind: root
 ---
 
@@ -12,7 +12,7 @@ index_kind: root
 ## Quick navigation
 
 - [Architecture](architecture/INDEX.md) (7 articles) — system architecture, invariants, and design structure
-- [Changelog](changelog/INDEX.md) (22 articles) — release notes and milestone history
+- [Changelog](changelog/INDEX.md) (23 articles) — release notes and milestone history
 - [Decisions](decisions/INDEX.md) (28 articles) — architecture decision records (ADRs)
 - [Features](features/INDEX.md) (12 articles) — feature specifications and operational guides
 - [Product](product/INDEX.md) (1 article) — product vision, overview, and domain scope

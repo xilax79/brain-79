@@ -2,7 +2,7 @@
 
 > Code-coupled Markdown documentation governance for AI coding agents. brain-79 keeps architecture notes, feature manuals, and ADRs in a `.brain-79/` Markdown wiki inside the target repo (plain Markdown in Git, no external database, no embeddings). One call (`brain79_orient`) briefs the assistant at session start with the index and governing articles ranked by touched paths. One atomic commit (`brain79_session_commit`) updates the wiki at session end and rejects the save when a public signature changed without its governing article changing. `brain79 ci-check` applies the same drift gate to pull requests.
 
-Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79` planned, Phase 20); current version `0.23.0` from `src/brain79/__init__.py` (pre-GA `0.y.z`, owner-decided 1.0.0). License MIT. Requires Python >= 3.11 and `uv`; no standalone binary.
+Identity: product `brain-79`; package/CLI command `brain79` (PyPI name `brain79` planned, Phase 20); current version `0.24.0` from `src/brain79/__init__.py` (pre-GA `0.y.z`, owner-decided 1.0.0). License MIT. Requires Python >= 3.11 and `uv`; no standalone binary.
 
 ## Install and init
 
