@@ -23,8 +23,8 @@ Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run re
 
 | Guarantee | Owning C | Mechanism | Scope | Hostile window |
 |---|---|---|---|---|
-| Commits whose smoke.sh diff or fixture-commit invocations violate C-1, C-4, C-12, or C-13 fail the pytest gate, and any red smoke check fails the CI smoke job | C-1 | `tests/test_smoke_gate_integrity.py` scanners in every pytest job plus full-history CI smoke job | `smoke.sh` at commit time and clean-HEAD run time | a scanner bug can miss a violation and let it merge; the mechanism has no power beyond the scanner code and its fixture tests |
-| Smoke fixtures commit without hook interference | C-4 | `tests/test_smoke_gate_integrity.py::test_smoke_commit_commands_use_no_verify` static scanner | every `git commit` in `smoke.sh` | hook blocks a fixture commit, smoke fails and the CI smoke job fails |
+| Violations of C-1, or C-4 that the C-12 and C-13 scanners detect fail the pytest gate, and any smoke.sh run that reports a failure fails the CI smoke job | C-1 | scanner tests in every pytest job plus full-history CI smoke job | `smoke.sh` at commit time and clean-HEAD run time | a scanner bug can miss a violation and let it merge; the guarantee covers only scanner-detected violations |
+| Violations of C-4 that the C-13 scanner detects fail the pytest gate and a hook-blocked fixture commit makes smoke and CI fail | C-4 | `tests/test_smoke_gate_integrity.py::test_smoke_commit_commands_use_no_verify` scanner | text scanned in `smoke.sh` | a scanner bug can miss a commit lacking --no-verify and let it merge |
 | Whole-smoke regressions fail CI | C-16 | `.github/workflows/ci.yml` `smoke` job runs `bash smoke.sh` on full history | every push and pull request to main | a missing or shallow job is caught by `test_ci_workflow_has_full_history_smoke_job` |
 
 ## Preflight evidence ledger
@@ -142,8 +142,9 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `scripts/smoke_spec79_validators.sh` | helper script | C-9 | 4 |
 | `scripts/smoke_doctor_filter.sh` | helper script | C-10 | 4 |
 | `scripts/smoke_gate_lib.sh` | helper library | C-7 | 5 |
+| `scripts/smoke_gitleaks_verify.sh` | helper script | C-25 | 4 |
 | `smoke_pypi_ac7_check` | library function | C-7 | 2 |
-| `smoke_doctor_result` | library function | C-10 | 2 |
+| `smoke_doctor_result` | library function | C-10 | 3 |
 | `b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5` | darwin_arm64 sha256 | C-25 | 1 |
 | `dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709` | darwin_x64 sha256 | C-25 | 1 |
 | `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb` | linux_x64 sha256 | C-25 | 1 |
@@ -182,7 +183,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 
 ## Amendments
 
-- Baseline: chars=19262; lines=152
+- Baseline: chars=19874; lines=152
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
@@ -190,6 +191,8 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 - Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-2 NOT-READY; prior probe witnesses resolved)
 - NOT-READY redraft: C-2, C-8, C-9, C-10, C-14, C-16, C-18, C-19, C-25, C-26 (round 3 NOT-READY: added per-asset gitleaks checksum map C-25/C-26 and AC-12, narrowed C-2 to git history assertions, extended C-14/C-18/C-19 fixtures, updated guarantee inventory and rollback paths)
 - Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-3 NOT-READY; witness set from prior probes resolved)
+- NOT-READY redraft: C-7, C-10, C-11, C-14, C-15, C-19, C-25, C-26 (round 4 NOT-READY: fixed C-range invariant, added scanner context cases, checksum verify helper with mismatch and out-of-map behavior tests, pinned library source ordering, tightened empty-dir validator absence test, aligned guarantee inventory wording)
+- Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-4 NOT-READY; witness set from prior probes resolved)
 - Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
 ## Adversarial review ledger
@@ -200,6 +203,9 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 1 | 16 | 10 | MINOR-TO-DOSSIER(SP-8) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 5 | 2 | 10 | 10 | MINOR-TO-DOSSIER(SP-14); MINOR-TO-DOSSIER(SP-15) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 2 | 16 | 10 | MINOR-TO-DOSSIER(SP-8); MINOR-TO-DOSSIER(SP-9) |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 7 | 1 | 14 | 10 | MINOR-TO-DOSSIER(SP-8) |
+
+- Minor SP-8: stale E-rows wording removed from the Undecided behavior bullet.
 
 - Minor SP-14: stability rule wording in the dossier clarified to cover delivery-branch ancestry as well as origin main.
 - Minor SP-15: helper-script reference wording clarified to two specific helpers.
