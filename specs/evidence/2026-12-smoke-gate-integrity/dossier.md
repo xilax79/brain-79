@@ -14,7 +14,7 @@ Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run re
 
 ## Risks and rollback
 
-- Risk: the CI `smoke` job needs network access for the pinned gitleaks tarball, uv build isolation, and the isolated tool install; rollback is a plain revert of the commit editing `smoke.sh`, `tests/test_smoke_gate_integrity.py`, and `.github/workflows/ci.yml`.
+- Risk: the CI `smoke` job needs network access for the pinned gitleaks tarball, uv build isolation, and the isolated tool install; rollback is a plain revert of the delivery commits that edit `smoke.sh`, `.github/workflows/ci.yml`, `tests/test_smoke_gate_integrity.py`, `tests/test_generator_process_rules.py`, `tests/test_phase22_fts5_index.py`, and the four helper scripts under `scripts/`.
 - Risk: a future smoke fixture commit omits `--no-verify`; `test_smoke_commit_commands_use_no_verify` fails in every pytest run and the CI smoke job also fails if the hook blocks the fixture.
 - Risk: removing the five Family A checks loses mainline visibility of E1/E6 candidate confinement; both specs remain `in_progress` and their own squad runs retain those stage gates.
 - Risk: the validator-absent branch of e2 AC-12 reduces coverage on a machine without the spec79 skill; the owner machine keeps full validator execution and the pytest suite still runs repository governance tests.
@@ -23,7 +23,7 @@ Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run re
 
 | Guarantee | Owning C | Mechanism | Scope | Hostile window |
 |---|---|---|---|---|
-| Mainline smoke carries no moving-range or unanchored diff check | C-1 | `tests/test_smoke_gate_integrity.py::test_smoke_diff_checks_use_fixed_commit_pair` in pytest plus CI smoke job | `smoke.sh` on every clean HEAD | a scanner miss leaves a red check that the CI smoke job turns red |
+| Commits whose smoke.sh diff or fixture-commit invocations violate C-1, C-4, C-12, or C-13 fail the pytest gate, and any red smoke check fails the CI smoke job | C-1 | `tests/test_smoke_gate_integrity.py` scanners in every pytest job plus full-history CI smoke job | `smoke.sh` at commit time and clean-HEAD run time | a scanner bug can miss a violation and let it merge; the mechanism has no power beyond the scanner code and its fixture tests |
 | Smoke fixtures commit without hook interference | C-4 | `tests/test_smoke_gate_integrity.py::test_smoke_commit_commands_use_no_verify` static scanner | every `git commit` in `smoke.sh` | hook blocks a fixture commit, smoke fails and the CI smoke job fails |
 | Whole-smoke regressions fail CI | C-16 | `.github/workflows/ci.yml` `smoke` job runs `bash smoke.sh` on full history | every push and pull request to main | a missing or shallow job is caught by `test_ci_workflow_has_full_history_smoke_job` |
 
@@ -64,6 +64,8 @@ Authoring date: 2026-12-26. Baseline HEAD: `2921550` on branch `squad/pypi--dist
 | The three fixed-commit smoke pairs are not reachable from origin/main | `git merge-base --is-ancestor 8a52d494059c603ecac4e3c2392b494909cebcaf origin/main` exited 1; same for 9728aef and 8c700af; `git ls-remote --tags origin` returned 0 rows | `git remote origin` |
 | PyPI AC-5 add-commit is on origin/main history | `78fb1bd73efb7a2774e581b91882cca1d40ccb4b` is the archived spec add-commit and `git merge-base --is-ancestor 78fb1bd origin/main` exited 0 | `git history 78fb1bd` |
 | CI test matrix checkouts are shallow by default | `uses: actions/checkout@v7` with no `fetch-depth` input in both `test` and `test-polyglot` jobs | `.github/workflows/ci.yml:39`, `.github/workflows/ci.yml:93` |
+| Gitleaks release checksums for four assets | release checksums file lists `b40ab0ae...` darwin_arm64, `dfe101a4...` darwin_x64, `e4a487ee...` linux_arm64, `551f6fc8...` linux_x64 | `gitleaks_8.30.1_checksums.txt` (release asset) |
+| Current AC-6 pins only the Darwin arm64 hash | `pypi_s3_ac6_expected="b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"` | `smoke.sh:3035` |
 | The PyPI AC-7 remote has 9 `feat/*` heads at HEAD | `git ls-remote --heads origin 'feat/*'` returned 9 rows | `git remote origin` |
 | Smoke has 136 checks: 73 NEW and 63 REG | `record_pass "NEW` count 73; `record_pass "REG"` count 63 | `smoke.sh` (grep counts) |
 | Stale version literal causes one full-suite failure | `assert str(meta.get("version")) == "0.24.0", f"{rel} version changed"` | `tests/test_generator_process_rules.py:230` |
@@ -127,7 +129,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 <!-- CONSTANTS-LEDGER:START -->
 | Constant | Value | C-item | grep hits in spec file |
 |---|---|---|---|
-| `smoke.sh` | file | C-1 | 18 |
+| `smoke.sh` | file | C-1 | 20 |
 | `--no-verify` | flag | C-4 | 3 |
 | `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 4 |
 | `SKIP [NEW S3@pypi--distribution-0dbe8809 AC-7] owner-gated: set BRAIN79_OWNER_PYPI_PRECHECK=1 to run` | skip line | C-6 | 1 |
@@ -139,10 +141,14 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `scripts/smoke_pypi_ac7_gate.sh` | helper script | C-6 | 4 |
 | `scripts/smoke_spec79_validators.sh` | helper script | C-9 | 4 |
 | `scripts/smoke_doctor_filter.sh` | helper script | C-10 | 4 |
-| `scripts/smoke_gate_lib.sh` | helper library | C-7 | 6 |
+| `scripts/smoke_gate_lib.sh` | helper library | C-7 | 5 |
 | `smoke_pypi_ac7_check` | library function | C-7 | 2 |
 | `smoke_doctor_result` | library function | C-10 | 2 |
-| `tests/test_smoke_gate_integrity.py` | test module | C-11 | 20 |
+| `b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5` | darwin_arm64 sha256 | C-25 | 1 |
+| `dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709` | darwin_x64 sha256 | C-25 | 1 |
+| `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb` | linux_x64 sha256 | C-25 | 1 |
+| `e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080` | linux_arm64 sha256 | C-25 | 1 |
+| `tests/test_smoke_gate_integrity.py` | test module | C-11 | 22 |
 | `test_smoke_diff_checks_use_fixed_commit_pair` | test name | C-12 | 3 |
 | `test_smoke_commit_commands_use_no_verify` | test name | C-13 | 3 |
 | `test_scanner_rejects_moving_range_and_accepts_fixed_pair` | test name | C-14 | 3 |
@@ -165,16 +171,25 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `[project].dependencies` | TOML path | C-22 | 1 |
 | `test_smoke_removed_tags_and_reg_check_wiring` | test name | C-23 | 3 |
 | `test_stale_baseline_repairs_are_structural` | test name | C-24 | 3 |
+| `test_gitleaks_checksum_map_has_four_assets` | test name | C-26 | 3 |
 <!-- CONSTANTS-LEDGER:END -->
+
+## Open choices
+
+| OC | C | reading1 | reading2 | adopted |
+|---|---|---|---|---|
+| OC-1 | C-10 | retain the existing version-parity and ADR-025/file/lint assertions while adding the helper doctor result call | replace the whole doctor check with the helper result and drop existing assertions | reading1 |
 
 ## Amendments
 
-- Baseline: chars=17631; lines=144
+- Baseline: chars=19262; lines=152
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
 - NOT-READY redraft: C-2, C-6, C-7, C-8, C-9, C-10, C-11, C-18, C-19, C-21, C-24 (round 2 NOT-READY: moved test-dependent ACs to S2/S3 slices, made C-10 fail on filter output, added smoke_gate_lib.sh behavioral tests for owner gate and doctor checks, aligned C-21 and C-24 version source wording)
 - Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-2 NOT-READY; prior probe witnesses resolved)
+- NOT-READY redraft: C-2, C-8, C-9, C-10, C-14, C-16, C-18, C-19, C-25, C-26 (round 3 NOT-READY: added per-asset gitleaks checksum map C-25/C-26 and AC-12, narrowed C-2 to git history assertions, extended C-14/C-18/C-19 fixtures, updated guarantee inventory and rollback paths)
+- Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-3 NOT-READY; witness set from prior probes resolved)
 - Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
 ## Adversarial review ledger
@@ -184,6 +199,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | - | - | - | - | - | - | - | - | - |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 1 | 16 | 10 | MINOR-TO-DOSSIER(SP-8) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 5 | 2 | 10 | 10 | MINOR-TO-DOSSIER(SP-14); MINOR-TO-DOSSIER(SP-15) |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 2 | 16 | 10 | MINOR-TO-DOSSIER(SP-8); MINOR-TO-DOSSIER(SP-9) |
 
 - Minor SP-14: stability rule wording in the dossier clarified to cover delivery-branch ancestry as well as origin main.
 - Minor SP-15: helper-script reference wording clarified to two specific helpers.
