@@ -223,7 +223,7 @@ if [ -n "$BRAIN79_EXE" ]; then
     _SHEBANG="${_SHEBANG%$'\r'}"
     case "$_SHEBANG" in
         '#!'*)
-            read -ra _SHEBANG_PARTS <<< "${_SHEBANG#\\#!}" || true
+            read -ra _SHEBANG_PARTS <<< "${_SHEBANG#\#!}" || true
             if [ "${#_SHEBANG_PARTS[@]}" -gt 0 ]; then
                 case "${_SHEBANG_PARTS[0]}" in
                     */env|env)
@@ -242,27 +242,14 @@ if [ -n "$BRAIN79_EXE" ]; then
             ;;
     esac
 fi
-if [ -z "$BRAIN79_INTERP" ] && [ -n "$BRAIN79_EXE" ]; then
-    # Windows .exe launchers carry no shebang; their venv interpreter
-    # sits beside the launcher (Scripts/python.exe layout).
-    case "$BRAIN79_EXE" in
-        *.exe|*.EXE)
-            _EXE_DIR="${BRAIN79_EXE%/*}"
-            for _cand in python.exe python3.exe; do
-                if [ -x "$_EXE_DIR/$_cand" ]; then
-                    BRAIN79_INTERP="$_EXE_DIR/$_cand"
-                    break
-                fi
-            done
-            ;;
-    esac
-fi
+# Validate the shebang result: a binary launcher (e.g. brain79.exe)
+# has no shebang, and its first-line token may contain slashes yet
+# name no executable — discard it and fall through to the sibling
+# and candidate resolution below.
 if [ -n "$BRAIN79_INTERP" ]; then
     case "$BRAIN79_INTERP" in
         */*|*\\\\*) ;;
         *)
-            # Bare names: resolve through candidates, skipping the
-            # WindowsApps python3 stub which is not a real interpreter.
             _WANT="$BRAIN79_INTERP"
             BRAIN79_INTERP=""
             for _cand in "$_WANT" python3 python python3.exe python.exe; do
@@ -277,9 +264,36 @@ if [ -n "$BRAIN79_INTERP" ]; then
             done
             ;;
     esac
+    if [ -n "$BRAIN79_INTERP" ] && [ ! -x "$BRAIN79_INTERP" ]; then
+        BRAIN79_INTERP=""
+    fi
+fi
+if [ -z "$BRAIN79_INTERP" ] && [ -n "$BRAIN79_EXE" ]; then
+    # Windows .exe launchers carry no shebang; their venv interpreter
+    # sits beside the launcher (Scripts/python.exe layout).
+    _EXE_DIR="${BRAIN79_EXE%/*}"
+    for _cand in python.exe python3.exe; do
+        if [ -x "$_EXE_DIR/$_cand" ]; then
+            BRAIN79_INTERP="$_EXE_DIR/$_cand"
+            break
+        fi
+    done
+fi
+if [ -z "$BRAIN79_INTERP" ]; then
+    # Last resort: ambient candidates (skipping the WindowsApps stub).
+    for _cand in python3 python python3.exe python.exe; do
+        _found=$(command -v "$_cand" || true)
+        case "$_found" in
+            *WindowsApps*) continue ;;
+        esac
+        if [ -n "$_found" ]; then
+            BRAIN79_INTERP="$_found"
+            break
+        fi
+    done
 fi
 if [ -z "$BRAIN79_INTERP" ] || [ ! -x "$BRAIN79_INTERP" ]; then
-    printf 'brain79 wiki sync check: lock-error\\n' >&2
+    printf 'brain79 wiki sync check: lock-error\n' >&2
     exit 1
 fi
 "$BRAIN79_INTERP" - <<'PYEOF'
@@ -390,6 +404,16 @@ def enforcement():
                         resolved = found
                         break
                 interp = resolved or interp
+            elif not os.path.isfile(interp):
+                # Binary launcher garbage token: fall back to the
+                # sibling venv interpreter for .exe launchers.
+                interp = None
+                if exe.lower().endswith('.exe'):
+                    for cand in ('python.exe', 'python3.exe'):
+                        sibling = os.path.join(os.path.dirname(exe), cand)
+                        if os.path.isfile(sibling):
+                            interp = sibling
+                            break
             return interp
 
         interp = _brain79_interpreter()
