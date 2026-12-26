@@ -978,7 +978,14 @@ def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
     _stage_auth_modified(proj)
     _set_enforcement(proj, "balanced")
     balanced = _run_hook_no_python3(proj, env)
-    assert balanced.returncode == 0, balanced.stdout + balanced.stderr
+    _diag = ""
+    if sys.platform == "win32":
+        _probe = subprocess.run(
+            [sys.executable, "-c", "import subprocess,os; [print(repr(subprocess.run(a, capture_output=True, text=True, env=os.environ).returncode)) for a in (['git','--version'],['git','ls-files','-s','-z'],['git','diff','--cached','--name-only','-z','--no-renames','--diff-filter=MDT'])]"],
+            cwd=proj, env=env, capture_output=True, text=True,
+        )
+        _diag = f" probe_rc={_probe.returncode} probe_out={_probe.stdout!r} probe_err={_probe.stderr!r} PATH={env.get('PATH')!r}"
+    assert balanced.returncode == 0, balanced.stdout + balanced.stderr + _diag
     assert balanced.stderr.splitlines()[0] == "brain79 wiki sync check: warn"
     assert "stale article: features/auth.md triggered by: src/auth.py" in balanced.stderr
     assert "command not found" not in balanced.stdout + balanced.stderr
