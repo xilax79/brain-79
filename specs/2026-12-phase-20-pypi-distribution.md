@@ -3,10 +3,10 @@ spec_schema: 1
 spec_id: SPEC-202612-phase-20-pypi-distribution
 title: Phase 20 PyPI distribution via Trusted Publishers
 kind: feature
-status: draft
+status: approved
 owner: xilax79
-last_updated: 2026-12-16
-target_version: 0.23.0
+last_updated: 2026-12-26
+target_version: 0.25.0
 depends_on:
   - SPEC-202612-phase-22-hot-path-performance-engine
 superseded_by:
@@ -18,6 +18,7 @@ context_refs:
   - .brain-79/decisions/adr-024-on-disk-format-stability-and-hierarchical-index.md
   - .brain-79/decisions/adr-013-versioning-and-release-governance.md
   - .brain-79/decisions/adr-017-semantic-version-calibration-for-pre-ga-maturation.md
+  - .brain-79/decisions/adr-020-focused-mcp-surface-and-cli-superset.md
   - pyproject.toml
   - .github/workflows/ci.yml
   - README.md
@@ -43,64 +44,69 @@ target_wiki:
 adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
-  rounds: 2
-frozen_sha256: a1de16ccfe3b5f1f0253830a9a7a1a8f66c0c4a5e364dae59439a66885aef42e
+  rounds: 3
+frozen_sha256: 5b6a69b0f8859dddf37fe6e44e9085904b46f8a91d43adf6c60dc03a0080cdca
 ---
 
 # SPEC-202612-phase-20-pypi-distribution — Phase 20 PyPI distribution via Trusted Publishers
 
 ## Problem statement and goal
 
-Installation today requires a raw Git URL (`uv tool install git+https://github.com/xilax79/brain-79.git` in `README.md`), so users cannot use `uvx brain79`, `uv tool install brain79`, or `pipx install brain79`, and there is no automated, credential-free path from a merged release commit to a published artifact. The Phase 19 format freeze has shipped (`v0.20.0`, ADR-024), satisfying the roadmap entry gate for Phase 20.
+Installation today requires a raw Git URL (`uv tool install git+https://github.com/xilax79/brain-79.git` in `README.md:78`), so users cannot use `uvx brain79`, `uv tool install brain79`, or `pipx install brain79`, and there is no automated, credential-free path from a merged release commit to a published artifact. The Phase 19 format freeze shipped in `v0.20.0` (ADR-024) and Phase 22 shipped in `v0.22.0`; `v0.23.0` and `v0.24.0` also shipped without a PyPI artifact. Current package version is `0.24.0` (`src/brain79/__init__.py:1`); the next PyPI release candidate is recorded once in frontmatter `target_version` and nowhere else. Measured packaging defects at HEAD `5e1f048` also block publication: the default Hatchling sdist selection produced 887 files including `specs/`, `benchmarks/`, `tests/`, `.brain-79/` derived state, `docs/`, and `scripts/`; `[tool.hatch.build.targets.wheel.shared-data]` duplicated 7 template files already shipped as package data; and no packaging-content regression test exists yet.
 
-Goal: publish the `brain79` distribution (base package plus the `[polyglot]` extra metadata declared in `pyproject.toml`) to PyPI through a GitHub Actions Trusted Publishers OIDC workflow, gated on explicit release preconditions, with the README install instructions and known-limits sections rewritten for the PyPI surface and a documented yank-and-fix-forward procedure for a bad publish. Success is observable when `uvx brain79@0.23.0 --version` (or the installed equivalent) runs from PyPI on a clean machine state and the precondition evidence listed in this spec is recorded.
+Goal: publish the `brain79` distribution (base package plus the `[polyglot]` extra metadata declared in `pyproject.toml`) to PyPI through a GitHub Actions Trusted Publishers OIDC workflow, gated on explicit release preconditions and runtime-only sdist content, with the README install instructions and known-limits sections rewritten for the PyPI surface and a documented yank-and-fix-forward procedure for a bad publish. Success is observable when `uvx brain79@<target_version> --version` (or the installed equivalent) runs from PyPI on a clean machine state and the precondition evidence listed in this spec is recorded.
 
 ## Non-goals (out of scope)
 
-- **No performance work**: eliminating the `O(articles x files)` hot-path costs belongs to SPEC-202612-phase-22-hot-path-performance-engine, which this spec depends on rather than implements.
+- **No performance work**: eliminating the `O(articles x files)` hot-path costs belonged to SPEC-202612-phase-22-hot-path-performance-engine, which is implemented and archived; this spec consumes it and does not re-implement it.
 - **No on-disk format changes**: the committed `.brain-79/` contract stays frozen per ADR-024; nothing here alters `SCHEMA.md` keys, index layouts, or handoff layouts.
-- **No new CLI subcommands or MCP tools**: the 27-command CLI and 9-tool MCP surface (ADR-020) remain unchanged; this spec touches packaging metadata, one CI workflow file, tests for that workflow, and README text only.
+- **No new CLI subcommands or MCP tools**: the 23 public CLI subcommands plus the hidden `merge-drift-lock` driver (24 `WHITELIST` entries, `src/brain79/cli/dispatch.py:11-36`) and the 9-tool MCP surface (ADR-020) remain unchanged; this spec touches packaging metadata, one CI workflow file, tests for that workflow, and README text only.
+- **No repository content deletion**: `tests/`, `specs/`, `benchmarks/`, `.brain-79/`, `docs/`, and `scripts/` stay in the GitHub repository as the full source; only the PyPI sdist is bounded to runtime content.
 - **No conda, Homebrew, or distro wrappers**: the roadmap lists those only as fallbacks if PyPI distribution fails; they are not built here.
 - **No `1.0.0` release**: the version stays pre-GA under ADR-017 calibration; GA timing remains an undated owner decision.
-- **No long-lived PyPI API tokens**: publishing uses OIDC Trusted Publishers only; no `PYPI_TOKEN`-style secret is created or stored.
+- **No long-lived PyPI API tokens or stored secrets**: publishing uses OIDC Trusted Publishers only; no `PYPI_TOKEN`-style secret, password, or token is created or stored anywhere.
 
 ## Dependencies
 
-- **Phase 19 format freeze (shipped)**: `v0.20.0` landed the hierarchical routing index (`schema_version: 3`) and ADR-024 stability guarantees; `.brain-79/changelog/v0-20-0.md` and `specs/archive/phase-19-scale-ready-on-disk-contract-and-format-freeze.md` are the evidence.
-- **Phase 21 umbrella governance (shipped)**: `v0.21.0` is the current `src/brain79/__init__.py` version and the baseline this release builds on.
-- **Existing build configuration**: `pyproject.toml` declares the Hatchling backend (`hatchling.build`), dynamic versioning from `src/brain79/__init__.py`, the `brain79` console script, and the `[polyglot]` optional-dependencies extra.
-- **Existing CI posture**: `.github/workflows/ci.yml` runs a top-level `permissions: contents: read` posture with pinned actions and `uv`-based setup; the publish workflow must follow the same conventions.
-- **Phase 22 hot-path engine (prerequisite spec)**: SPEC-202612-phase-22-hot-path-performance-engine must be implemented and merged before any live publish under this spec.
+- **Phase 19 format freeze (shipped)**: `v0.20.0` landed the hierarchical routing index, unified `schema_version: 3`, and ADR-024 stability guarantees; evidence is `.brain-79/changelog/v0-20-0.md` and `specs/archive/phase-19-scale-ready-on-disk-contract-and-format-freeze.md`.
+- **Phase 22 hot-path engine (prerequisite satisfied)**: SPEC-202612-phase-22-hot-path-performance-engine has status `implemented` and is archived at `specs/archive/2026-12-phase-22-hot-path-performance-engine.md` (`target_version: 0.22.0`); `v0.22.0` shipped 2026-12-17 and is merged on `main`.
+- **Current release baseline**: `v0.24.0` is the active package version (`src/brain79/__init__.py:1`); `v0.21.0` (umbrella governance), `v0.23.0` (session-transition removal), and `v0.24.0` (commit-time wiki sync hook) all shipped without PyPI, so the roadmap Phase 20 label `v0.23.0` (`.brain-79/architecture/roadmap-industrial-scale.md:80,99`) is stale.
+- **Existing build configuration**: `pyproject.toml` declares Hatchling (`pyproject.toml:1-3`), dynamic versioning from `src/brain79/__init__.py` (`pyproject.toml:7,35-36`), the `brain79 = "brain79.__main__:main"` console script (`pyproject.toml:32-33`), `[tool.hatch.build.targets.wheel] packages = ["src/brain79"]` (`pyproject.toml:38-39`), and the redundant `[tool.hatch.build.targets.wheel.shared-data]` mapping (`pyproject.toml:41-42`); no `[tool.hatch.build.targets.sdist]` table exists (grep `sdist` in `pyproject.toml` returns no rows).
+- **Existing CI posture**: `.github/workflows/ci.yml` sets top-level `permissions: contents: read` (`ci.yml:9-10`) and pins `actions/checkout@v7` and `astral-sh/setup-uv@v10.4.0`; the publish workflow must follow the same conventions.
+- **Existing regression suites**: `tests/test_specs_governance.py`, `tests/test_version_governance.py`, `tests/test_ci_workflow.py`, and `tests/test_public_readiness.py` exist at HEAD `5e1f048`; `tests/test_pypi_workflow.py` is absent and is a named deliverable of this spec.
 
 ## Constraints and invariants
 
 - **Versioning**: pre-GA minor versioning per ADR-017; the version string lives only in `src/brain79/__init__.py` and flows into package metadata through Hatchling dynamic versioning per ADR-013.
 - **Release parity**: `tests/test_version_governance.py` mechanically enforces SemVer shape, Hatchling configuration, README badge parity, changelog parity, and CLI/MCP version agreement; a publish candidate must pass it unchanged.
 - **Format stability**: ADR-024 dual-read guarantees (`schema_version: 2` wikis stay readable for at least two minor releases) must not be weakened by anything shipped here.
-- **CLI and MCP symmetry**: no change to the 9-tool MCP surface or the 27-command CLI whitelist (ADR-020).
+- **CLI and MCP symmetry**: no change to the 9-tool MCP surface or the 24-entry CLI `WHITELIST` (23 public subcommands plus hidden `merge-drift-lock`, ADR-020).
 - **Documentation style**: sentence case headings and colon placement per ADR-015; living-manual distillation per ADR-018 at closure.
-- **spec-specific invariant**: the publish job is the only job in any workflow allowed to request an OIDC `id-token`; no workflow may hold a PyPI credential secret.
+- **Spec-specific invariants**: the publish job is the only job in any workflow allowed to request an OIDC `id-token`; no workflow or repository file holds a PyPI credential secret; the built sdist carries only runtime package content and Hatchling standard files; the built wheel carries one copy of each template under `brain79/templates/`.
 
 ## Context, dependencies and constraints
 
-Context files for reviewers and implementers are the `context_refs` in frontmatter: the roadmap Phase 20 section in `.brain-79/architecture/roadmap-industrial-scale.md`, release governance in `.brain-79/features/version-governance.md`, the system overview in `.brain-79/architecture/current-state.md`, and the measured baseline in `.brain-79/topics/phase-18-scale-benchmark-results.md`. Hard constraints beyond the invariants above: the build backend is whatever `pyproject.toml` declares today (Hatchling), the workflow file follows the naming and pinning conventions of `.github/workflows/ci.yml`, and the repository is still private at authoring time, which makes some preconditions publish-day actions rather than merge-day actions.
+Context files for reviewers and implementers are the frontmatter `context_refs`: the roadmap Phase 20 section in `.brain-79/architecture/roadmap-industrial-scale.md`, release governance in `.brain-79/features/version-governance.md`, the system overview in `.brain-79/architecture/current-state.md`, the measured baseline in `.brain-79/topics/phase-18-scale-benchmark-results.md`, and the packaging configuration in `pyproject.toml` and `.github/workflows/ci.yml`. Hard constraints beyond the invariants above: the build backend is Hatchling as declared in `pyproject.toml:1-3`; the workflow file follows the naming and pinning conventions of `.github/workflows/ci.yml`; the GitHub repository `xilax79/brain-79` was observed `PUBLIC` (`isPrivate: false`) via `gh repo view` on 2026-12-26, while nine remote `feat/*` heads still exist (`git ls-remote --heads origin "feat/*"`); the PyPI project name and Trusted Publisher registration are external owner actions checked on publish day.
 
 ## Assumptions and decisions
 
-- **Decision (owner, 2026-12-16)**: Phase 22 (hot-path performance engine) is implemented before this publication phase, so publication happens last; this spec therefore declares a dependency on SPEC-202612-phase-22-hot-path-performance-engine.
-- **Decision (owner, 2026-12-16)**: the informational `target_version` is `0.23.0`; the roadmap still labels Phase 20 as `v0.22.0`, and the migration section records the re-mapping instead of editing the roadmap implicitly.
+- **Decision (owner, 2026-12-16; satisfied 2026-12-26)**: Phase 22 (hot-path performance engine) is implemented before this publication phase; this spec therefore declares `depends_on: SPEC-202612-phase-22-hot-path-performance-engine`, whose archived spec has status `implemented`.
+- **Decision (owner, 2026-12-16; amended 2026-12-26)**: the frontmatter `target_version` is the single source of truth for the next PyPI release candidate (next minor after shipped `0.24.0` under ADR-017) and is not repeated as a literal elsewhere; the roadmap Phase 20 label `v0.23.0` is stale and the Migration and rollout section records the re-mapping instead of editing the roadmap here.
+- **Decision (2026-12-26, measured)**: the sdist allowlist mechanism is `[tool.hatch.build.targets.sdist] only-include = ["src/brain79"]`, which preserves the `src/brain79/` tree; `packages = ["src/brain79"]` was measured to flatten the tree to a root `brain79/` directory and make `uv build` produce an empty 5-entry wheel when building the wheel from the sdist, so that form is rejected.
+- **Decision (2026-12-26, measured)**: `[tool.hatch.build.targets.wheel.shared-data]` is removed because templates ship as package data under `brain79/templates/` and an installed-wheel `importlib.resources.files("brain79.templates")` read succeeds; the wheel then carries exactly one copy of each template.
 - **Evidence, not an open question**: the Phase 18 PyPI gate was `BLOCKED` solely by flat-index format walls, and Phase 19 shipped the freeze that clears them (`.brain-79/topics/phase-18-scale-benchmark-results.md`, `.brain-79/changelog/v0-20-0.md`), so the roadmap entry gate is open.
-- **Assumption**: the PyPI project name `brain79` is still unregistered and available at publish time; this is checked on publish day (see the interface contract) because the name cannot be reserved from this repository.
-- **Assumption**: the GitHub repository owner account (`xilax79`) owns the PyPI account that will register the Trusted Publisher; if a different account ends up owning the project, the environment name and publisher registration must be updated before the first run.
+- **Assumption**: the PyPI project name `brain79` ownership and availability are checked on publish day; the name cannot be reserved from this repository.
+- **Assumption**: the GitHub repository owner account (`xilax79`) owns the PyPI account that will register the Trusted Publisher; if a different account ends up owning the project, the publisher registration must be updated before the first run.
+- **Observed fact (2026-12-26)**: the repository visibility is `PUBLIC`, and nine stale remote `feat/*` heads remain; the publish-day checklist records the observed visibility state and the owner completes branch deletion and a clean full-history secret scan before the first live upload.
 - **Decision**: requirement identifiers are paired aliases because the ADR-019 repository governance grammar accepts only numeric capability ids while the spec79 schema-1 grammar accepts only letter-led ids ending in the same numeric suffix; each numeric line is followed immediately by its letter-led alias restating the identical EARS text, and any divergence between a pair is a blocker.
 
 ## Open questions
 
-All open questions MUST be resolved (`[x]`) before the owner transitions this specification from `draft` to `approved`. Agents MUST NOT implement a `draft` specification.
+All open questions MUST be resolved (`[x]`) before the owner transitions this specification from `draft` to `approved`. Agents MUST NOT implement a `draft` specification. Each item records a concrete proposed default for the owner to confirm at approval.
 
-- [ ] **Q-1 — TestPyPI rehearsal**: is a TestPyPI rehearsal publish mandatory before the first live PyPI publish, or optional? Decision owner: `xilax79`.
-- [ ] **Q-2 — `workflow_dispatch` authority**: may a manual dispatch publish (for example to TestPyPI), or is dispatch strictly build-only while only a published GitHub release may publish live? Decision owner: `xilax79`.
-- [ ] **Q-3 — Tag naming**: the repository currently has no release tags, so is the release tag `v0.23.0` or bare `0.23.0`? Decision owner: `xilax79`.
+- [x] **Q-1 — TestPyPI rehearsal**: is a TestPyPI rehearsal publish mandatory before the first live PyPI publish, or optional? Decision owner: `xilax79`. Proposed default: mandatory one-time TestPyPI rehearsal publish from the same publish workflow before the first live upload. Decision (owner `xilax79`, 2026-12-26): confirmed the proposed default — mandatory one-time TestPyPI rehearsal before the first live upload.
+- [x] **Q-2 — `workflow_dispatch` authority**: may a manual dispatch publish (for example to TestPyPI), or is dispatch strictly build-only while only a published GitHub release may publish live? Decision owner: `xilax79`. Proposed default: `workflow_dispatch` is build-only for live PyPI (never uploads live) and may publish to TestPyPI only when an explicit `testpypi` dispatch input is true; only a published GitHub release publishes live. Decision (owner `xilax79`, 2026-12-26): confirmed the proposed default.
+- [x] **Q-3 — Tag naming**: the repository has no release tags (only `squad/*` and `swarm/*` tags), so is the release tag `v<target_version>` or bare `<target_version>`? Decision owner: `xilax79`. Proposed default: release tags use the `v` prefix (`v<target_version>`). Decision (owner `xilax79`, 2026-12-26): confirmed the proposed default — release tags use the `v` prefix.
 
 ## Requirements (EARS)
 
@@ -121,10 +127,12 @@ All open questions MUST be resolved (`[x]`) before the owner transitions this sp
 
 - **R-2.1**: THE built wheel metadata SHALL expose the `brain79` console script and declare the `polyglot` extra with the same dependency specifiers as `[project.optional-dependencies]` in `pyproject.toml`.
 - **R-A2.1**: THE built wheel metadata SHALL expose the `brain79` console script and declare the `polyglot` extra with the same dependency specifiers as `[project.optional-dependencies]` in `pyproject.toml`.
-- **R-2.2**: WHEN `brain79 0.23.0` is available on PyPI, THE `README.md` install section SHALL present `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79` as the primary installation commands.
-- **R-A2.2**: WHEN `brain79 0.23.0` is available on PyPI, THE `README.md` install section SHALL present `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79` as the primary installation commands.
+- **R-2.2**: WHEN the release matching the frontmatter `target_version` is available on PyPI, THE `README.md` install section SHALL present `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79` as the primary installation commands.
+- **R-A2.2**: WHEN the release matching the frontmatter `target_version` is available on PyPI, THE `README.md` install section SHALL present `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79` as the primary installation commands.
 - **R-2.3**: THE `README.md` SHALL retain the raw Git URL install form only as a fallback note after the PyPI commands.
 - **R-A2.3**: THE `README.md` SHALL retain the raw Git URL install form only as a fallback note after the PyPI commands.
+- **R-2.4**: THE built wheel `METADATA` SHALL declare the runtime dependencies from `[project].dependencies` in `pyproject.toml` (`fastmcp`, `filelock`, `pyyaml`) with identical version specifiers.
+- **R-A2.4**: THE built wheel `METADATA` SHALL declare the runtime dependencies from `[project].dependencies` in `pyproject.toml` (`fastmcp`, `filelock`, `pyyaml`) with identical version specifiers.
 
 ### Capability 3 — Release preconditions
 
@@ -132,12 +140,22 @@ All open questions MUST be resolved (`[x]`) before the owner transitions this sp
 - **R-A3.1**: WHILE the publish-day checklist is being executed, THE release SHALL NOT proceed to a live publish until SPEC-202612-phase-22-hot-path-performance-engine has status `implemented` and its work is merged on `main`.
 - **R-3.2**: IF the full-history secret scan (`gitleaks detect --log-opts="--all"`) reports any finding, THEN THE release SHALL be blocked until the finding is remediated and the scan is clean.
 - **R-A3.2**: IF the full-history secret scan (`gitleaks detect --log-opts="--all"`) reports any finding, THEN THE release SHALL be blocked until the finding is remediated and the scan is clean.
-- **R-3.3**: WHILE the repository visibility has not yet been changed, THE owner SHALL delete every stale remote `feat/*` branch so that `git ls-remote --heads origin "feat/*"` returns no rows.
-- **R-A3.3**: WHILE the repository visibility has not yet been changed, THE owner SHALL delete every stale remote `feat/*` branch so that `git ls-remote --heads origin "feat/*"` returns no rows.
-- **R-3.4**: THE repository visibility flip to public SHALL be performed only by the owner (`xilax79`) on publish day, after the preconditions in capability 3 have recorded clean results.
-- **R-A3.4**: THE repository visibility flip to public SHALL be performed only by the owner (`xilax79`) on publish day, after the preconditions in capability 3 have recorded clean results.
+- **R-3.3**: THE owner (`xilax79`) SHALL delete every stale remote `feat/*` branch before the first live PyPI upload so that `git ls-remote --heads origin "feat/*"` returns no rows.
+- **R-A3.3**: THE owner (`xilax79`) SHALL delete every stale remote `feat/*` branch before the first live PyPI upload so that `git ls-remote --heads origin "feat/*"` returns no rows.
+- **R-3.4**: WHERE the GitHub repository is private at publish day, THE owner (`xilax79`) SHALL flip it to public only after the full-history secret scan is clean and every stale remote `feat/*` branch is deleted.
+- **R-A3.4**: WHERE the GitHub repository is private at publish day, THE owner (`xilax79`) SHALL flip it to public only after the full-history secret scan is clean and every stale remote `feat/*` branch is deleted.
 - **R-3.5**: WHILE a release candidate is being built, THE candidate SHALL pass `tests/test_version_governance.py` with the target version already bumped in `src/brain79/__init__.py`, the README badge, and the changelog entries.
 - **R-A3.5**: WHILE a release candidate is being built, THE candidate SHALL pass `tests/test_version_governance.py` with the target version already bumped in `src/brain79/__init__.py`, the README badge, and the changelog entries.
+- **R-3.6**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL confirm the PyPI account ownership and `brain79` project name availability or registration, recording the result in the checklist before the first live upload.
+- **R-A3.6**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL confirm the PyPI account ownership and `brain79` project name availability or registration, recording the result in the checklist before the first live upload.
+- **R-3.7**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL register the Trusted Publisher tuple (owner PyPI account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`) using the pending-publisher flow when the `brain79` project does not yet exist, and confirm the tuple matches before the first live upload.
+- **R-A3.7**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL register the Trusted Publisher tuple (owner PyPI account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`) using the pending-publisher flow when the `brain79` project does not yet exist, and confirm the tuple matches before the first live upload.
+- **R-3.8**: THE repository and publish workflow SHALL contain no PyPI API token, password, or token secret, using OIDC Trusted Publishers authentication only.
+- **R-A3.8**: THE repository and publish workflow SHALL contain no PyPI API token, password, or token secret, using OIDC Trusted Publishers authentication only.
+- **R-3.9**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL configure GitHub `pypi` environment protection rules or record explicitly in the checklist that none are configured, before the first live upload.
+- **R-A3.9**: WHEN the publish-day checklist is executed, THE owner (`xilax79`) SHALL configure GitHub `pypi` environment protection rules or record explicitly in the checklist that none are configured, before the first live upload.
+- **R-3.10**: WHERE the GitHub repository is already public at publish day, THE owner (`xilax79`) SHALL record that observed visibility state (`public`) in the publish-day checklist before the first live PyPI upload.
+- **R-A3.10**: WHERE the GitHub repository is already public at publish day, THE owner (`xilax79`) SHALL record that observed visibility state (`public`) in the publish-day checklist before the first live PyPI upload.
 
 ### Capability 4 — Known limits disclosure
 
@@ -160,47 +178,66 @@ All open questions MUST be resolved (`[x]`) before the owner transitions this sp
 - **R-6.2**: IF `.github/workflows/pypi.yml` grants `id-token: write` outside the publish job or references an unpinned action, THEN THE tests in capability 6 SHALL fail.
 - **R-A6.2**: IF `.github/workflows/pypi.yml` grants `id-token: write` outside the publish job or references an unpinned action, THEN THE tests in capability 6 SHALL fail.
 
+### Capability 7 — Distribution archive boundaries
+
+- **R-7.1**: THE `pyproject.toml` SHALL declare `[tool.hatch.build.targets.sdist]` with `only-include = ["src/brain79"]` as the explicit sdist allowlist.
+- **R-A7.1**: THE `pyproject.toml` SHALL declare `[tool.hatch.build.targets.sdist]` with `only-include = ["src/brain79"]` as the explicit sdist allowlist.
+- **R-7.2**: THE built sdist SHALL contain only `src/brain79/**`, `README.md`, `LICENSE`, `pyproject.toml`, `PKG-INFO`, and `.gitignore`, with every entry under `tests/`, `specs/`, `benchmarks/`, `.brain-79/` (including `.cache/`, `.locks/`, `.navigation_registry.json`, `.drift_manifest.json`, and `drift.lock`), `docs/`, and `scripts/` absent.
+- **R-A7.2**: THE built sdist SHALL contain only `src/brain79/**`, `README.md`, `LICENSE`, `pyproject.toml`, `PKG-INFO`, and `.gitignore`, with every entry under `tests/`, `specs/`, `benchmarks/`, `.brain-79/` (including `.cache/`, `.locks/`, `.navigation_registry.json`, `.drift_manifest.json`, and `drift.lock`), `docs/`, and `scripts/` absent.
+- **R-7.3**: WHEN `uv build --out-dir dist` runs, THE built wheel SHALL contain `brain79/__init__.py` and the `brain79/` package modules unpacked from the sdist.
+- **R-A7.3**: WHEN `uv build --out-dir dist` runs, THE built wheel SHALL contain `brain79/__init__.py` and the `brain79/` package modules unpacked from the sdist.
+- **R-7.4**: THE `pyproject.toml` SHALL NOT declare `[tool.hatch.build.targets.wheel.shared-data]`.
+- **R-A7.4**: THE `pyproject.toml` SHALL NOT declare `[tool.hatch.build.targets.wheel.shared-data]`.
+- **R-7.5**: THE built wheel SHALL contain exactly one copy of every file under `brain79/templates/`, with zero entries under any `.data/data/brain79/templates/` path.
+- **R-A7.5**: THE built wheel SHALL contain exactly one copy of every file under `brain79/templates/`, with zero entries under any `.data/data/brain79/templates/` path.
+- **R-7.6**: WHEN the built wheel is installed into an isolated virtual environment, THE installed `brain79` package SHALL read every template file, including `AGENTS.md`, `HARNESS_COMPACT.md`, and `SCHEMA.md`, through `importlib.resources.files("brain79.templates")`.
+- **R-A7.6**: WHEN the built wheel is installed into an isolated virtual environment, THE installed `brain79` package SHALL read every template file, including `AGENTS.md`, `HARNESS_COMPACT.md`, and `SCHEMA.md`, through `importlib.resources.files("brain79.templates")`.
+- **R-7.7**: THE repository SHALL ship `tests/test_pypi_workflow.py` containing an executable test that builds sdist and wheel, asserts the sdist entry allowlist and forbidden-path absence, asserts one wheel template copy, and reads templates from the installed wheel via `importlib.resources`.
+- **R-A7.7**: THE repository SHALL ship `tests/test_pypi_workflow.py` containing an executable test that builds sdist and wheel, asserts the sdist entry allowlist and forbidden-path absence, asserts one wheel template copy, and reads templates from the installed wheel via `importlib.resources`.
+
 ## Interface and error contract
 
-No new CLI subcommands and no new MCP tools are introduced; the public surface changed by this spec is the PyPI project page, the install commands, and the publish workflow inputs and failure modes.
+No new CLI subcommands and no new MCP tools are introduced; the public surface changed by this spec is the PyPI project page, the install commands, the distribution archive contents, and the publish workflow inputs and failure modes.
 
 | Interface / input | Failure or edge condition | Expected behavior (`fail-closed` / fallback) | Exit code / exception |
 |---|---|---|---|
-| `.github/workflows/pypi.yml` manual dispatch | No published GitHub release backs the run | Build-only outcome unless Q-2 resolves otherwise; zero uploads to live PyPI | Job succeeds without uploading, or fails closed per Q-2 |
-| Publish job tag check (`v0.23.0` or `0.23.0` per Q-3) | Tag version differs from `brain79.__version__` | Abort before upload; no partial publish | Workflow job failure (non-zero) |
+| `.github/workflows/pypi.yml` manual dispatch | No published GitHub release backs the run | Build-only for live PyPI under the proposed Q-2 default; zero live uploads; TestPyPI upload only when the `testpypi` input is true and Q-1 confirms | Job succeeds without live upload, or fails closed when a requested upload cannot run |
+| Publish job tag check (tag version per Q-3 proposal `v<target_version>`) | Tag version differs from `brain79.__version__` | Abort before upload; no partial publish | Workflow job failure (non-zero) |
 | `uv build --out-dir dist` | Missing sdist or wheel in `dist/` | Abort before upload; artifact-upload step reports the missing file | Workflow job failure (non-zero) |
-| PyPI Trusted Publisher registration (owner, publish day) | Project name `brain79` already registered to another account, or publisher (owner/repo/workflow/environment) mismatch | OIDC exchange is rejected by PyPI; owner fixes registration before re-running; no token fallback is permitted | PyPI upload rejected (non-zero) |
-| Repository visibility flip (owner only, publish day) | Flip attempted before capability 3 preconditions are clean | Flip does not happen; checklist stays unchecked | Process gate; no code path |
+| `uv build --out-dir dist` sdist content | Any entry outside the R-7.2 allowlist or under a forbidden root | Content regression test fails; publish blocked | pytest failure (non-zero) |
+| Wheel template content | Duplicate `.data/data/brain79/templates/` entries or missing `brain79/templates/` file | Content regression test fails; publish blocked | pytest failure (non-zero) |
+| PyPI Trusted Publisher registration (owner, publish day) | Project name `brain79` already registered to another account, missing pending publisher, or publisher tuple mismatch | OIDC exchange is rejected by PyPI; owner fixes registration before re-running; no token fallback is permitted | PyPI upload rejected (non-zero) |
+| Repository visibility state (owner, publish day) | Repository private and flip attempted before scan/branch preconditions, or repository already public with stale `feat/*` branches | Flip does not happen until preconditions are recorded; stale branches block the first live upload; checklist records observed state | Process gate; no code path |
 | Published release found defective after upload | Same version cannot be re-uploaded on PyPI (immutable versions) | Yank the files, then fix forward with a greater version | PyPI yank action (owner, web UI or API) |
 
-Publish-day ownership, stated once: the owner (`xilax79`) registers the PyPI Trusted Publisher with repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, and environment `pypi`; the owner flips repository visibility on publish day only after the secret scan is clean and the stale `feat/*` branches are deleted; the owner performs any yank.
+Publish-day ownership, stated once: the owner (`xilax79`) confirms the PyPI account and `brain79` name availability or registration, registers the Trusted Publisher tuple (owner account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`) with the pending-publisher flow when the project is new, records or configures GitHub `pypi` environment protection rules, deletes every stale remote `feat/*` branch, records the observed repository visibility state (`public` observed 2026-12-26) and a clean full-history secret scan, and performs any yank; no token or secret is stored anywhere.
 
 ## Migration and rollout
 
-- **Version re-mapping**: the roadmap labels Phase 20 as `v0.22.0` and Phase 22 as `v0.23.0`; because the owner sequenced Phase 22 before publication, this spec targets `0.23.0` as the first PyPI release and the roadmap status lines are updated at closure without renumbering already-shipped semantics.
+- **Version re-mapping**: the roadmap labels Phase 20 as `v0.23.0` (`.brain-79/architecture/roadmap-industrial-scale.md:80,99`) and Phase 22 as `v0.22.0` (`:84`), while `v0.22.0`, `v0.23.0`, and `v0.24.0` already shipped; this spec targets the frontmatter `target_version` (next minor after `0.24.0` under ADR-017) as the first PyPI release, and the roadmap status lines are updated at closure without renumbering already-shipped semantics.
 - **User upgrade path**: existing Git-URL installs keep working because the GitHub repository and tags remain available; new installs switch to the PyPI commands in `README.md`, and `brain79 update` behavior is unchanged by this spec.
-- **Repository visibility**: flipping the repository public is a publish-day owner action (capability 3), sequenced after the secret scan and branch cleanup, and is not part of merging the workflow file.
-- **Rollback safety**: reverting the workflow file or the README changes leaves the last PyPI release installable and leaves `.brain-79/` wikis readable by any `0.23.0` binary, since no committed format changes ship here.
+- **Repository visibility**: the repository was observed `PUBLIC` on 2026-12-26; the owner records that observed state in the publish-day checklist and completes stale `feat/*` branch deletion and a clean full-history secret scan before the first live upload, while a private repository would be flipped only after those checks.
+- **Rollback safety**: reverting the workflow file or the README changes leaves the last PyPI release installable and leaves `.brain-79/` wikis readable by the target-version binary, since no committed format changes ship here.
 
 ## Execution slices
 
 | Stage | Scope | AC coverage | Depends on |
 |---|---|---|---|
 | S1 | Publish workflow file plus its regression tests | AC-1, AC-2, AC-12 | - |
-| S2 | Local distribution build and metadata verification | AC-3, AC-4 | S1 |
-| S3 | Publish-day precondition evidence (Phase 22 merged, secret scan, branch cleanup, visibility ownership) | AC-5, AC-6, AC-7 | S1 |
+| S2 | Local distribution build, sdist allowlist, wheel metadata and template dedup verification | AC-3, AC-4, AC-13, AC-14 | S1 |
+| S3 | Publish-day precondition evidence (Phase 22 merged, secret scan, branch cleanup, owner PyPI and visibility registration) | AC-5, AC-6, AC-7, AC-15 | S1 |
 | S4 | README install rewrite and known-limits disclosure | AC-8, AC-9 | S2 |
 | S5 | Rollback procedure documentation and publish rehearsal | AC-10, AC-11 | S3, S4 |
 
 ## Acceptance criteria (Given / When / Then)
 
 ### AC-1 — Publish workflow identity and permission scoping
-- **Verifies**: R-1.1, R-1.2, R-1.5, R-A1.1, R-A1.2, R-A1.5
+- **Verifies**: R-1.1, R-1.2, R-1.5, R-3.8, R-A1.1, R-A1.2, R-A1.5, R-A3.8
 - **Method**: test
 - **Test ref**: tests/test_pypi_workflow.py::test_publish_workflow_permissions_and_environment
 - **Given**: the implemented `.github/workflows/pypi.yml` in this repository.
 - **When**: `uv run pytest -q tests/test_pypi_workflow.py` executes.
-- **Then**: the parsed workflow declares top-level `contents: read`, grants `id-token: write` only inside the publish job bound to environment `pypi`, uses `pypa/gh-action-pypi-publish`, declares no `push` or `pull_request` publish trigger, contains no PyPI token secret reference, includes the release-published (`release: published`) trigger in its `on:` block, builds both the sdist and the wheel with the `pyproject.toml` build backend in a step that precedes the upload step, and every `uses:` reference matches the `^[^@]+@v\d+(\.\d+)*$` pin pattern or is a full commit SHA.
+- **Then**: the parsed workflow declares top-level `contents: read`, grants `id-token: write` only inside the publish job bound to environment `pypi`, uses `pypa/gh-action-pypi-publish`, declares no `push` or `pull_request` publish trigger, contains no PyPI token, password, or token secret reference, includes the release-published (`release: published`) trigger in its `on:` block, builds both the sdist and the wheel with the `pyproject.toml` build backend in a step that precedes the upload step, and every `uses:` reference matches the `^[^@]+@v\d+(\.\d+)*$` pin pattern or is a full commit SHA.
 
 ### AC-2 — Tag and artifact guards fail closed before upload
 - **Verifies**: R-1.3, R-1.4, R-A1.3, R-A1.4
@@ -214,17 +251,17 @@ Publish-day ownership, stated once: the owner (`xilax79`) registers the PyPI Tru
 - **Verifies**: R-2.1, R-A2.1
 - **Method**: test
 - **Test ref**: uv build --out-dir dist
-- **Given**: a clean checkout after the version bump to the target release.
+- **Given**: a clean checkout after the version bump to the frontmatter `target_version`.
 - **When**: `uv build --out-dir dist` runs.
 - **Then**: exit code `0` and `dist/` contains exactly one `brain79-<version>.tar.gz` sdist and one `brain79-<version>-py3-none-any.whl` wheel whose filenames carry the `__version__` value.
 
-### AC-4 — Wheel metadata exposes the console script and the polyglot extra
-- **Verifies**: R-2.1, R-A2.1
+### AC-4 — Wheel metadata exposes the console script, runtime dependencies, and polyglot extra
+- **Verifies**: R-2.1, R-2.4, R-A2.1, R-A2.4
 - **Method**: test
 - **Test ref**: tests/test_pypi_workflow.py::test_wheel_metadata_exposes_polyglot_extra_and_script
 - **Given**: the wheel produced under `dist/` by AC-3.
 - **When**: `tests/test_pypi_workflow.py::test_wheel_metadata_exposes_polyglot_extra_and_script` opens the built wheel and reads its `METADATA` and `entry_points.txt`.
-- **Then**: the metadata declares `Provides-Extra: polyglot`, every `Requires-Dist` entry for that extra matches the specifiers listed under `[project.optional-dependencies].polyglot` in `pyproject.toml`, and `entry_points.txt` contains `brain79 = brain79.__main__:main`.
+- **Then**: the metadata declares `Provides-Extra: polyglot`, every `Requires-Dist` entry for that extra matches the specifiers listed under `[project.optional-dependencies].polyglot` in `pyproject.toml`, every runtime requirement matches `[project].dependencies`, and `entry_points.txt` contains `brain79 = brain79.__main__:main`.
 
 ### AC-5 — Phase 22 merges before any live publish
 - **Verifies**: R-3.1, R-A3.1
@@ -242,20 +279,20 @@ Publish-day ownership, stated once: the owner (`xilax79`) registers the PyPI Tru
 - **When**: `gitleaks detect --log-opts="--all"` executes under that pinned binary.
 - **Then**: exit code `0` with zero findings recorded in the publish-day evidence before the visibility flip and the first live publish.
 
-### AC-7 — Stale remote branches removed before going public
-- **Verifies**: R-3.3, R-3.4, R-A3.3, R-A3.4
+### AC-7 — Stale remote branches removed and visibility state recorded
+- **Verifies**: R-3.3, R-3.4, R-3.10, R-A3.3, R-A3.4, R-A3.10
 - **Method**: inspection
 - **Test ref**: git ls-remote --heads origin "feat/*"
-- **Given**: the remote `origin` after the owner cleanup on publish day.
-- **When**: `git ls-remote --heads origin "feat/*"` runs and the visibility flip is performed by `xilax79`.
-- **Then**: the command prints no rows, and the flip to public happens only after AC-5 and AC-6 evidence is recorded.
+- **Given**: the remote `origin` after the owner cleanup on publish day and the observed repository visibility state (`public` observed 2026-12-26).
+- **When**: `git ls-remote --heads origin "feat/*"` runs and the owner records the visibility state in the publish-day checklist.
+- **Then**: the command prints no rows, the checklist records the observed visibility state, and a private repository is flipped only after AC-5 and AC-6 evidence is recorded.
 
 ### AC-8 — README install section presents the PyPI commands
 - **Verifies**: R-2.2, R-2.3, R-A2.2, R-A2.3
 - **Method**: inspection
-- **Test ref**: README.md (Quick start, step 1)
+- **Test ref**: README.md (Install)
 - **Given**: the updated `README.md` after the version bump.
-- **When**: the Quick start install section is read top to bottom.
+- **When**: the `Install` section is read top to bottom.
 - **Then**: `uvx brain79`, `uv tool install brain79`, `uv tool install "brain79[polyglot]"`, and `pipx install brain79` appear before any Git URL form, and the Git URL form appears only in a fallback note.
 
 ### AC-9 — README publishes the measured envelope and hypothesis limits
@@ -280,7 +317,7 @@ Publish-day ownership, stated once: the owner (`xilax79`) registers the PyPI Tru
 - **Test ref**: uv tool install brain79 && brain79 --version && uv run pytest -q tests/test_version_governance.py
 - **Given**: the completed live publish of the target release, built from the bumped release commit.
 - **When**: `uv tool install brain79` runs in a clean tool environment, `brain79 --version` executes, and `uv run pytest -q tests/test_version_governance.py` runs on the bumped release commit.
-- **Then**: the printed version equals the `0.23.0` target (as informationally re-mapped in Migration and rollout), equals `brain79.__version__` in the release commit, and the version-governance suite passes with exit `0`, confirming README badge and changelog parity for the bumped version.
+- **Then**: the printed version equals the frontmatter `target_version`, equals `brain79.__version__` in the release commit, and the version-governance suite passes with exit `0`, confirming README badge and changelog parity for the bumped version.
 
 ### AC-12 — Workflow regression tests catch permission widening
 - **Verifies**: R-6.1, R-6.2, R-A6.1, R-A6.2
@@ -290,11 +327,35 @@ Publish-day ownership, stated once: the owner (`xilax79`) registers the PyPI Tru
 - **When**: the regression test loader parses the mutated copy.
 - **Then**: the test suite reports a failure naming the widened permission scope, while the unmutated workflow passes the same suite.
 
+### AC-13 — Sdist allowlist and wheel-from-sdist package content
+- **Verifies**: R-7.1, R-7.2, R-7.3, R-7.7, R-A7.1, R-A7.2, R-A7.3, R-A7.7
+- **Method**: test
+- **Test ref**: tests/test_pypi_workflow.py::test_distribution_archives_allowlist_and_templates
+- **Given**: a clean checkout with the revised `pyproject.toml` packaging configuration.
+- **When**: the test runs `uv build --out-dir dist` and opens the built sdist and wheel.
+- **Then**: every sdist member matches the R-7.2 allowlist, no forbidden root (`tests/`, `specs/`, `benchmarks/`, `.brain-79/`, `docs/`, `scripts/`) appears, and the wheel contains `brain79/__init__.py` plus every module mapped from the sdist `src/brain79/` tree.
+
+### AC-14 — Single wheel template copy and installed-wheel resource reads
+- **Verifies**: R-7.4, R-7.5, R-7.6, R-7.7, R-A7.4, R-A7.5, R-A7.6, R-A7.7
+- **Method**: test
+- **Test ref**: tests/test_pypi_workflow.py::test_wheel_template_resources_single_copy
+- **Given**: the wheel built under AC-13.
+- **When**: the test lists the wheel entries, installs the wheel into an isolated environment, and reads `brain79.templates` via `importlib.resources.files`.
+- **Then**: no `.data/data/brain79/templates/` entry exists, every file under `brain79/templates/` appears exactly once in the wheel, and each installed resource read matches the source template content on disk.
+
+### AC-15 — Owner-side PyPI publication preconditions
+- **Verifies**: R-3.6, R-3.7, R-3.9, R-A3.6, R-A3.7, R-A3.9
+- **Method**: inspection
+- **Test ref**: specs/2026-12-phase-20-pypi-distribution.md (Closure checklist, publish-day preconditions)
+- **Given**: the publish-day checklist and the owner's PyPI Trusted Publisher settings.
+- **When**: the owner records the PyPI account ownership and `brain79` project availability or registration, the Trusted Publisher tuple (owner account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`, pending publisher when the project is new), and the GitHub `pypi` environment protection rules or explicit none.
+- **Then**: the checklist records each item and no live upload runs before all items are recorded.
+
 ## Wiki impact map
 
 | New or modified code paths | Target `.brain-79/` article | Action (`create` / `update` / `verify`) |
 |---|---|---|
-| `.github/workflows/pypi.yml`, `tests/test_pypi_workflow.py` | `features/version-governance.md` | `update` |
+| `pyproject.toml`, `.github/workflows/pypi.yml`, `tests/test_pypi_workflow.py` | `features/version-governance.md` | `update` |
 | `README.md`, `.github/workflows/pypi.yml` | `architecture/current-state.md` | `update` |
 | `specs/2026-12-phase-20-pypi-distribution.md` (this spec, at closure) | `architecture/roadmap-industrial-scale.md` | `update` |
 
@@ -311,28 +372,34 @@ uv run brain79 lint --strict
 bash smoke.sh
 ```
 
-Publish-day-only checks that cannot run in every CI job are evidenced through their acceptance criteria instead of the frozen list: the `gitleaks detect --log-opts="--all"` scan (AC-6), the remote-branch listing (AC-7), and a clean-environment `uv tool install brain79` smoke (AC-11). Canonical hash: read the file as utf-8, normalize CRLF to LF, replace the value on the `frozen_sha256:` line with `PENDING`, then take the sha256 hex digest of the resulting bytes.
+`tests/test_pypi_workflow.py` is a named deliverable of S1/S2 and is absent at HEAD `5e1f048`; the command is frozen as a spec deliverable whose pytest output is machine-countable. Publish-day-only checks that cannot run in every CI job are evidenced through their acceptance criteria instead of the frozen list: the `gitleaks detect --log-opts="--all"` scan (AC-6), the remote-branch listing and visibility-state record (AC-7), the clean-environment `uv tool install brain79` smoke (AC-11), and the owner-side PyPI Trusted Publisher and environment checks (AC-15). Canonical hash: read the file as utf-8, normalize CRLF to LF, replace the value on the `frozen_sha256:` line with `PENDING`, then take the sha256 hex digest of the resulting bytes.
 
 ## Risks and rollback
 
 - **Risk — name squatting or registration mismatch**: the `brain79` PyPI name may already be registered, or the Trusted Publisher tuple may mismatch, which PyPI rejects at upload time. Detection is the failed OIDC exchange on the first run; the fix is owner-side registration correction, never a stored token.
 - **Risk — accidental over-permissioned workflow**: a future edit could widen `id-token: write` to the workflow level. Detection is the regression suite from capability 6 running in the normal pytest gate.
+- **Risk — sdist ships repository state**: a default file-selection change could reintroduce `specs/`, `benchmarks/`, `tests/`, or `.brain-79/` derived files into the sdist. Detection is the AC-13 allowlist test; the explicit `only-include` allowlist prevents it.
+- **Risk — sdist layout breaks wheel-from-sdist**: choosing a path-rewriting sdist option flattened `src/brain79/` to root `brain79/` and produced an empty wheel in measurement. Detection is the AC-13 wheel-content assertion; `only-include` preserves the `src/brain79/` layout.
+- **Risk — duplicate templates drift**: the shared-data copy could diverge from package data. Detection is the AC-14 single-copy assertion and installed-wheel resource read; removing `shared-data` eliminates the duplicate.
 - **Risk — publishing from the wrong commit**: a release created from a stale branch could ship unmerged code. Detection is the tag-version guard plus the Phase 22 merge precondition; the release must be cut from merged `main`.
-- **Risk — secret exposure when the repository goes public**: full history becomes public at the visibility flip. Detection is the full-history `gitleaks` scan gating that flip; a dirty scan blocks both the flip and the publish.
-- **Rollback**: PyPI versions are immutable, so a defective publish cannot be overwritten or deleted-and-recreated under the same number. The procedure is to yank the affected files, fix forward with a greater version (for example `0.23.1`), and document both moves in the changelog; reverting this spec's workflow file alone never unpublishes an artifact.
+- **Risk — secret exposure when the repository goes public**: full history is already visible while the repository was observed `PUBLIC`; detection is the full-history `gitleaks` scan gating the first live publish and branch cleanup; a dirty scan blocks the release.
+- **Rollback**: PyPI versions are immutable, so a defective publish cannot be overwritten or deleted-and-recreated under the same number. The procedure is to yank the affected files, fix forward with a greater version (for example the next patch release), and document both moves in the changelog; reverting this spec's workflow file alone never unpublishes an artifact.
 
 ## Amendments
 
 | Date | Author | Change summary | Impacted IDs |
 |---|---|---|---|
-| — | — | No amendments recorded yet. | — |
+| 2026-12-26 | owner `xilax79` via coordinator | Owner approval: Q-1, Q-2, and Q-3 resolved by confirming the round-3-reviewed proposed defaults verbatim (no decidable behavior change beyond pinning the reviewed defaults); spec approved for squad79 implementation. | Q-1, Q-2, Q-3 |
+| 2026-12-26 | spec79 author (worker) | Amend the frozen 2026-12-16 draft after packaging measurements: add the sdist allowlist and wheel template dedup requirements/ACs (AC-13, AC-14), re-map the target version to the single frontmatter constant, correct stale CLI counts (24 WHITELIST entries), baseline version (0.24.0), Phase 22 archive path, and observed public visibility, add owner-side PyPI/Trusted Publisher/environment precondition requirements (AC-15), and record proposed defaults for Q-1/Q-2/Q-3; round 3 adversarial review. | R-2.2, R-2.4, R-3.3, R-3.4, R-3.6..R-3.10, R-7.1..R-7.7, AC-1, AC-4, AC-5, AC-7, AC-11, AC-13..AC-15 |
 
+- 2026-12-26: Lifecycle transition to approved via close_spec.sh; Reason: owner approval via close_spec.sh; Re-freeze: Yes - see frozen_sha256 -
 ## Adversarial review log
 
 | Round | Reviewer | Verdict | Pre-existing | Introduced-by | Findings and dispositions |
 |---|---|---|---|---|---|
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | CHANGES | 1 | 6 | SP-1 coordinator-fixed in `9e3a602` (review evidence relocated from `specs/evidence/` — rejected by repo governance — to untracked `.squad/spec79/`, dispatch prompts scrubbed of home paths; governance + public-readiness green 11/11); SP-2 PATCH(AC-4): wheel-metadata test ref in `tests/test_pypi_workflow.py`; SP-3 PATCH(AC-11): add `test_version_governance.py` to Test ref and Then; SP-4 PATCH(R-1.1/R-6.1, AC-1): state pin grammar and assert it in AC-1 Then; SP-5 PATCH(verification_commands, Verification gate): add `tests/test_pypi_workflow.py`; SP-6 PATCH(AC-1): release-published trigger and sdist+wheel build clauses in Then; SP-7 minor PATCH(AC-6): pin gitleaks version/provisioning, Method `inspection`. Report: `.squad/spec79/2026-12-phase-20-pypi-distribution/review-round-1.md` (commit `cd5dd6f`). |
 | 2 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | SP-2..SP-7 verified patched in fix-s1-c1 (`d6139dc`): 19 dual-alias pairs identical, 38 IDs verified by 12 ACs, 0 blockers, 0 majors, 0 minors. Report: `.squad/spec79/2026-12-phase-20-pypi-distribution/review-round-2.md` (commit `b43b121`). Frozen by coordinator after this PASS; owner approval pending (status stays `draft`). |
+| 3 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 1 | 0 | Amendment re-review after packaging measurements: 32 numeric requirements plus 32 `R-A` aliases verified text-identical, 64 IDs verified by 15 ACs, slices S1-S5 contiguous, Q-1..Q-3 retained unchecked with owner `xilax79`, repository facts and measured packaging results confirmed. SP-1 minor PATCH(AC-8): Test ref corrected from `README.md (Quick start, step 1)` to `README.md (Install)` and When updated to the `Install` section; 0 blockers, 0 majors. Report: `specs/evidence/2026-12-phase-20-pypi-distribution/review-round-3.md`. Frozen by author after this PASS; owner approval pending (status stays `draft`). |
 
 ## Closure checklist
 
@@ -343,7 +410,7 @@ Publish-day-only checks that cannot run in every CI job are evidenced through th
 - [ ] Closure motive: <owner-supplied motive recorded at closure>
 - [ ] Evidence pruned at closure: <pruned basenames sorted, or none>
 - [ ] Evidence remainder archived to specs/archive/<spec-stem>/evidence/
-- [ ] Publish-day preconditions recorded clean: Phase 22 `implemented` and merged, `gitleaks v8.30.1` provisioned from the pinned GitHub release binary (SHA-256 recorded) and `gitleaks detect --log-opts="--all"` clean, no stale remote `feat/*` branches, visibility flipped by `xilax79`
+- [ ] Publish-day preconditions recorded clean: Phase 22 `implemented` and merged, `gitleaks v8.30.1` provisioned from the pinned GitHub release binary (SHA-256 recorded) and `gitleaks detect --log-opts="--all"` clean, no stale remote `feat/*` branches, observed repository visibility recorded (`public` observed 2026-12-26), PyPI account ownership and `brain79` name availability or registration recorded, Trusted Publisher tuple registered (owner account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`, pending publisher when new), GitHub `pypi` environment protection rules configured or none recorded
 - [ ] First live PyPI publish completed and AC-11 demo recorded
 
 ## Wiki distillation checklist (post-implementation)
@@ -352,6 +419,6 @@ Publish-day-only checks that cannot run in every CI job are evidenced through th
 - [ ] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
 - [ ] Resolve Q-1, Q-2, and Q-3 before approval and record the decisions in `## Open questions`.
 - [ ] Record any new architectural decision in `.brain-79/decisions/adr-XXX.md`.
-- [ ] Add release notes in `CHANGELOG.md` and `.brain-79/changelog/v0-23-0.md`.
+- [ ] Add release notes in `CHANGELOG.md` and the matching `.brain-79/changelog/` entry for the frontmatter `target_version`.
 - [ ] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link, including the version re-mapping record.
 - [ ] Set frontmatter `status: implemented` and move this file to `specs/archive/`.
