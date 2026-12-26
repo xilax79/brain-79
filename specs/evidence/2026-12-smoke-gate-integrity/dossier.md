@@ -128,17 +128,20 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | Constant | Value | C-item | grep hits in spec file |
 |---|---|---|---|
 | `smoke.sh` | file | C-1 | 18 |
-| `--no-verify` | flag | C-4 | 4 |
+| `--no-verify` | flag | C-4 | 3 |
 | `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 4 |
 | `SKIP [NEW S3@pypi--distribution-0dbe8809 AC-7] owner-gated: set BRAIN79_OWNER_PYPI_PRECHECK=1 to run` | skip line | C-6 | 1 |
 | `127` | pass floor | C-8 | 1 |
 | `${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh` | validator path | C-9 | 3 |
 | `handoff_hygiene` | doctor category | C-10 | 2 |
-| `git_hooks` | doctor category | C-10 | 2 |
+| `git_hooks` | doctor category | C-10 | 3 |
 | `git_merge_driver` | doctor category | C-10 | 2 |
-| `scripts/smoke_pypi_ac7_gate.sh` | helper script | C-6 | 5 |
+| `scripts/smoke_pypi_ac7_gate.sh` | helper script | C-6 | 4 |
 | `scripts/smoke_spec79_validators.sh` | helper script | C-9 | 4 |
 | `scripts/smoke_doctor_filter.sh` | helper script | C-10 | 4 |
+| `scripts/smoke_gate_lib.sh` | helper library | C-7 | 6 |
+| `smoke_pypi_ac7_check` | library function | C-7 | 2 |
+| `smoke_doctor_result` | library function | C-10 | 2 |
 | `tests/test_smoke_gate_integrity.py` | test module | C-11 | 20 |
 | `test_smoke_diff_checks_use_fixed_commit_pair` | test name | C-12 | 3 |
 | `test_smoke_commit_commands_use_no_verify` | test name | C-13 | 3 |
@@ -156,7 +159,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `bash scripts/gate-test.sh` | full-suite command | C-20 | 3 |
 | `tests/test_generator_process_rules.py` | test path | C-21 | 4 |
 | `WIKI_SYNTHESIS_ARTICLES` | test constant | C-21 | 1 |
-| `brain79.__version__` | version source | C-21 | 1 |
+| `brain79.__version__` | version source | C-21 | 2 |
 | `tests/test_phase22_fts5_index.py` | test path | C-22 | 4 |
 | `tomllib` | parser | C-22 | 3 |
 | `[project].dependencies` | TOML path | C-22 | 1 |
@@ -166,10 +169,12 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 
 ## Amendments
 
-- Baseline: chars=16733; lines=144
+- Baseline: chars=17631; lines=144
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
+- NOT-READY redraft: C-2, C-6, C-7, C-8, C-9, C-10, C-11, C-18, C-19, C-21, C-24 (round 2 NOT-READY: moved test-dependent ACs to S2/S3 slices, made C-10 fail on filter output, added smoke_gate_lib.sh behavioral tests for owner gate and doctor checks, aligned C-21 and C-24 version source wording)
+- Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-2 NOT-READY; prior probe witnesses resolved)
 - Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
 ## Adversarial review ledger
@@ -178,6 +183,10 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 |---|---|---|---|---|---|---|---|---|
 | - | - | - | - | - | - | - | - | - |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 1 | 16 | 10 | MINOR-TO-DOSSIER(SP-8) |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 5 | 2 | 10 | 10 | MINOR-TO-DOSSIER(SP-14); MINOR-TO-DOSSIER(SP-15) |
+
+- Minor SP-14: stability rule wording in the dossier clarified to cover delivery-branch ancestry as well as origin main.
+- Minor SP-15: helper-script reference wording clarified to two specific helpers.
 
 - Minor SP-8: stale dossier line references and ledger counts refreshed during the redraft.
 
