@@ -38,8 +38,8 @@ path = "src/brain79/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/brain79"]
 
-[tool.hatch.build.targets.wheel.shared-data]
-"src/brain79/templates" = "brain79/templates"
+[tool.hatch.build.targets.sdist]
+only-include = ["src/brain79"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

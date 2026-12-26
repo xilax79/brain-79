@@ -22,7 +22,7 @@ related:
 
 ## Overview
 
-This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of the Phase 22 closure (hot-path engine slices landed ahead of Phase 20; the release version is `0.24.0`, with materially changed feature manuals (including cross-platform, lifecycle-hooks, transitive-drift, and version-governance) carrying version `0.24.0`).
+This document maintains a high-level summary of the repository's current architecture, active capabilities, completed milestones, and immediate roadmap status as of the Phase 22 closure (hot-path engine slices landed ahead of Phase 20; the release version is `0.24.0` and the Phase 20 stage 2 distribution packaging (sdist `only-include` allowlist, single-copy wheel templates) landed, with materially changed feature manuals (including cross-platform, lifecycle-hooks, transitive-drift, and version-governance) carrying version `0.24.0`).
 
 ## Active subsystem topology
 

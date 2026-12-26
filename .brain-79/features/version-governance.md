@@ -34,6 +34,7 @@ The Versioning and Release Governance system enforces mechanical release parity 
   path = "src/brain79/__init__.py"
   ```
 - **Test tier markers**: `pyproject.toml` also registers the pytest `gate` marker alongside `chaos`, `gauntlet`, and `perf` for the dev/gate test tiering documented in `features/project-upgrade-and-multi-harness-doctor.md`; the marker registration carries no versioning effect.
+- **Distribution archive boundaries**: `[tool.hatch.build.targets.sdist] only-include = ["src/brain79"]` bounds the sdist to runtime content, and the wheel carries templates once as package data with no `shared-data` duplication (SPEC-202612 phase 20, stage 2).
 
 ### 2. Uniform CLI and FastMCP exposure
 - **CLI (`src/brain79/__main__.py`)**: `brain79 -v` and `brain79 --version` read `brain79.__version__`.

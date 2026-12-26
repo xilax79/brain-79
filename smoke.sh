@@ -2953,5 +2953,54 @@ else
     record_fail "NEW S1@pypi--distribution-0dbe8809 AC-12" "$pypi_s1_ac12_desc"
 fi
 
+# [NEW S2@pypi--distribution-0dbe8809 AC-3] local build produces exactly one sdist and one wheel named with the package version
+PYPI_S2_AC3_DIST="$TMP_BASE/pypi_s2_ac3_dist"
+mkdir -p "$PYPI_S2_AC3_DIST"
+pypi_s2_expected_version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO_ROOT/src/brain79/__init__.py" | head -n 1)"
+pypi_s2_ac3_desc="uv build into a tmp dir produces exactly one brain79-$pypi_s2_expected_version.tar.gz and one wheel"
+(cd "$REPO_ROOT" && uv build --out-dir "$PYPI_S2_AC3_DIST" >/dev/null 2>&1)
+pypi_s2_ac3_rc=$?
+pypi_s2_ac3_sdist_count="$(find "$PYPI_S2_AC3_DIST" -maxdepth 1 -name 'brain79-*.tar.gz' | wc -l | tr -d ' ')"
+pypi_s2_ac3_wheel_count="$(find "$PYPI_S2_AC3_DIST" -maxdepth 1 -name 'brain79-*-py3-none-any.whl' | wc -l | tr -d ' ')"
+if [ "$pypi_s2_ac3_rc" -eq 0 ] \
+    && [ "$pypi_s2_ac3_sdist_count" -eq 1 ] \
+    && [ "$pypi_s2_ac3_wheel_count" -eq 1 ] \
+    && [ -f "$PYPI_S2_AC3_DIST/brain79-$pypi_s2_expected_version.tar.gz" ] \
+    && [ -f "$PYPI_S2_AC3_DIST/brain79-$pypi_s2_expected_version-py3-none-any.whl" ]; then
+    record_pass "NEW S2@pypi--distribution-0dbe8809 AC-3" "$pypi_s2_ac3_desc"
+else
+    record_fail "NEW S2@pypi--distribution-0dbe8809 AC-3" "$pypi_s2_ac3_desc"
+fi
+
+# [NEW S2@pypi--distribution-0dbe8809 AC-4] wheel metadata exposes the polyglot extra and console script
+pypi_s2_ac4_desc="test_wheel_metadata_exposes_polyglot_extra_and_script passes"
+pypi_s2_ac4_ok=1
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_wheel_metadata_exposes_polyglot_extra_and_script) >/dev/null 2>&1 || pypi_s2_ac4_ok=0
+if [ "$pypi_s2_ac4_ok" -eq 1 ]; then
+    record_pass "NEW S2@pypi--distribution-0dbe8809 AC-4" "$pypi_s2_ac4_desc"
+else
+    record_fail "NEW S2@pypi--distribution-0dbe8809 AC-4" "$pypi_s2_ac4_desc"
+fi
+
+# [NEW S2@pypi--distribution-0dbe8809 AC-13] sdist allowlist holds and wheel-from-sdist carries the full package
+pypi_s2_ac13_desc="test_distribution_archives_allowlist_and_templates passes"
+pypi_s2_ac13_ok=1
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_distribution_archives_allowlist_and_templates) >/dev/null 2>&1 || pypi_s2_ac13_ok=0
+if [ "$pypi_s2_ac13_ok" -eq 1 ]; then
+    record_pass "NEW S2@pypi--distribution-0dbe8809 AC-13" "$pypi_s2_ac13_desc"
+else
+    record_fail "NEW S2@pypi--distribution-0dbe8809 AC-13" "$pypi_s2_ac13_desc"
+fi
+
+# [NEW S2@pypi--distribution-0dbe8809 AC-14] wheel carries each template exactly once and resources read from the unpacked wheel
+pypi_s2_ac14_desc="test_wheel_template_resources_single_copy passes"
+pypi_s2_ac14_ok=1
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_wheel_template_resources_single_copy) >/dev/null 2>&1 || pypi_s2_ac14_ok=0
+if [ "$pypi_s2_ac14_ok" -eq 1 ]; then
+    record_pass "NEW S2@pypi--distribution-0dbe8809 AC-14" "$pypi_s2_ac14_desc"
+else
+    record_fail "NEW S2@pypi--distribution-0dbe8809 AC-14" "$pypi_s2_ac14_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
