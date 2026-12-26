@@ -72,11 +72,36 @@ changed but the matching article did not.
 
 ## Install
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). There is no standalone binary.
+Requires Python >= 3.11 and [uv](https://docs.astral.sh/uv/) (or pipx). There is no standalone binary.
+
+Install from PyPI — one-off run, nothing installed:
 
 ```bash
-uv tool install git+https://github.com/xilax79/brain-79.git
+uvx brain79
+```
+
+Persistent install:
+
+```bash
+uv tool install brain79
 brain79 --version
+```
+
+Or with pipx:
+
+```bash
+pipx install brain79
+```
+
+`uvx` runs brain79 ephemerally for a quick try; `uv tool install` keeps it installed. The `[polyglot]` extra is optional — it adds signature checking for ten extra languages:
+
+```bash
+uv tool install "brain79[polyglot]"
+```
+
+Then set up a project:
+
+```bash
 cd /path/to/project
 brain79 init
 ```
@@ -86,11 +111,9 @@ configures Claude Code/Desktop, Cursor, Antigravity, and Pi. No code in the fold
 `brain79 init --profile general` keeps the same wiki discipline for research notes —
 without code or Git most enforcement is inactive (see Limitations).
 
-Ten extra languages for signature checking, via the optional extra:
-
-```bash
-uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git"
-```
+Fallback: if PyPI is unavailable, install from Git instead:
+`uv tool install git+https://github.com/xilax79/brain-79.git`
+(with the extra: `uv tool install "brain79[polyglot] @ git+https://github.com/xilax79/brain-79.git"`).
 
 ## What you get
 
@@ -136,6 +159,25 @@ tool; `brain79 update-project` updates one project's files.
   but wording matters.
 - **Pre-release software** (`0.y.z`). Expect changes.
 
+### Measured performance envelope
+
+Phase 18 baseline (`v0.18.0`; `.brain-79/topics/phase-18-scale-benchmark-results.md`) — p95 latency in seconds:
+
+| Tier (articles / files) | `orient` | `ci-check` (10 diffs) | `lint --strict` |
+|---|---:|---:|---:|
+| S (50 / 1k) | 0.37 s | 0.37 s | 0.44 s |
+| M (120 / 10k) | 3.37 s (breach) | 3.09 s | 4.66 s |
+| L (500 / 50k) | 58.60 s (degraded) | 55.24 s | 103.81 s |
+
+Phase 22 superseded the M/L walls (16/16 scoped budgets PASS; `.brain-79/changelog/v0-22-0.md`): at tier M, `orient` p95 = 0.591886 s, `lint` p95 = 0.890274 s, and `ci-check` (10 diffs) p95 = 0.48597 s (`phase22-scale/results.json`); at tier L, `orient` p95 = 3.059839 s and `lint` p95 = 3.194874 s (`.brain-79/architecture/benchmark-harnesses.md`), with `ci-check` (10 diffs) p95 = 1.885659 s (`phase22-scale/report.md`). Distractor-heavy Recall@4 measured 0.75 at tier M and 0.50 at tier L (`.brain-79/topics/phase-18-scale-benchmark-results.md`; Phase 22 rerun in `phase22-scale/results.json`).
+
+### Phase 18 hypothesis limits and current status
+
+- **H-3 — fixed**: Phase 18 confirmed `ci-check` latency invariant to diff size at tier L (55.24 s); Phase 22 shipped diff-scoped `ci-check` (`.brain-79/changelog/v0-22-0.md`) and the rerun refuted the wall at L (`ci-check` p95 = 1.885659 s; `phase22-scale/report.md`; budgets in `.brain-79/architecture/benchmark-harnesses.md`).
+- **H-4 — fixed at measured tiers M/L, with caveat**: the measured `O(articles x files)` latency walls are fixed at M/L (L `lint` 103.81 s -> 3.194874 s; prefix-bucketed `applies_to` shipped in `.brain-79/changelog/v0-22-0.md`), but the Phase 22 H-4 verdict itself is INCONCLUSIVE because the `P_files` probe was not re-run in the M/L-only run (`phase22-scale/report.md`).
+- **H-5 — fixed at tier M, accepted at tier L**: tier M distractor-heavy Recall@4 = 0.75 meets the unchanged 0.70 floor (`.brain-79/topics/distractor-recall-ceiling.md`); tier L stays at 0.50 — unchanged from Phase 18 — and its floor was amended 0.60 -> 0.50 after field-dominance evidence showed a ceiling under the pinned BM25 scoring (`.brain-79/topics/distractor-recall-ceiling.md`; `.brain-79/changelog/v0-22-0.md`).
+- **H-8 — fixed**: Phase 18 confirmed `orient` silently degrading fresh session digests to `code_digest: unknown` at 50k files; Phase 22 shipped an incremental code digest with visible timeouts (`.brain-79/changelog/v0-22-0.md`) and the rerun observed zero silent degradations (`phase22-scale/report.md`).
+
 ## Go deeper
 
 - [User and protocol guide](USER_GUIDE.md): how assistants connect, worked examples, full command reference.
@@ -147,7 +189,7 @@ tool; `brain79 update-project` updates one project's files.
 - Identity: product `brain-79`; PyPI/CLI package and command `brain79`; wiki directory `.brain-79/` inside the target repo.
 - Version: `0.24.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
 - Requirements: Python >= 3.11, `uv`. No standalone binary, no database, no embeddings.
-- Install: `uv tool install git+https://github.com/xilax79/brain-79.git` then `brain79 --version`.
+- Install: `uv tool install brain79` from PyPI (see Install above, which also lists the Git URL fallback) then `brain79 --version`.
 - Init a project: `brain79 init` (software profile) or `brain79 init --profile general`.
 - MCP server: stdio, 9 hot-path tools — `brain79_orient`, `brain79_session_commit`, `brain79_read`, `brain79_read_batch`, `brain79_edit`, `brain79_context`, `brain79_search`, `brain79_lint`, `brain79_bootstrap`.
 - CLI: `brain79 --help` is authoritative for commands (23-command CLI: public subcommands plus the hidden `merge-drift-lock` merge driver; treat counts in prose as advisory).

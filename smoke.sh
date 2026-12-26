@@ -3066,5 +3066,53 @@ else
     record_fail "NEW S3@pypi--distribution-0dbe8809 AC-7" "$pypi_s3_ac7_desc"
 fi
 
+# [NEW S4@pypi--distribution-0dbe8809 AC-8] README Install presents PyPI commands before the Git URL fallback
+pypi_s4_ac8_desc="README Install section shows uvx/tool/polyglot/pipx primary commands before the Git URL fallback note"
+pypi_s4_ac8_ok=1
+pypi_s4_ac8_section="$(awk '/^## Install/{f=1;next} /^## /{if(f) exit} f' "$REPO_ROOT/README.md")"
+[ -n "$pypi_s4_ac8_section" ] || pypi_s4_ac8_ok=0
+pypi_s4_ac8_line() { printf '%s\n' "$pypi_s4_ac8_section" | grep -n -F -- "$1" | head -n 1 | cut -d: -f1; }
+pypi_s4_ac8_uvx="$(pypi_s4_ac8_line 'uvx brain79')"
+pypi_s4_ac8_tool="$(pypi_s4_ac8_line 'uv tool install brain79')"
+pypi_s4_ac8_poly="$(pypi_s4_ac8_line 'uv tool install "brain79[polyglot]"')"
+pypi_s4_ac8_pipx="$(pypi_s4_ac8_line 'pipx install brain79')"
+pypi_s4_ac8_git="$(pypi_s4_ac8_line 'git+https://github.com/xilax79/brain-79.git')"
+for pypi_s4_ac8_n in "$pypi_s4_ac8_uvx" "$pypi_s4_ac8_tool" "$pypi_s4_ac8_poly" "$pypi_s4_ac8_pipx" "$pypi_s4_ac8_git"; do
+    [ -n "$pypi_s4_ac8_n" ] || pypi_s4_ac8_ok=0
+done
+if [ "$pypi_s4_ac8_ok" -eq 1 ]; then
+    [ "$pypi_s4_ac8_uvx" -lt "$pypi_s4_ac8_git" ] || pypi_s4_ac8_ok=0
+    [ "$pypi_s4_ac8_tool" -lt "$pypi_s4_ac8_git" ] || pypi_s4_ac8_ok=0
+    [ "$pypi_s4_ac8_poly" -lt "$pypi_s4_ac8_git" ] || pypi_s4_ac8_ok=0
+    [ "$pypi_s4_ac8_pipx" -lt "$pypi_s4_ac8_git" ] || pypi_s4_ac8_ok=0
+    printf '%s\n' "$pypi_s4_ac8_section" | grep -qi 'fallback' || pypi_s4_ac8_ok=0
+    printf '%s\n' "$pypi_s4_ac8_section" | grep -q 'Python >= 3.11' || pypi_s4_ac8_ok=0
+    printf '%s\n' "$pypi_s4_ac8_section" | grep -qi 'uvx' || pypi_s4_ac8_ok=0
+fi
+if [ "$pypi_s4_ac8_ok" -eq 1 ]; then
+    record_pass "NEW S4@pypi--distribution-0dbe8809 AC-8" "$pypi_s4_ac8_desc"
+else
+    record_fail "NEW S4@pypi--distribution-0dbe8809 AC-8" "$pypi_s4_ac8_desc"
+fi
+
+# [NEW S4@pypi--distribution-0dbe8809 AC-9] README Limitations publishes S/M/L envelope and H-3/H-4/H-5/H-8 statuses with citations
+pypi_s4_ac9_desc="README Limitations section publishes S/M/L figures and H-3/H-4/H-5/H-8 fixed-or-accepted statuses with article citations"
+pypi_s4_ac9_ok=1
+pypi_s4_ac9_section="$(awk '/^## Limitations and trade-offs/{f=1;next} /^## /{if(f) exit} f' "$REPO_ROOT/README.md")"
+[ -n "$pypi_s4_ac9_section" ] || pypi_s4_ac9_ok=0
+for pypi_s4_ac9_needle in '0.37' '3.37' '58.60' '55.24' '103.81' '3.059839' '3.194874' '1.885659' '0.591886' '0.890274' '0.48597' 'phase-18-scale-benchmark-results' 'architecture/benchmark-harnesses.md' 'phase22-scale/results.json' 'changelog/v0-22-0.md' 'H-3' 'H-4' 'H-5' 'H-8' 'INCONCLUSIVE'; do
+    printf '%s\n' "$pypi_s4_ac9_section" | grep -q -F -- "$pypi_s4_ac9_needle" || pypi_s4_ac9_ok=0
+done
+printf '%s\n' "$pypi_s4_ac9_section" | grep -E 'H-3[^.]*fixed' >/dev/null 2>&1 || pypi_s4_ac9_ok=0
+printf '%s\n' "$pypi_s4_ac9_section" | grep -E 'H-4[^.]*fixed' >/dev/null 2>&1 || pypi_s4_ac9_ok=0
+printf '%s\n' "$pypi_s4_ac9_section" | grep -E 'H-5[^.]*accepted' >/dev/null 2>&1 || pypi_s4_ac9_ok=0
+printf '%s\n' "$pypi_s4_ac9_section" | grep -E 'H-5[^.]*fixed' >/dev/null 2>&1 || pypi_s4_ac9_ok=0
+printf '%s\n' "$pypi_s4_ac9_section" | grep -E 'H-8[^.]*fixed' >/dev/null 2>&1 || pypi_s4_ac9_ok=0
+if [ "$pypi_s4_ac9_ok" -eq 1 ]; then
+    record_pass "NEW S4@pypi--distribution-0dbe8809 AC-9" "$pypi_s4_ac9_desc"
+else
+    record_fail "NEW S4@pypi--distribution-0dbe8809 AC-9" "$pypi_s4_ac9_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
