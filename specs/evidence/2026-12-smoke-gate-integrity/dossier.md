@@ -128,7 +128,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | Constant | Value | C-item | grep hits in spec file |
 |---|---|---|---|
 | `smoke.sh` | file | C-1 | 18 |
-| `--no-verify` | flag | C-4 | 5 |
+| `--no-verify` | flag | C-4 | 4 |
 | `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 4 |
 | `SKIP [NEW S3@pypi--distribution-0dbe8809 AC-7] owner-gated: set BRAIN79_OWNER_PYPI_PRECHECK=1 to run` | skip line | C-6 | 1 |
 | `127` | pass floor | C-8 | 1 |
@@ -166,10 +166,11 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 
 ## Amendments
 
-- Baseline: chars=15763; lines=144
+- Baseline: chars=16733; lines=144
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
+- Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
 ## Adversarial review ledger
 
