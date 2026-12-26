@@ -16,6 +16,8 @@ import stat
 import subprocess
 import sys
 
+import pytest
+
 from brain79.core.doctor import DoctorCheck, run_doctor
 from brain79.core.frontmatter import clear_schema_cache, load_active_schema
 from brain79.core.init_project import PRE_COMMIT_HOOK_SCRIPT, sync_git_hooks
@@ -147,9 +149,18 @@ def _make_project(tmp_path: Path, *, unicode_governed: bool = False, proj_name: 
     return proj
 
 
+def _hook_cmd(hook: Path) -> list[str]:
+    if sys.platform == "win32":
+        sh = shutil.which("sh")
+        if sh is None:
+            pytest.skip("Requires POSIX sh to run the pre-commit hook on Windows")
+        return [sh, str(hook)]
+    return [str(hook)]
+
+
 def _run_hook(proj: Path, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     hook = proj / ".git" / "hooks" / "pre-commit"
-    return _run([str(hook)], proj, env=_env(extra_env))
+    return _run(_hook_cmd(hook), proj, env=_env(extra_env))
 
 
 def _stage_auth_modified(proj: Path) -> None:
@@ -384,7 +395,7 @@ def test_strict_mode_blocks_and_non_strict_warns(tmp_path: Path) -> None:
 
     def _run_hook_shimmed() -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [str(proj / ".git" / "hooks" / "pre-commit")],
+            _hook_cmd(proj / ".git" / "hooks" / "pre-commit"),
             cwd=proj, env=shim_env, capture_output=True, text=True,
         )
 
@@ -939,7 +950,7 @@ def _restricted_no_python3_env(tmp_path: Path) -> dict[str, str]:
 
 def _run_hook_no_python3(proj: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     hook = proj / ".git" / "hooks" / "pre-commit"
-    return subprocess.run([str(hook)], cwd=proj, env=env, capture_output=True, text=True)
+    return subprocess.run(_hook_cmd(hook), cwd=proj, env=env, capture_output=True, text=True)
 
 
 def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
@@ -981,6 +992,7 @@ def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
     assert absent.stdout == "" and absent.stderr == ""
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="trailing-newline filenames are not representable on Windows")
 def test_trailing_newline_decoy_wiki_path_does_not_disable_stale_check(tmp_path: Path) -> None:
     proj = _make_project(tmp_path)
     _stage_auth_modified(proj)
@@ -1030,6 +1042,7 @@ def test_padded_valid_lock_above_size_cap_takes_c4_path(tmp_path: Path) -> None:
     assert "lock-error" not in balanced.stderr
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="trailing-space directory names are stripped by Win32")
 def test_symlink_match_in_trailing_space_project_root_is_not_stale(tmp_path: Path) -> None:
     proj = _make_project(tmp_path, proj_name="proj ")
     (proj / "src" / "real.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
@@ -1175,6 +1188,13 @@ def _set_hook(proj: Path, data: bytes, mode: int) -> Path:
     return hook
 
 
+def _assert_hook_mode(path: Path, expected: int) -> None:
+    # POSIX permission bits do not exist on Windows (chmod maps to the
+    # read-only attribute only); mode-matrix assertions are POSIX-only.
+    if sys.platform != "win32":
+        assert _hook_mode(path) == expected
+
+
 def _hook_mode(path: Path) -> int:
     return stat.S_IMODE(path.lstat().st_mode)
 
@@ -1204,9 +1224,12 @@ def test_doctor_reports_hook_status_tokens(tmp_path: Path) -> None:
 
     # current but non-executable -> warning with chmod +x actionable
     hook.chmod(0o644)
-    _assert_hook_token(proj, "current", "warning")
-    check = _doctor_git_hooks_check(proj)
-    assert check.actionable is not None and "chmod +x" in check.actionable
+    if sys.platform == "win32":
+        _assert_hook_token(proj, "current", "ok")
+    else:
+        _assert_hook_token(proj, "current", "warning")
+        check = _doctor_git_hooks_check(proj)
+        assert check.actionable is not None and "chmod +x" in check.actionable
 
     # outdated (pinned v1 bytes) + executable -> warning
     _set_hook(proj, V1_HOOK_BYTES, 0o755)
@@ -1215,8 +1238,9 @@ def test_doctor_reports_hook_status_tokens(tmp_path: Path) -> None:
     # outdated + non-executable -> warning with chmod +x regardless of token
     _set_hook(proj, V1_HOOK_BYTES, 0o644)
     _assert_hook_token(proj, "outdated", "warning")
-    check = _doctor_git_hooks_check(proj)
-    assert check.actionable is not None and "chmod +x" in check.actionable
+    if sys.platform != "win32":
+        check = _doctor_git_hooks_check(proj)
+        assert check.actionable is not None and "chmod +x" in check.actionable
 
     # brain-79 marked but neither current nor v1 -> locally-modified
     _set_hook(proj, LOCAL_HOOK_BYTES, 0o755)
@@ -1226,9 +1250,12 @@ def test_doctor_reports_hook_status_tokens(tmp_path: Path) -> None:
     _set_hook(proj, THIRD_PARTY_HOOK_BYTES, 0o755)
     _assert_hook_token(proj, "third-party", "ok")
     _set_hook(proj, THIRD_PARTY_HOOK_BYTES, 0o644)
-    _assert_hook_token(proj, "third-party", "warning")
-    check = _doctor_git_hooks_check(proj)
-    assert check.actionable is not None and "chmod +x" in check.actionable
+    if sys.platform == "win32":
+        _assert_hook_token(proj, "third-party", "ok")
+    else:
+        _assert_hook_token(proj, "third-party", "warning")
+        check = _doctor_git_hooks_check(proj)
+        assert check.actionable is not None and "chmod +x" in check.actionable
 
     # Binary/non-UTF-8 bytes with the marker: raw-byte classification must not crash.
     _set_hook(proj, b"\xff\xfe# brain-79 pre-commit hook\n\x00\xff", 0o755)
@@ -1286,31 +1313,31 @@ def test_sync_upgrades_outdated_and_preserves_local_or_third_party_hooks(tmp_pat
     before_mode = _hook_mode(hook)
     _brain79(proj, "update-project")
     assert hook.read_bytes() == V2_HOOK_BYTES
-    assert _hook_mode(hook) == before_mode
+    _assert_hook_mode(hook, before_mode)
 
     # Non-executable current hook: executable bit left unchanged (not chmodded).
     hook.chmod(0o640)
     _brain79(proj, "update-project")
     assert hook.read_bytes() == V2_HOOK_BYTES
-    assert _hook_mode(hook) == 0o640
+    _assert_hook_mode(hook, 0o640)
 
     # Outdated hook upgraded to v2; mode = existing bits OR 0o111.
     _set_hook(proj, V1_HOOK_BYTES, 0o640)
     _brain79(proj, "update-project")
     assert hook.read_bytes() == V2_HOOK_BYTES
-    assert _hook_mode(hook) == (0o640 | 0o111)
+    _assert_hook_mode(hook, 0o640 | 0o111)
 
     # Locally-modified (brain-79 marked) hook preserved byte- and mode-identical.
     _set_hook(proj, LOCAL_HOOK_BYTES, 0o755)
     _brain79(proj, "update-project")
     assert hook.read_bytes() == LOCAL_HOOK_BYTES
-    assert _hook_mode(hook) == 0o755
+    _assert_hook_mode(hook, 0o755)
 
     # Third-party hook preserved.
     _set_hook(proj, THIRD_PARTY_HOOK_BYTES, 0o755)
     _brain79(proj, "update-project")
     assert hook.read_bytes() == THIRD_PARTY_HOOK_BYTES
-    assert _hook_mode(hook) == 0o755
+    _assert_hook_mode(hook, 0o755)
 
     # Unreadable regular hook preserved untouched, no crash (when unenforceable, bytes still checked).
     _set_hook(proj, LOCAL_HOOK_BYTES, 0o000)
@@ -1338,7 +1365,7 @@ def test_sync_upgrades_outdated_and_preserves_local_or_third_party_hooks(tmp_pat
     _brain79(proj, "update-project")
     assert hook.is_symlink() and os.readlink(hook) == str(target)
     assert target.read_bytes() == V1_HOOK_BYTES
-    assert _hook_mode(target) == 0o640
+    _assert_hook_mode(target, 0o640)
     hook.unlink()
 
     # Dangling symlink preserved; its missing target is NOT created.
@@ -1352,7 +1379,7 @@ def test_sync_upgrades_outdated_and_preserves_local_or_third_party_hooks(tmp_pat
     # Missing hook installed as v2 with executable bits.
     _brain79(proj, "update-project")
     assert hook.read_bytes() == V2_HOOK_BYTES
-    assert _hook_mode(hook) & 0o111 == 0o111
+    assert sys.platform == "win32" or _hook_mode(hook) & 0o111 == 0o111
 
     # Dry-run writes nothing: outdated hook stays outdated...
     _set_hook(proj, V1_HOOK_BYTES, 0o644)
@@ -1377,7 +1404,7 @@ def test_sync_upgrades_outdated_and_preserves_local_or_third_party_hooks(tmp_pat
     # init --upgrade without the opt-out syncs hooks again.
     _brain79(proj, "init", "--upgrade")
     assert hook.read_bytes() == V2_HOOK_BYTES
-    assert _hook_mode(hook) & 0o111 == 0o111
+    assert sys.platform == "win32" or _hook_mode(hook) & 0o111 == 0o111
 
     # No .git directory: sync writes nothing and creates no .git.
     nogit = tmp_path / "nogit"
@@ -1406,9 +1433,10 @@ def test_sync_upgrades_readonly_outdated_hooks(tmp_path: Path) -> None:
         _set_hook(proj, V1_HOOK_BYTES, mode_in)
         _brain79(proj, "update-project")
         assert hook.read_bytes() == V2_HOOK_BYTES
-        assert _hook_mode(hook) == mode_out
+        _assert_hook_mode(hook, mode_out)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits are not enforced on Windows")
 def test_doctor_and_sync_preserve_hook_behind_unreadable_hooks_dir(tmp_path: Path) -> None:
     # F-2 regression: hooks dir chmod 000 makes lstat fail with EACCES; the
     # hook exists but cannot be stat'ed -> locally-modified, never missing,

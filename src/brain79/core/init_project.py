@@ -329,6 +329,13 @@ def enforcement():
             except Exception:
                 return None
             if not first.startswith('#!'):
+                # Windows launchers (brain79.exe) have no shebang; the
+                # interpreter of the owning venv sits beside the launcher.
+                if exe.lower().endswith('.exe'):
+                    for cand in ('python.exe', 'python3.exe'):
+                        sibling = os.path.join(os.path.dirname(exe), cand)
+                        if os.path.isfile(sibling):
+                            return sibling
                 return None
             parts = first[2:].strip().split()
             if not parts:
@@ -567,6 +574,12 @@ def main():
 sys.exit(main())
 PYEOF
 """
+
+# Normalize CRLF to LF: on Windows checkouts with autocrlf the source
+# file may carry CRLF inside the triple-quoted literal, which would
+# embed CR bytes into the installed hook script and break `sh`
+# execution (bad interpreter). No-op on LF checkouts.
+PRE_COMMIT_HOOK_SCRIPT = PRE_COMMIT_HOOK_SCRIPT.replace("\r\n", "\n")
 
 # C-9: SHA-256 of the raw bytes of the v1 hook template.
 PRE_COMMIT_HOOK_V1_SHA256 = "098c5df2c1da2435d0b791a4e40477fbc493755dbf2d62edd1d2b952857f03c0"
