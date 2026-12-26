@@ -2,7 +2,7 @@
 type: feature
 summary: "centralized .locks/ directory isolation, _drift_lock.lock hierarchy, POSIX path and CRLF normalization, cross-platform Git hooks, and local Windows/Linux simulation tests"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 applies_to:
   - src/brain79/core/locks.py
   - src/brain79/config.py

@@ -3114,5 +3114,51 @@ else
     record_fail "NEW S4@pypi--distribution-0dbe8809 AC-9" "$pypi_s4_ac9_desc"
 fi
 
+# [NEW S5@pypi--distribution-0dbe8809 AC-10] README Limitations documents the yank and fix-forward rollback procedure
+pypi_s5_ac10_desc="README Limitations section documents yank containment, immutable versions, no re-upload of the same version, and a greater fix-forward version"
+pypi_s5_ac10_ok=1
+pypi_s5_ac10_section="$(awk '/^## Limitations and trade-offs/{f=1;next} /^## /{if(f) exit} f' "$REPO_ROOT/README.md")"
+[ -n "$pypi_s5_ac10_section" ] || pypi_s5_ac10_ok=0
+for pypi_s5_ac10_needle in 'yank' 'immutable' 'cannot be re-uploaded' 'fix-forward' 'greater' 'installable' 'readable'; do
+    printf '%s\n' "$pypi_s5_ac10_section" | grep -qi -F -- "$pypi_s5_ac10_needle" || pypi_s5_ac10_ok=0
+done
+if [ "$pypi_s5_ac10_ok" -eq 1 ]; then
+    record_pass "NEW S5@pypi--distribution-0dbe8809 AC-10" "$pypi_s5_ac10_desc"
+else
+    record_fail "NEW S5@pypi--distribution-0dbe8809 AC-10" "$pypi_s5_ac10_desc"
+fi
+
+# [NEW S5@pypi--distribution-0dbe8809 AC-11] local wheel rehearsal: isolated uv tool install from the locally built wheel reports the target version
+pypi_s5_ac11_desc="local wheel rehearsal: isolated uv tool install from the locally built wheel reports brain79 0.25.0 matching src __version__ (not a PyPI install)"
+pypi_s5_ac11_ok=1
+pypi_s5_expected_version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO_ROOT/src/brain79/__init__.py" | head -n 1)"
+[ "$pypi_s5_expected_version" = "0.25.0" ] || pypi_s5_ac11_ok=0
+pypi_s5_dist="$TMP_BASE/pypi_s5_ac11_dist"
+mkdir -p "$pypi_s5_dist"
+(cd "$REPO_ROOT" && uv build --out-dir "$pypi_s5_dist" >/dev/null 2>&1)
+pypi_s5_build_rc=$?
+[ "$pypi_s5_build_rc" -eq 0 ] || pypi_s5_ac11_ok=0
+pypi_s5_wheel="$(find "$pypi_s5_dist" -maxdepth 1 -name 'brain79-*-py3-none-any.whl' | head -n 1)"
+[ -n "$pypi_s5_wheel" ] || pypi_s5_ac11_ok=0
+pypi_s5_tool_dir="$TMP_BASE/pypi_s5_ac11_tool"
+pypi_s5_tool_bin="$TMP_BASE/pypi_s5_ac11_tool_bin"
+mkdir -p "$pypi_s5_tool_dir" "$pypi_s5_tool_bin"
+pypi_s5_version_out=""
+if [ "$pypi_s5_ac11_ok" -eq 1 ]; then
+    UV_TOOL_DIR="$pypi_s5_tool_dir" UV_TOOL_BIN_DIR="$pypi_s5_tool_bin" uv tool install --force "$pypi_s5_wheel" >/dev/null 2>&1 || pypi_s5_ac11_ok=0
+fi
+if [ "$pypi_s5_ac11_ok" -eq 1 ] && [ -x "$pypi_s5_tool_bin/brain79" ]; then
+    pypi_s5_version_out="$("$pypi_s5_tool_bin/brain79" --version 2>/dev/null)"
+    [ "$pypi_s5_version_out" = "brain79 0.25.0" ] || pypi_s5_ac11_ok=0
+    [ "$pypi_s5_version_out" = "brain79 $pypi_s5_expected_version" ] || pypi_s5_ac11_ok=0
+else
+    pypi_s5_ac11_ok=0
+fi
+if [ "$pypi_s5_ac11_ok" -eq 1 ]; then
+    record_pass "NEW S5@pypi--distribution-0dbe8809 AC-11" "$pypi_s5_ac11_desc"
+else
+    record_fail "NEW S5@pypi--distribution-0dbe8809 AC-11" "$pypi_s5_ac11_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

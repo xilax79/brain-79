@@ -2,7 +2,7 @@
 type: feature
 summary: "session triage (Amnesia Test), zero-code research persistence, curation guide, path normalization, and summary ergonomics"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 applies_to:
   - src/brain79/core/session_commit.py
   - src/brain79/core/curate.py

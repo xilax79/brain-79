@@ -1,6 +1,6 @@
 # brain-79
 
-[![Version](https://img.shields.io/badge/version-0.24.0-blue.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.25.0-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-brightgreen.svg)](https://www.python.org/)
 
@@ -178,6 +178,13 @@ Phase 22 superseded the M/L walls (16/16 scoped budgets PASS; `.brain-79/changel
 - **H-5 — fixed at tier M, accepted at tier L**: tier M distractor-heavy Recall@4 = 0.75 meets the unchanged 0.70 floor (`.brain-79/topics/distractor-recall-ceiling.md`); tier L stays at 0.50 — unchanged from Phase 18 — and its floor was amended 0.60 -> 0.50 after field-dominance evidence showed a ceiling under the pinned BM25 scoring (`.brain-79/topics/distractor-recall-ceiling.md`; `.brain-79/changelog/v0-22-0.md`).
 - **H-8 — fixed**: Phase 18 confirmed `orient` silently degrading fresh session digests to `code_digest: unknown` at 50k files; Phase 22 shipped an incremental code digest with visible timeouts (`.brain-79/changelog/v0-22-0.md`) and the rerun observed zero silent degradations (`phase22-scale/report.md`).
 
+### Rollback for a bad publish
+
+- **Yank is the containment step.** If a published release is defective, yank the defective files on PyPI first so default resolvers skip that version while already-installed copies keep working from their local environments.
+- **Versions are immutable.** PyPI does not allow re-uploading the same version number: the yanked version cannot be re-uploaded or overwritten, even after deletion of the files.
+- **Fix forward with a greater version.** The replacement release must be a fix-forward version greater than the yanked one (for example the next patch release), published through the same workflow after the fix lands.
+- **Reverting this repository does not unpublish.** Reverting the publish workflow or these README changes leaves the last PyPI release installable from PyPI and leaves committed `.brain-79/` wikis readable by the target-version binary, because this release ships no on-disk format change.
+
 ## Go deeper
 
 - [User and protocol guide](USER_GUIDE.md): how assistants connect, worked examples, full command reference.
@@ -187,7 +194,7 @@ Phase 22 superseded the M/L walls (16/16 scoped budgets PASS; `.brain-79/changel
 ## For AI assistants and parsers
 
 - Identity: product `brain-79`; PyPI/CLI package and command `brain79`; wiki directory `.brain-79/` inside the target repo.
-- Version: `0.24.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
+- Version: `0.25.0`, from `src/brain79/__init__.py` (badge in this file mirrors it; the source file is authoritative). Pre-GA `0.y.z`.
 - Requirements: Python >= 3.11, `uv`. No standalone binary, no database, no embeddings.
 - Install: `uv tool install brain79` from PyPI (see Install above, which also lists the Git URL fallback) then `brain79 --version`.
 - Init a project: `brain79 init` (software profile) or `brain79 init --profile general`.

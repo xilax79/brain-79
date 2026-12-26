@@ -2,7 +2,7 @@
 type: feature
 summary: "non-destructive project upgrade (managed blocks, schema sync, legacy reconditioning), multi-harness setup, and doctor diagnostics"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 allow_overlapping_governance: true
 applies_to:
   - src/brain79/core/init_project.py

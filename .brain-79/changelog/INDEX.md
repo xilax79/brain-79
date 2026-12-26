@@ -31,6 +31,7 @@ last_updated: 2026-12-26
 - [Changelog — v0.22.0](v0-22-0.md) — release notes for v0.22.0 (Phase 22 hot-path performance engine, SPEC-202612-phase-22)
 - [Changelog — v0.23.0](v0-23-0.md) — release notes for v0.23.0 (session-transition feature removal, schema\_version 4)
 - [Changelog — v0.24.0](v0-24-0.md) — release notes for v0.24.0 (commit-time wiki sync hook with bidirectional drift checks and upgrade path)
+- [Changelog — v0.25.0](v0-25-0.md) — release notes for v0.25.0 (PyPI distribution via Trusted Publishers, sdist allowlist, single-copy wheel templates, and README install rewrite)
 - [Release v0.11.0 — Core refactoring and hardening](v0-11-0.md) — core architectural refactoring, concurrency hardening, centralized Git layer, security fixes, and modular decomposition
 
 [← Back to Index](../INDEX.md)

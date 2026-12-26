@@ -2,7 +2,7 @@
 type: feature
 summary: "prevent organic wiki degradation through frontmatter schema validation, decision leakage detection, unified lint collection, and navigation indexing"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 last_updated: 2026-12-26
 applies_to:
   - src/brain79/core/lint.py

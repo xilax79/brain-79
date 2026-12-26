@@ -2,7 +2,7 @@
 type: feature
 summary: "read-only CI governance PR gate, composite GitHub Action, legacy_frontmatter_digest lint advisory, and cross-platform passive lifecycle hook runtime"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 applies_to:
   - src/brain79/core/ci_check.py
   - action.yml

@@ -2,7 +2,7 @@
 type: feature
 summary: "single-source semantic versioning via Hatchling, MCP handshake version reporting, and automated changelog/badge parity checks"
 status: shipped
-version: 0.24.0
+version: 0.25.0
 applies_to:
   - src/brain79/__init__.py
   - pyproject.toml
@@ -23,7 +23,7 @@ The Versioning and Release Governance system enforces mechanical release parity 
 ## Architecture and runtime invariants
 
 ### 1. Single source of truth (Hatchling dynamic version)
-- **Canonical source**: `src/brain79/__init__.py` defines `__version__ = "<semver>"` (e.g. `"0.8.1"`), serving as the sole package authority (currently `0.24.0`).
+- **Canonical source**: `src/brain79/__init__.py` defines `__version__ = "<semver>"` (e.g. `"0.8.1"`), serving as the sole package authority (currently `0.25.0`).
 - **Build configuration (`pyproject.toml`)**: uses Hatchling dynamic metadata resolution:
   ```toml
   [project]
@@ -35,6 +35,7 @@ The Versioning and Release Governance system enforces mechanical release parity 
   ```
 - **Test tier markers**: `pyproject.toml` also registers the pytest `gate` marker alongside `chaos`, `gauntlet`, and `perf` for the dev/gate test tiering documented in `features/project-upgrade-and-multi-harness-doctor.md`; the marker registration carries no versioning effect.
 - **Distribution archive boundaries**: `[tool.hatch.build.targets.sdist] only-include = ["src/brain79"]` bounds the sdist to runtime content, and the wheel carries templates once as package data with no `shared-data` duplication (SPEC-202612 phase 20, stage 2).
+- **Rollback procedure**: the README limitations section documents yank containment for a defective publish, PyPI version immutability (the same version cannot be re-uploaded), and a fix-forward release at a greater version (SPEC-202612 phase 20, stage 5).
 
 ### 2. Uniform CLI and FastMCP exposure
 - **CLI (`src/brain79/__main__.py`)**: `brain79 -v` and `brain79 --version` read `brain79.__version__`.
