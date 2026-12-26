@@ -986,7 +986,8 @@ def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
         )
         _diag = f" probe_rc={_probe.returncode} probe_out={_probe.stdout!r} probe_err={_probe.stderr!r} PATH={env.get('PATH')!r}"
     assert balanced.returncode == 0, balanced.stdout + balanced.stderr + _diag
-    assert balanced.stderr.splitlines()[0] == "brain79 wiki sync check: warn"
+    _first = balanced.stderr.splitlines()[0] if balanced.stderr.splitlines() else "<empty>"
+    assert _first == "brain79 wiki sync check: warn", _diag + balanced.stdout + balanced.stderr
     assert "stale article: features/auth.md triggered by: src/auth.py" in balanced.stderr
     assert "command not found" not in balanced.stdout + balanced.stderr
     assert "Traceback" not in balanced.stdout + balanced.stderr
