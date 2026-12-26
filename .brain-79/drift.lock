@@ -19,7 +19,7 @@
     },
     "architecture/current-state.md": {
       "count": 46,
-      "digest": "sha256:42a21f4d26554c14",
+      "digest": "sha256:4b6a7c17dd8cee5f",
       "targets": {
         ".brain-79/decisions/adr-001-hybrid-cli.md": "sha256:d313352e4363b359",
         ".brain-79/decisions/adr-002-immutable-handoffs.md": "sha256:872725948ff0306e",
@@ -62,7 +62,7 @@
         ".brain-79/features/transitive-drift-and-ripple-guards.md": "sha256:cb1fda3d2f1058ba",
         ".brain-79/features/version-governance.md": "sha256:ef2282eeaa22f71b",
         "ARCHITECTURE.md": "sha256:b17b76614b61b873",
-        "README.md": "sha256:b9a8a687b98e7d5f",
+        "README.md": "sha256:f18b27ca9e919ede",
         "USER_GUIDE.md": "sha256:b9eef8066845751f",
         "llms.txt": "sha256:c095728b4c747fd3",
         "src/brain79/__init__.py": "sha256:0f1b4c643e78da58",

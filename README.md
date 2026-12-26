@@ -161,7 +161,7 @@ tool; `brain79 update-project` updates one project's files.
 
 ### Measured performance envelope
 
-Phase 18 baseline (`v0.18.0`; `.brain-79/topics/phase-18-scale-benchmark-results.md`) — p95 latency in seconds:
+Phase 18 baseline (`v0.19.0`; `.brain-79/topics/phase-18-scale-benchmark-results.md`) — p95 latency in seconds:
 
 | Tier (articles / files) | `orient` | `ci-check` (10 diffs) | `lint --strict` |
 |---|---:|---:|---:|
