@@ -953,6 +953,17 @@ def _restricted_no_python3_env(tmp_path: Path) -> dict[str, str]:
     home.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     env["PATH"] = str(shim_dir)
+    if sys.platform == "win32":
+        # The hook's embedded python calls git via CreateProcess, which
+        # resolves the shim symlink without following it for DLL search:
+        # git.exe then fails with STATUS_DLL_NOT_FOUND unless its mingw
+        # runtime directory is also on PATH. That directory carries no
+        # python3, so the restricted premise is preserved.
+        _real_git = shutil.which("git")
+        if _real_git:
+            _mingw_bin = Path(_real_git).parent.parent / "mingw64" / "bin"
+            if _mingw_bin.is_dir():
+                env["PATH"] = f"{env['PATH']}{os.pathsep}{_mingw_bin}"
     env["HOME"] = str(home)
     env.pop("BRAIN79_SKIP_WIKI_CHECK", None)
     env.pop("XDG_BIN_HOME", None)
@@ -978,16 +989,8 @@ def test_stale_check_without_python3_on_path(tmp_path: Path) -> None:
     _stage_auth_modified(proj)
     _set_enforcement(proj, "balanced")
     balanced = _run_hook_no_python3(proj, env)
-    _diag = ""
-    if sys.platform == "win32":
-        _probe = subprocess.run(
-            [sys.executable, "-c", "import subprocess,os; [print(repr(subprocess.run(a, capture_output=True, text=True, env=os.environ).returncode)) for a in (['git','--version'],['git','ls-files','-s','-z'],['git','diff','--cached','--name-only','-z','--no-renames','--diff-filter=MDT'])]"],
-            cwd=proj, env=env, capture_output=True, text=True,
-        )
-        _diag = f" probe_rc={_probe.returncode} probe_out={_probe.stdout!r} probe_err={_probe.stderr!r} PATH={env.get('PATH')!r}"
-    assert balanced.returncode == 0, balanced.stdout + balanced.stderr + _diag
-    _first = balanced.stderr.splitlines()[0] if balanced.stderr.splitlines() else "<empty>"
-    assert _first == "brain79 wiki sync check: warn", _diag + balanced.stdout + balanced.stderr
+    assert balanced.returncode == 0, balanced.stdout + balanced.stderr
+    assert balanced.stderr.splitlines()[0] == "brain79 wiki sync check: warn"
     assert "stale article: features/auth.md triggered by: src/auth.py" in balanced.stderr
     assert "command not found" not in balanced.stdout + balanced.stderr
     assert "Traceback" not in balanced.stdout + balanced.stderr
