@@ -2,11 +2,12 @@
 
 ## Problem and context
 
-Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run reports `pass=128 fail=8` with seven permanent-red checks from two families plus one owner-blocked PyPI precondition check. Family A checks assert diff confinement or emptiness over a moving base..HEAD or base..working-tree range (E1 AC-9 and E6 AC-4/AC-5/AC-7/AC-8); Family B fixtures commit deliberate drift after `brain79 init` installed the v2 pre-commit hook, so the hook blocks the fixture baseline commit and the two Phase 22 checks fail. The delivery removes the five Family A checks from mainline smoke, hardens every smoke fixture commit with `--no-verify`, owner-gates the PyPI AC-7 remote check, makes smoke portable for a full-history CI job, and adds a mechanical pytest scanner plus a CI smoke job so neither family can return. This bugfix does not complete E1 or E6, does not change hook v2 or ci-check product behavior, and touches no PyPI publishing action. Preflight also measured the full suite at HEAD 2921550: two stale-baseline tests (`tests/test_generator_process_rules.py::test_wiki_synthesis_scar_free_and_templates_governed`, pinning a literal 0.24.0 feature version, and `tests/test_phase22_fts5_index.py::test_fts5_stdlib_only_and_inactive_excluded`, pinning a whole-file `pyproject.toml` SHA-256) already fail on a clean tree; because the hard requirement is a green full suite via `bash scripts/gate-test.sh`, the spec repairs exactly those two stale-baseline assertions in C-21 and C-22 and declares no other pre-existing failure in scope.
+Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run reports `pass=128 fail=8` with seven permanent-red checks from two families plus one owner-blocked PyPI precondition check. Family A checks assert diff confinement or emptiness over a moving base..HEAD or base..working-tree range (E1 AC-9 and E6 AC-4/AC-5/AC-7/AC-8); Family B fixtures commit deliberate drift after `brain79 init` installed the v2 pre-commit hook, so the hook blocks the fixture baseline commit and the two Phase 22 checks fail. The delivery removes eight history-dependent checks from mainline smoke (five moving-range base..HEAD or base..worktree checks plus three fixed-commit checks whose SHAs exist only on unmerged local feature refs and are not ancestors of origin/main), hardens every smoke fixture commit with `--no-verify`, owner-gates the PyPI AC-7 remote check through a tested helper script, makes smoke portable for a full-history CI job through tested helper scripts, and adds a mechanical pytest scanner plus a CI smoke job so neither family can return. This bugfix does not complete E1 or E6, does not change hook v2 or ci-check product behavior, and touches no PyPI publishing action. Preflight also measured the full suite at HEAD 2921550: two stale-baseline tests (`tests/test_generator_process_rules.py::test_wiki_synthesis_scar_free_and_templates_governed`, pinning a literal 0.24.0 feature version, and `tests/test_phase22_fts5_index.py::test_fts5_stdlib_only_and_inactive_excluded`, pinning a whole-file `pyproject.toml` SHA-256) already fail on a clean tree; because the hard requirement is a green full suite via `bash scripts/gate-test.sh`, the spec repairs exactly those two stale-baseline assertions in C-21 and C-22 and declares no other pre-existing failure in scope.
 
 ## Alternatives considered
 
 - Remove only the two broken Family B fixtures and keep Family A base..HEAD checks: rejected because every later commit on mainline makes a base..HEAD confinement check red again.
+- Keep the fixed..fixed E1/E2 checks: rejected after preflight verification because their endpoint commits are reachable only from local unmerged feature refs and tags, not from origin/main; a fresh full-history clone of the delivery branch fails their rev-parse guards.
 - Convert E6 token checks to HEAD-intrinsic assertions: rejected for this bugfix because `tests/test_generator_process_rules.py` already owns the template token coverage and the E6 spec's own squad gate owns its candidate confinement proof.
 - Run `bash smoke.sh` inside pytest: rejected because it would multiply the measured 79.86 s smoke run across all five CI matrix cells; one existing-workflow `smoke` job plus fast static governance tests covers both the whole-suite regression and the pattern-regression cases.
 - Configure smoke fixtures with `BRAIN79_SKIP_WIKI_CHECK=1`: rejected because explicit `--no-verify` on fixture baseline commits is single-point, does not depend on hook internals, and matches the four fixtures that already use it.
@@ -60,6 +61,9 @@ Authoring date: 2026-12-26. Baseline HEAD: `2921550` on branch `squad/pypi--dist
 | Commit 78fb1bd introduced the Phase 22 checks | `78fb1bd73efb7a2774e581b91882cca1d40ccb4b 2026-12-17 feat(v0.22.0): hot-path performance engine (SPEC-202612-phase-22)` | `git history 78fb1bd` |
 | Commit d16b719 shipped the v2 hook | `d16b719f41f2040f3711ed4ea4ac3a711fd8d3ec 2026-12-26 feat(v0.24.0): commit-time wiki sync hook with bidirectional drift checks` | `git history d16b719` |
 | E1 AC-9 diff at HEAD is non-empty for TEMPLATE and the PyPI spec | `git diff --name-only 26798d297b95bc2fd8684fde879405cf36a067a6 HEAD -- ...` returned `specs/2026-12-phase-20-pypi-distribution.md` and `specs/TEMPLATE.md` | `smoke.sh:2261` |
+| The three fixed-commit smoke pairs are not reachable from origin/main | `git merge-base --is-ancestor 8a52d494059c603ecac4e3c2392b494909cebcaf origin/main` exited 1; same for 9728aef and 8c700af; `git ls-remote --tags origin` returned 0 rows | `git remote origin` |
+| PyPI AC-5 add-commit is on origin/main history | `78fb1bd73efb7a2774e581b91882cca1d40ccb4b` is the archived spec add-commit and `git merge-base --is-ancestor 78fb1bd origin/main` exited 0 | `git history 78fb1bd` |
+| CI test matrix checkouts are shallow by default | `uses: actions/checkout@v7` with no `fetch-depth` input in both `test` and `test-polyglot` jobs | `.github/workflows/ci.yml:39`, `.github/workflows/ci.yml:93` |
 | The PyPI AC-7 remote has 9 `feat/*` heads at HEAD | `git ls-remote --heads origin 'feat/*'` returned 9 rows | `git remote origin` |
 | Smoke has 136 checks: 73 NEW and 63 REG | `record_pass "NEW` count 73; `record_pass "REG"` count 63 | `smoke.sh` (grep counts) |
 | Stale version literal causes one full-suite failure | `assert str(meta.get("version")) == "0.24.0", f"{rel} version changed"` | `tests/test_generator_process_rules.py:230` |
@@ -92,16 +96,16 @@ History-range and remote checks (rule: fixed..fixed means two literal 40-hex com
 
 | Check | Lines | Kind | Disposition |
 |---|---|---|---|
-| `[NEW S1@e1-spec-contract AC-10]` | 2204-2212 | fixed..fixed (8a52d49..9728aef) | keep (C-2) |
+| `[NEW S1@e1-spec-contract AC-10]` | 2204-2212 | fixed..fixed (8a52d49..9728aef), endpoints unmerged and not on origin/main | remove (C-3) |
 | `[NEW S2@e1-spec-contract AC-9]` | 2257-2265 | base..HEAD (26798d2..HEAD) | remove (C-3) |
-| `[NEW S3@e2--scars--roadmap AC-10]` | 2355-2364 | fixed..fixed (8a52d49..9728aef) | keep (C-2) |
-| `[NEW S3@e2--scars--roadmap AC-11]` | 2367-2380 | fixed..fixed (8a52d49..9728aef and 8c700af..9728aef) | keep (C-2) |
+| `[NEW S3@e2--scars--roadmap AC-10]` | 2355-2364 | fixed..fixed (8a52d49..9728aef), endpoints unmerged and not on origin/main | remove (C-3) |
+| `[NEW S3@e2--scars--roadmap AC-11]` | 2367-2380 | fixed..fixed (8a52d49..9728aef and 8c700af..9728aef), endpoints unmerged and not on origin/main | remove (C-3) |
 | `[NEW S2@e6-generator-process-rules AC-4]` | 2582-2598 | base..working tree (7ed9ec2) | remove (C-3) |
 | `[NEW S2@e6-generator-process-rules AC-5]` | 2600-2615 | base..working tree (7ed9ec2) | remove (C-3) |
 | `[NEW S3@e6-generator-process-rules AC-7]` | 2617-2631 | base..working tree (7ed9ec2) | remove (C-3) |
 | `[NEW S3@e6-generator-process-rules AC-8]` | 2633-2642 | base..working tree (7ed9ec2) | remove (C-3) |
-| `[NEW S3@pypi--distribution-0dbe8809 AC-5]` | 3005-3020 | add-commit ancestry vs HEAD | keep (C-2), needs full-history checkout in CI |
-| `[NEW S3@pypi--distribution-0dbe8809 AC-7]` | 3059-3067 | remote owner check | owner-gate (C-6, C-7) |
+| `[NEW S3@pypi--distribution-0dbe8809 AC-5]` | 3005-3020 | add-commit ancestry vs HEAD; add-commit 78fb1bd is ancestor of origin/main | keep (C-2), full-history checkout in CI |
+| `[NEW S3@pypi--distribution-0dbe8809 AC-7]` | 3059-3067 | remote owner check | owner-gate through scripts/smoke_pypi_ac7_gate.sh (C-6, C-7) |
 
 Fixture-commit sites after `brain79 init` and their dependent checks:
 
@@ -116,23 +120,26 @@ Fixture-commit sites after `brain79 init` and their dependent checks:
 | `S1_LOCK_DIR` fixture commits | 2737, 2740 | present | 1: AC-16 (2726) | keep (already `--no-verify`) |
 | `S3_HOOK_DIR` fixture | 2875 | present | 1: AC-13 wiki (2860) | keep (already `--no-verify`) |
 
-Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 with); 18 checks depend on those fixture commits; 10 history/remote checks covered; 136 total checks at HEAD (73 NEW, 63 REG); 2 permanently broken Family B checks and 5 permanently broken Family A checks match the measured failures.
+Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 with); 18 checks depend on those fixture commits; 10 history or remote checks covered (8 removed, 1 retained, 1 owner-gated); 136 total checks at HEAD (73 NEW, 63 REG); 2 broken Family B checks and 5 broken Family A checks match the measured failures. After the 8 removals the default clean run records 127 passes and 0 failures with the owner-gated check skipping.
 
 ## Constants ledger
 
 <!-- CONSTANTS-LEDGER:START -->
 | Constant | Value | C-item | grep hits in spec file |
 |---|---|---|---|
-| `smoke.sh` | file | C-1 | 19 |
+| `smoke.sh` | file | C-1 | 18 |
 | `--no-verify` | flag | C-4 | 5 |
-| `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 5 |
+| `BRAIN79_OWNER_PYPI_PRECHECK` | env var | C-6 | 4 |
 | `SKIP [NEW S3@pypi--distribution-0dbe8809 AC-7] owner-gated: set BRAIN79_OWNER_PYPI_PRECHECK=1 to run` | skip line | C-6 | 1 |
-| `130` | pass floor | C-8 | 1 |
-| `${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh` | validator path | C-9 | 4 |
-| `handoff_hygiene` | doctor category | C-10 | 3 |
-| `git_hooks` | doctor category | C-10 | 3 |
-| `git_merge_driver` | doctor category | C-10 | 3 |
-| `tests/test_smoke_gate_integrity.py` | test module | C-11 | 16 |
+| `127` | pass floor | C-8 | 1 |
+| `${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh` | validator path | C-9 | 3 |
+| `handoff_hygiene` | doctor category | C-10 | 2 |
+| `git_hooks` | doctor category | C-10 | 2 |
+| `git_merge_driver` | doctor category | C-10 | 2 |
+| `scripts/smoke_pypi_ac7_gate.sh` | helper script | C-6 | 5 |
+| `scripts/smoke_spec79_validators.sh` | helper script | C-9 | 4 |
+| `scripts/smoke_doctor_filter.sh` | helper script | C-10 | 4 |
+| `tests/test_smoke_gate_integrity.py` | test module | C-11 | 20 |
 | `test_smoke_diff_checks_use_fixed_commit_pair` | test name | C-12 | 3 |
 | `test_smoke_commit_commands_use_no_verify` | test name | C-13 | 3 |
 | `test_scanner_rejects_moving_range_and_accepts_fixed_pair` | test name | C-14 | 3 |
@@ -140,25 +147,28 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | `ubuntu-latest` | runner | C-16 | 3 |
 | `actions/checkout@v7` | action pin | C-16 | 3 |
 | `fetch-depth: 0` | checkout input | C-16 | 2 |
-| `astral-sh/setup-uv@v10.4.0` | action pin | C-16 | 2 |
+| `astral-sh/setup-uv@v10.4.0` | action pin | C-16 | 3 |
 | `uv sync --group dev` | CI step | C-16 | 2 |
 | `bash smoke.sh` | CI step | C-16 | 5 |
 | `test_ci_workflow_has_full_history_smoke_job` | test name | C-17 | 3 |
 | `test_pypi_ac7_is_owner_gated` | test name | C-18 | 3 |
 | `test_smoke_portability_guards` | test name | C-19 | 3 |
 | `bash scripts/gate-test.sh` | full-suite command | C-20 | 3 |
-| `tests/test_generator_process_rules.py` | test path | C-21 | 2 |
+| `tests/test_generator_process_rules.py` | test path | C-21 | 4 |
 | `WIKI_SYNTHESIS_ARTICLES` | test constant | C-21 | 1 |
 | `brain79.__version__` | version source | C-21 | 1 |
-| `tests/test_phase22_fts5_index.py` | test path | C-22 | 2 |
-| `tomllib` | parser | C-22 | 1 |
+| `tests/test_phase22_fts5_index.py` | test path | C-22 | 4 |
+| `tomllib` | parser | C-22 | 3 |
 | `[project].dependencies` | TOML path | C-22 | 1 |
+| `test_smoke_removed_tags_and_reg_check_wiring` | test name | C-23 | 3 |
+| `test_stale_baseline_repairs_are_structural` | test name | C-24 | 3 |
 <!-- CONSTANTS-LEDGER:END -->
 
 ## Amendments
 
-- Baseline: chars=13514; lines=134
-- Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: pending
+- Baseline: chars=15763; lines=144
+- Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
+- NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
 
 ## Adversarial review ledger
@@ -166,6 +176,9 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | Pass | Reviewer | Verdict | Blockers | Majors | Minors | Credits | Budget | Dispositions |
 |---|---|---|---|---|---|---|---|---|
 | - | - | - | - | - | - | - | - | - |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 1 | 16 | 10 | MINOR-TO-DOSSIER(SP-8) |
+
+- Minor SP-8: stale dossier line references and ledger counts refreshed during the redraft.
 
 ## Closure checklist
 
