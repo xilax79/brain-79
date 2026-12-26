@@ -184,7 +184,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 ## Amendments
 
 - Baseline: chars=19943; lines=152
-- Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
+- Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: saturated (round 1 NOT-READY, 16 credits above budget 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
 - NOT-READY redraft: C-2, C-6, C-7, C-8, C-9, C-10, C-11, C-18, C-19, C-21, C-24 (round 2 NOT-READY: moved test-dependent ACs to S2/S3 slices, made C-10 fail on filter output, added smoke_gate_lib.sh behavioral tests for owner gate and doctor checks, aligned C-21 and C-24 version source wording)
@@ -196,6 +196,11 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 - Shadow probe: skipped; witnesses=0 (pass-2 dispatch point; one-line C-4 enforcement clarification and dossier guarantee-row alignment)
 - Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
+- Owner approval delegation: owner xilax79 explicitly delegated approval in the triggering instruction 'once everything is approved by the reviewer, run squad79 again'; after the pass-2 PASS the approval is applied through scripts/close_spec.sh on the same instruction, not by hand edit.
+- Latitude tags in force at approval: none.
+- Shadow probe model note: the mandated probe model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated on both attempts; the two applied probes used opencode-go/subq-savant-1.5, and later dispatch points were logged skipped with witnesses=0.
+
+- 2026-12-26: Lifecycle transition to approved via close_spec.sh; Reason: owner approval via close_spec.sh; Re-freeze: Yes - see frozen_sha256 -
 ## Adversarial review ledger
 
 | Pass | Reviewer | Verdict | Blockers | Majors | Minors | Credits | Budget | Dispositions |
@@ -206,6 +211,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 2 | 16 | 10 | MINOR-TO-DOSSIER(SP-8); MINOR-TO-DOSSIER(SP-9) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 7 | 1 | 14 | 10 | MINOR-TO-DOSSIER(SP-8) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | CHANGES | 0 | 1 | 0 | 2 | 10 | PATCH(C-4) |
+| 2 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | 0 | 0 | 6 | none |
 
 - Minor SP-8: stale E-rows wording removed from the Undecided behavior bullet.
 

@@ -3,7 +3,7 @@ spec_schema: 2
 spec_id: SPEC-202612-smoke-gate-integrity
 title: Smoke gate integrity and regression prevention
 kind: bugfix
-status: draft
+status: approved
 owner: xilax79
 last_updated: 2026-12-26
 dossier: specs/evidence/2026-12-smoke-gate-integrity/dossier.md
@@ -28,10 +28,10 @@ verification_commands:
   - uv run brain79 lint --strict
   - bash "${SPEC79_SKILL_DIR:-$HOME/.agents/skills/spec79}/scripts/validate_spec.sh" specs/2026-12-smoke-gate-integrity.md --specs-root specs
 adversarial:
-  status: pending
+  status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
-  rounds: 5
-frozen_sha256: PENDING
+  rounds: 6
+frozen_sha256: 68d0a268017d83e6241d63e6e3ce79f156570c62d66a0cc74e07881f959db9e7
 ---
 
 # Smoke gate integrity and regression prevention
