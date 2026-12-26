@@ -2922,5 +2922,36 @@ else
     record_fail "NEW S3@wiki--commit--sync-030eb3f9 AC-15" "$wiki_s3_ac15_desc"
 fi
 
+# [NEW S1@pypi--distribution-0dbe8809 AC-1] publish workflow permission scoping and environment binding
+pypi_s1_ac1_desc="pypi.yml parses and test_publish_workflow_permissions_and_environment passes"
+pypi_s1_ac1_ok=1
+(cd "$REPO_ROOT" && uv run python -c "import yaml; yaml.safe_load(open('.github/workflows/pypi.yml', encoding='utf-8'))") >/dev/null 2>&1 || pypi_s1_ac1_ok=0
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_publish_workflow_permissions_and_environment) >/dev/null 2>&1 || pypi_s1_ac1_ok=0
+if [ "$pypi_s1_ac1_ok" -eq 1 ]; then
+    record_pass "NEW S1@pypi--distribution-0dbe8809 AC-1" "$pypi_s1_ac1_desc"
+else
+    record_fail "NEW S1@pypi--distribution-0dbe8809 AC-1" "$pypi_s1_ac1_desc"
+fi
+
+# [NEW S1@pypi--distribution-0dbe8809 AC-2] tag and artifact guards precede upload
+pypi_s1_ac2_desc="test_publish_workflow_guards_precede_upload passes"
+pypi_s1_ac2_ok=1
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_publish_workflow_guards_precede_upload) >/dev/null 2>&1 || pypi_s1_ac2_ok=0
+if [ "$pypi_s1_ac2_ok" -eq 1 ]; then
+    record_pass "NEW S1@pypi--distribution-0dbe8809 AC-2" "$pypi_s1_ac2_desc"
+else
+    record_fail "NEW S1@pypi--distribution-0dbe8809 AC-2" "$pypi_s1_ac2_desc"
+fi
+
+# [NEW S1@pypi--distribution-0dbe8809 AC-12] widened top-level id-token permission is rejected
+pypi_s1_ac12_desc="test_publish_workflow_rejects_widened_permissions passes"
+pypi_s1_ac12_ok=1
+(cd "$REPO_ROOT" && uv run pytest -q tests/test_pypi_workflow.py::test_publish_workflow_rejects_widened_permissions) >/dev/null 2>&1 || pypi_s1_ac12_ok=0
+if [ "$pypi_s1_ac12_ok" -eq 1 ]; then
+    record_pass "NEW S1@pypi--distribution-0dbe8809 AC-12" "$pypi_s1_ac12_desc"
+else
+    record_fail "NEW S1@pypi--distribution-0dbe8809 AC-12" "$pypi_s1_ac12_desc"
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

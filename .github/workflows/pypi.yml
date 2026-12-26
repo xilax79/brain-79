@@ -1,0 +1,60 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: Upload to TestPyPI instead of building only
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.12"
+
+      - name: Build distributions
+        run: uv build --out-dir dist
+
+      - name: Verify built artifacts
+        run: |
+          ls dist/*.tar.gz
+          ls dist/*.whl
+
+      - name: Verify release tag matches package version
+        if: github.event_name == 'release'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(uv run python -c 'import brain79; print(brain79.__version__)')"
+          if [ "$tag" != "$version" ]; then
+            echo "release tag version '$tag' differs from brain79.__version__ '$version'" >&2
+            exit 1
+          fi
+
+      - name: Upload to TestPyPI
+        if: github.event_name == 'workflow_dispatch' && inputs.testpypi == true
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+      - name: Upload to PyPI
+        if: github.event_name == 'release'
+        uses: pypa/gh-action-pypi-publish@v1.14.3
