@@ -24,7 +24,7 @@ Mainline `smoke.sh` exits 1 on a clean tree at HEAD 2921550: the measured run re
 | Guarantee | Owning C | Mechanism | Scope | Hostile window |
 |---|---|---|---|---|
 | Violations of C-1, or C-4 that the C-12 and C-13 scanners detect fail the pytest gate, and any smoke.sh run that reports a failure fails the CI smoke job | C-1 | scanner tests in every pytest job plus full-history CI smoke job | `smoke.sh` at commit time and clean-HEAD run time | a scanner bug can miss a violation and let it merge; the guarantee covers only scanner-detected violations |
-| Violations of C-4 that the C-13 scanner detects fail the pytest gate and a hook-blocked fixture commit makes smoke and CI fail | C-4 | `tests/test_smoke_gate_integrity.py::test_smoke_commit_commands_use_no_verify` scanner | text scanned in `smoke.sh` | a scanner bug can miss a commit lacking --no-verify and let it merge |
+| Violations of C-4 that the C-13 scanner detects fail the pytest gate and a hook-blocked fixture commit makes smoke and CI fail | C-4 | `tests/test_smoke_gate_integrity.py::test_smoke_commit_commands_use_no_verify` scanner in every pytest job, hook v2 blocking the fixture commit, and the full-history CI smoke job | text scanned in `smoke.sh` and fixture runtime commits in CI | a scanner bug can miss a commit lacking --no-verify and hook policy or CI must catch it, else a missed textual violation can merge |
 | Whole-smoke regressions fail CI | C-16 | `.github/workflows/ci.yml` `smoke` job runs `bash smoke.sh` on full history | every push and pull request to main | a missing or shallow job is caught by `test_ci_workflow_has_full_history_smoke_job` |
 
 ## Preflight evidence ledger
@@ -183,7 +183,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 
 ## Amendments
 
-- Baseline: chars=19874; lines=152
+- Baseline: chars=19943; lines=152
 - Preflight measurement, recorded at the first freeze-bound draft and updated at pass-1 saturation or the round-1 verdict: preflight applied; pass-1 outcome: under-budget (round 1 NOT-READY, 16 credits > 10)
 - NOT-READY redraft: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13, C-14, C-15, C-16, C-17, C-18, C-19, C-20, C-21, C-22, C-23, C-24 (round 1 NOT-READY: removed unmerged fixed-commit smoke checks, made scanner syntactic for shallow pytest jobs, added helper-script behavioral tests and dedicated ACs for removed tags and stale-baseline repairs)
 - Shadow probe: applied; witnesses=18 (pass-1 dispatch point; mandated model opencode-go/subq-savant-1.4-free returned HTTP 410 ModelDeprecated, so the probe ran on substitute opencode-go/subq-savant-1.5; witnesses resolved into C-1/C-4/C-6..C-10/C-12/C-13/C-16..C-19 before pass-1 dispatch)
@@ -193,6 +193,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 - Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-3 NOT-READY; witness set from prior probes resolved)
 - NOT-READY redraft: C-7, C-10, C-11, C-14, C-15, C-19, C-25, C-26 (round 4 NOT-READY: fixed C-range invariant, added scanner context cases, checksum verify helper with mismatch and out-of-map behavior tests, pinned library source ordering, tightened empty-dir validator absence test, aligned guarantee inventory wording)
 - Shadow probe: skipped; witnesses=0 (fresh pass-1 redispatch after round-4 NOT-READY; witness set from prior probes resolved)
+- Shadow probe: skipped; witnesses=0 (pass-2 dispatch point; one-line C-4 enforcement clarification and dossier guarantee-row alignment)
 - Shadow probe: applied; witnesses=32 (fresh pass-1 dispatch point after NOT-READY redraft; model opencode-go/subq-savant-1.5; witnesses resolved into C-1, C-3, C-4, C-6..C-10, C-12..C-19, C-21..C-24 before round-2 dispatch)
 
 ## Adversarial review ledger
@@ -204,6 +205,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 5 | 2 | 10 | 10 | MINOR-TO-DOSSIER(SP-14); MINOR-TO-DOSSIER(SP-15) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 1 | 6 | 2 | 16 | 10 | MINOR-TO-DOSSIER(SP-8); MINOR-TO-DOSSIER(SP-9) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 7 | 1 | 14 | 10 | MINOR-TO-DOSSIER(SP-8) |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | CHANGES | 0 | 1 | 0 | 2 | 10 | PATCH(C-4) |
 
 - Minor SP-8: stale E-rows wording removed from the Undecided behavior bullet.
 
