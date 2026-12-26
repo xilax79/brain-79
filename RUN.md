@@ -117,3 +117,8 @@ uv run python scripts/run_scale_benchmark.py --mode measure --tiers S,M,L --repe
 uv run python scripts/run_scale_benchmark.py --mode concurrency --tiers M --out "$(mktemp -d)"
 ./smoke.sh
 ```
+
+- `smoke.sh` sources `scripts/smoke_gate_lib.sh`; the PyPI AC-7 remote-head
+  check is owner-gated: with `BRAIN79_OWNER_PYPI_PRECHECK` unset or not
+  exactly `1` it prints a `SKIP` line and counts neither pass nor fail.
+  Set `BRAIN79_OWNER_PYPI_PRECHECK=1` to run it.

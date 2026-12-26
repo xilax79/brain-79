@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import hashlib
 import os
 import shutil
 import sqlite3
@@ -525,10 +524,6 @@ def test_fts5_stdlib_only_and_inactive_excluded(tmp_path: Path) -> None:
     """AC-15: derived stdlib state; inactive/index/SCHEMA excluded at build time."""
     repo_root = Path(__file__).resolve().parents[1]
     pyproject = repo_root / "pyproject.toml"
-    # Frozen baseline: sha256 of pyproject.toml before Phase 22, refreshed for the
-    # test-tiering delta (registered `gate` pytest marker line; deps unchanged).
-    # No git-history dependency: shallow CI checkouts may lack that commit.
-    pyproject_before = "73170e9f21387323a165dfc65efc061a7995367f304fa7af0eee5373b2a01172"
 
     repo = tmp_path / "repo"
     w_root = _build_wiki(
@@ -610,7 +605,26 @@ def test_fts5_stdlib_only_and_inactive_excluded(tmp_path: Path) -> None:
             imported.add(node.module.split(".")[0])
     non_stdlib = imported - set(sys.stdlib_module_names)
     assert not non_stdlib, f"fts_index.py must import only the standard library: {non_stdlib}"
-    assert hashlib.sha256(pyproject.read_bytes()).hexdigest() == pyproject_before
+    import tomllib
+
+    pyproject_data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    assert pyproject_data["project"]["dependencies"] == [
+        "fastmcp>=2.0.0",
+        "filelock>=3.32.2",
+        "pyyaml>=6.0.0",
+    ]
+    assert pyproject_data["project"]["optional-dependencies"]["polyglot"] == [
+        "tree-sitter>=0.25,<0.26",
+        "tree-sitter-bash>=0.23.0",
+        "tree-sitter-c-sharp>=0.23.0",
+        "tree-sitter-go>=0.23.0",
+        "tree-sitter-java>=0.23.0",
+        "tree-sitter-javascript>=0.23.0",
+        "tree-sitter-php>=0.23.0",
+        "tree-sitter-ruby>=0.23.0",
+        "tree-sitter-rust>=0.23.0",
+        "tree-sitter-typescript>=0.23.0",
+    ]
 
 
 def test_fts5_index_excludes_wiki_cache_articles(tmp_path: Path) -> None:

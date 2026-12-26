@@ -215,6 +215,7 @@ def test_schema_mirror_user_guide_and_mechanism_pointers() -> None:
 
 
 def test_wiki_synthesis_scar_free_and_templates_governed() -> None:
+    from brain79 import __version__
     from brain79.core.drift import compute_file_content_digest, load_drift_lock
     from brain79.core.frontmatter import parse_frontmatter
     from brain79.core.lint_organizational import check_append_only_distillation_scar
@@ -227,7 +228,7 @@ def test_wiki_synthesis_scar_free_and_templates_governed() -> None:
     assert issues == [], f"distillation scars in synthesized articles: {issues}"
     for rel in WIKI_SYNTHESIS_ARTICLES[:3]:
         meta, _ = parse_frontmatter((wiki_root / rel).read_text(encoding="utf-8"))
-        assert str(meta.get("version")) == "0.24.0", f"{rel} version changed"
+        assert str(meta.get("version")) == str(__version__), f"{rel} version changed"
     lock = load_drift_lock(wiki_root)
     assert lock is not None
     entry = lock["articles"]["features/project-upgrade-and-multi-harness-doctor.md"]
