@@ -927,6 +927,13 @@ def _restricted_no_python3_env(tmp_path: Path) -> dict[str, str]:
         link = shim_dir / tool
         if not link.exists():
             link.symlink_to(real)
+        if sys.platform == "win32":
+            # Windows process creation searches PATH by .exe name; the
+            # extensionless symlinks above are invisible to the hook's
+            # embedded python subprocess calls (bash resolves them).
+            exe_link = shim_dir / f"{tool}.exe"
+            if not exe_link.exists():
+                exe_link.symlink_to(real)
     real_brain79 = _bin_dir() / "brain79"
     shim = shim_dir / "brain79"
     shim.write_text(
@@ -937,6 +944,11 @@ def _restricted_no_python3_env(tmp_path: Path) -> dict[str, str]:
         encoding="utf-8",
     )
     shim.chmod(0o755)
+    if sys.platform == "win32":
+        exe_shim = shim_dir / "brain79.exe"
+        if not exe_shim.exists():
+            exe_shim.write_bytes(shim.read_bytes())
+            exe_shim.chmod(0o755)
     home = tmp_path / "home"
     home.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
