@@ -3,10 +3,10 @@ spec_schema: 2
 spec_id: SPEC-202612-smoke-gate-integrity
 title: Smoke gate integrity and regression prevention
 kind: bugfix
-status: approved
+status: implemented
 owner: xilax79
-last_updated: 2026-12-26
-dossier: specs/evidence/2026-12-smoke-gate-integrity/dossier.md
+last_updated: 2026-12-27
+dossier: specs/archive/2026-12-smoke-gate-integrity/evidence/dossier.md
 depends_on: [SPEC-202612-phase-20-pypi-distribution]
 superseded_by:
 context_refs:
@@ -31,7 +31,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 7
-frozen_sha256: 13b85cbf0162a497dba85a7869a2a90f99cc070cdd3a686baa0d6e3d9811e768
+frozen_sha256: 9675d853b7c0a9ea82d7dea0c655124c9f588f10697c4749cb99987e57e0f9df
 ---
 
 # Smoke gate integrity and regression prevention
