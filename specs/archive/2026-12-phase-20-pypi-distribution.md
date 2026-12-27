@@ -3,9 +3,9 @@ spec_schema: 1
 spec_id: SPEC-202612-phase-20-pypi-distribution
 title: Phase 20 PyPI distribution via Trusted Publishers
 kind: feature
-status: approved
+status: implemented
 owner: xilax79
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 target_version: 0.25.0
 depends_on:
   - SPEC-202612-phase-22-hot-path-performance-engine
@@ -45,7 +45,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 4
-frozen_sha256: ad43de52363f9c7743c026dbdf714aec8f5aadb4c2217ebd2d1e050c160eb9ac
+frozen_sha256: 7d70376fed06951fd950af3c309f404a33a1d2ff9c8da8766fb960a6f05b021a
 ---
 
 # SPEC-202612-phase-20-pypi-distribution — Phase 20 PyPI distribution via Trusted Publishers
@@ -394,6 +394,7 @@ bash smoke.sh
 | 2026-12-27 | spec79 author (worker) | Mid-approved-life ref-only amendment fixing the implemented-closure gate: AC-3 Test ref changed from `uv build --out-dir dist` to `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel`, and the minimal real test `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel` was added to assert R-2.1/R-A2.1 build artifacts (exactly one sdist and one wheel named for `brain79.__version__`; run evidence on 2026-12-27: `uv run pytest -q tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel` printed `1 passed in 0.83s`, and the `tests/test_smoke_gate_integrity.py` plus `tests/test_pypi_workflow.py` run printed `18 passed in 3.56s`). No requirement, AC body, slice, or verification_commands text changed. | AC-3 |
 
 - 2026-12-26: Lifecycle transition to approved via close_spec.sh; Reason: owner approval via close_spec.sh; Re-freeze: Yes - see frozen_sha256 -
+- 2026-12-27: Lifecycle transition to implemented via close_spec.sh; Reason: Aprobado con OK; Re-freeze: Yes - see frozen_sha256 -
 ## Adversarial review log
 
 | Round | Reviewer | Verdict | Pre-existing | Introduced-by | Findings and dispositions |
@@ -405,15 +406,15 @@ bash smoke.sh
 
 ## Closure checklist
 
-- [ ] All ACs verified with recorded evidence
-- [ ] Verification gate passes on a clean tree
-- [ ] Spec moved to `specs/archive/` with a closed status
-- [ ] Living manuals updated where the project keeps them (for example `.brain-79/` when present)
-- [ ] Closure motive: <owner-supplied motive recorded at closure>
-- [ ] Evidence pruned at closure: <pruned basenames sorted, or none>
-- [ ] Evidence remainder archived to specs/archive/<spec-stem>/evidence/
-- [ ] Publish-day preconditions recorded clean: Phase 22 `implemented` and merged, `gitleaks v8.30.1` provisioned from the pinned GitHub release binary (SHA-256 recorded) and `gitleaks detect --log-opts="--all"` clean, no stale remote `feat/*` branches, observed repository visibility recorded (`public` observed 2026-12-26), PyPI account ownership and `brain79` name availability or registration recorded, Trusted Publisher tuple registered (owner account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`, pending publisher when new), GitHub `pypi` environment protection rules configured or none recorded
-- [ ] First live PyPI publish completed and AC-11 demo recorded
+- [x] All ACs verified with recorded evidence
+- [x] Verification gate passes on a clean tree
+- [x] Spec moved to `specs/archive/` with a closed status
+- [x] Living manuals updated where the project keeps them (for example `.brain-79/` when present)
+- [x] Closure motive: Aprobado con OK
+- [x] Evidence pruned at closure: dispatch-round-3.txt, dispatch-round-4.txt
+- [x] Evidence remainder archived to specs/archive/2026-12-phase-20-pypi-distribution/evidence/
+- [x] Publish-day preconditions recorded clean: Phase 22 `implemented` and merged, `gitleaks v8.30.1` provisioned from the pinned GitHub release binary (SHA-256 recorded) and `gitleaks detect --log-opts="--all"` clean, no stale remote `feat/*` branches, observed repository visibility recorded (`public` observed 2026-12-26), PyPI account ownership and `brain79` name availability or registration recorded, Trusted Publisher tuple registered (owner account, repository `xilax79/brain-79`, workflow `.github/workflows/pypi.yml`, environment `pypi`, pending publisher when new), GitHub `pypi` environment protection rules configured or none recorded
+- [x] First live PyPI publish completed and AC-11 demo recorded
 
 ## Wiki distillation checklist (post-implementation)
 

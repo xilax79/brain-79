@@ -77,7 +77,7 @@ Shipped capabilities live in `.brain-79/features/` living manuals, `.brain-79/ch
 +-----------------------------------------------------------------------------------+
 | Phase 19 (P0): Scale-ready on-disk contract and format freeze (v0.20.0)           | [x] Shipped (v0.20.0)
 +-----------------------------------------------------------------------------------+
-| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.23.0)       | [ ] Ready (Phase 19 format freeze complete (`ADR-024`); PyPI gate OPEN)
+| Phase 20 (P1): Automated PyPI distribution via Trusted Publishers (v0.25.0)       | [x] Shipped and published to PyPI (`v0.25.0`; live demo `uv tool install brain79` verified 2026-12-26)
 +-----------------------------------------------------------------------------------+
 | Phase 21 (P1): Product umbrella governance + BUG-011 anchors (v0.21.0)            | [x] Shipped (v0.21.0)
 +-----------------------------------------------------------------------------------+
