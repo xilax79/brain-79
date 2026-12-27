@@ -344,6 +344,24 @@ def _resolve_bash(
     )
 
 
+def _bash_path(path: str | Path) -> str:
+    """Forward-slash MSYS form of a path for consumption by Git Bash.
+
+    POSIX paths pass through unchanged. Windows drive paths become
+    /d/... (the form Git Bash reports for $PWD), so env values such
+    as STUB_LOG and EXPECTED_PWD resolve and compare correctly inside
+    bash instead of arriving as backslash drive strings.
+    """
+    text = str(path).replace("\\", "/")
+    match = re.match(r"^([A-Za-z]):/(.*)$", text)
+    if match:
+        drive, rest = match.group(1).lower(), match.group(2)
+        return f"/{drive}/{rest}" if rest else f"/{drive}/"
+    if re.fullmatch(r"[A-Za-z]:", text):
+        return f"/{text[0].lower()}/"
+    return text
+
+
 def _run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None,
          input_text: str | None = None) -> subprocess.CompletedProcess[str]:
     if cmd and cmd[0] == "bash":
@@ -468,19 +486,21 @@ def _make_gate_repo(tmp_path: Path, *, gate_rc: str = "0", git_rc: str = "0",
     repo = tmp_path / "repo"
     scripts_dir = repo / "scripts"
     scripts_dir.mkdir(parents=True)
-    (scripts_dir / "smoke_pypi_ac7_gate.sh").write_text(
-        (ROOT / "scripts" / "smoke_pypi_ac7_gate.sh").read_text(encoding="utf-8"), encoding="utf-8"
+    shutil.copyfile(
+        ROOT / "scripts" / "smoke_pypi_ac7_gate.sh",
+        scripts_dir / "smoke_pypi_ac7_gate.sh",
     )
     stub_bin = tmp_path / "bin"
     stub_bin.mkdir(parents=True, exist_ok=True)
     log = tmp_path / "git-invocations.log"
     stub_git = stub_bin / "git"
-    stub_git.write_text(
-        "#!/usr/bin/env bash\n"
-        'printf \'%s\\n\' "$*" >> "${STUB_GIT_LOG:-/dev/null}"\n'
-        'printf \'%s\' "${STUB_GIT_STDOUT:-}"\n'
-        'exit "${STUB_GIT_RC:-0}"\n',
-        encoding="utf-8",
+    stub_git.write_bytes(
+        (
+            "#!/usr/bin/env bash\n"
+            'printf \'%s\\n\' "$*" >> "${STUB_GIT_LOG:-/dev/null}"\n'
+            'printf \'%s\' "${STUB_GIT_STDOUT:-}"\n'
+            'exit "${STUB_GIT_RC:-0}"\n'
+        ).encode("utf-8")
     )
     stub_git.chmod(0o755)
     return scripts_dir / "smoke_pypi_ac7_gate.sh", log
@@ -489,7 +509,7 @@ def _make_gate_repo(tmp_path: Path, *, gate_rc: str = "0", git_rc: str = "0",
 def _gate_env(tmp_path: Path, *, precheck: str | None, git_rc: str = "0", git_stdout: str = "") -> dict[str, str]:
     env = {
         "PATH": f"{tmp_path / 'bin'}:{os.environ.get('PATH', '')}",
-        "STUB_GIT_LOG": str(tmp_path / "git-invocations.log"),
+        "STUB_GIT_LOG": _bash_path(tmp_path / "git-invocations.log"),
         "STUB_GIT_RC": git_rc,
         "STUB_GIT_STDOUT": git_stdout,
     }
@@ -541,15 +561,16 @@ def test_pypi_ac7_is_owner_gated(tmp_path: Path) -> None:
     lib_root = tmp_path / "librepo"
     (lib_root / "scripts").mkdir(parents=True)
     stub_gate = lib_root / "scripts" / "smoke_pypi_ac7_gate.sh"
-    stub_gate.write_text(
-        "#!/usr/bin/env bash\n"
-        'if [ "${BRAIN79_OWNER_PYPI_PRECHECK:-}" != "1" ]; then\n'
-        f"    printf '%s\\n' '{SKIP_LINE}'\n"
-        "    exit 0\n"
-        "fi\n"
-        'printf \'%s\' "${STUB_GATE_STDOUT:-}"\n'
-        'exit "${STUB_GATE_RC:-0}"\n',
-        encoding="utf-8",
+    stub_gate.write_bytes(
+        (
+            "#!/usr/bin/env bash\n"
+            'if [ "${BRAIN79_OWNER_PYPI_PRECHECK:-}" != "1" ]; then\n'
+            f"    printf '%s\\n' '{SKIP_LINE}'\n"
+            "    exit 0\n"
+            "fi\n"
+            'printf \'%s\' "${STUB_GATE_STDOUT:-}"\n'
+            'exit "${STUB_GATE_RC:-0}"\n'
+        ).encode("utf-8")
     )
     harness = (
         f'. "{LIB_SH}"\n'
@@ -603,13 +624,14 @@ def _write_validator_stub(stub_skill: Path) -> Path:
     scripts = stub_skill / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     stub = scripts / "validate_spec.sh"
-    stub.write_text(
-        "#!/usr/bin/env bash\n"
-        'printf \'%s|%s\\n\' "$PWD" "$*" >> "${STUB_LOG:-/dev/null}"\n'
-        'if [ -n "${EXPECTED_PWD:-}" ] && [ "$PWD" != "$EXPECTED_PWD" ]; then exit 1; fi\n'
-        'if [ "${CHECK_SPEC_EXISTS:-0}" = "1" ] && [ ! -f "$PWD/$1" ]; then exit 1; fi\n'
-        'exit "${STUB_VALIDATOR_RC:-0}"\n',
-        encoding="utf-8",
+    stub.write_bytes(
+        (
+            "#!/usr/bin/env bash\n"
+            'printf \'%s|%s\\n\' "$PWD" "$*" >> "${STUB_LOG:-/dev/null}"\n'
+            'if [ -n "${EXPECTED_PWD:-}" ] && [ "$PWD" != "$EXPECTED_PWD" ]; then exit 1; fi\n'
+            'if [ "${CHECK_SPEC_EXISTS:-0}" = "1" ] && [ ! -f "$PWD/$1" ]; then exit 1; fi\n'
+            'exit "${STUB_VALIDATOR_RC:-0}"\n'
+        ).encode("utf-8")
     )
     stub.chmod(0o755)
     return stub
@@ -626,10 +648,7 @@ def _copy_validators_script(dest_root: Path) -> Path:
     scripts = dest_root / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     target = scripts / "smoke_spec79_validators.sh"
-    target.write_text(
-        (ROOT / "scripts" / "smoke_spec79_validators.sh").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
+    shutil.copyfile(ROOT / "scripts" / "smoke_spec79_validators.sh", target)
     return target
 
 
@@ -642,7 +661,7 @@ def test_smoke_portability_guards(tmp_path: Path) -> None:
     empty_skill.mkdir()
     result = _run(
         ["bash", str(validators)],
-        env={"SPEC79_SKILL_DIR": str(empty_skill), "STUB_LOG": str(log)},
+        env={"SPEC79_SKILL_DIR": _bash_path(empty_skill), "STUB_LOG": _bash_path(log)},
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert not log.exists() or log.read_text(encoding="utf-8") == ""
@@ -657,9 +676,9 @@ def test_smoke_portability_guards(tmp_path: Path) -> None:
         spec_file.parent.mkdir(parents=True, exist_ok=True)
         spec_file.write_text("# stub spec\n", encoding="utf-8")
     base_env = {
-        "SPEC79_SKILL_DIR": str(stub_skill),
-        "STUB_LOG": str(log),
-        "EXPECTED_PWD": str(copy_root),
+        "SPEC79_SKILL_DIR": _bash_path(stub_skill),
+        "STUB_LOG": _bash_path(log),
+        "EXPECTED_PWD": _bash_path(copy_root),
         "CHECK_SPEC_EXISTS": "1",
     }
     result = _run(["bash", str(script)], env=base_env)
@@ -669,7 +688,7 @@ def test_smoke_portability_guards(tmp_path: Path) -> None:
     seen_specs = set()
     for line in lines:
         pwd, args = line.split("|", 1)
-        assert pwd == str(copy_root), line
+        assert _bash_path(pwd) == _bash_path(copy_root), line
         assert "--specs-root specs" in args, line
         matched = [p for p in SPEC_PATHS if p in args]
         assert len(matched) == 1, line
@@ -694,7 +713,7 @@ def test_smoke_portability_guards(tmp_path: Path) -> None:
     log.unlink()
     result = _run(
         ["bash", str(missing_script)],
-        env={**base_env, "EXPECTED_PWD": str(missing_root)},
+        env={**base_env, "EXPECTED_PWD": _bash_path(missing_root)},
     )
     assert result.returncode != 0
     assert len(log.read_text(encoding="utf-8").splitlines()) == 3
@@ -731,7 +750,7 @@ def test_smoke_portability_guards(tmp_path: Path) -> None:
         return _run(
             ["bash", "-c", harness],
             env={
-                "DOCTOR_ROOT": str(ROOT),
+                "DOCTOR_ROOT": _bash_path(ROOT),
                 "DOCTOR_RC": rc,
                 "DOCTOR_OUT": output,
             },
@@ -952,6 +971,22 @@ def test_bash_resolver_rejects_wsl_stub_and_prefers_git_bash(tmp_path: Path) -> 
         pass
     else:
         raise AssertionError("_resolve_bash must raise when only the System32 stub is available")
+
+
+def test_bash_path_normalizes_windows_drive_paths() -> None:
+    # POSIX paths are unchanged.
+    assert _bash_path("/tmp/pytest/copyrepo") == "/tmp/pytest/copyrepo"
+    assert _bash_path("/wrong/root") == "/wrong/root"
+    assert _bash_path("relative/dir") == "relative/dir"
+    # Windows drive paths become the MSYS form Git Bash reports for $PWD,
+    # whichever separator spelling Python handed us.
+    assert _bash_path(r"D:\a\copyrepo") == "/d/a/copyrepo"
+    assert _bash_path("D:/a/copyrepo") == "/d/a/copyrepo"
+    assert _bash_path("C:\\") == "/c/"
+    # Already-normalized MSYS paths (the stub-side $PWD) are stable, so
+    # _bash_path(pwd) == _bash_path(copy_root) compares like with like.
+    assert _bash_path("/d/a/copyrepo") == "/d/a/copyrepo"
+    assert _bash_path(r"D:\a\copyrepo") == _bash_path("/d/a/copyrepo")
 
 
 HELPER_SCRIPTS = (
