@@ -213,6 +213,7 @@ Counts: 9 fixture commit invocations in `smoke.sh` (5 without `--no-verify`, 4 w
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | NOT-READY | 0 | 7 | 1 | 14 | 10 | MINOR-TO-DOSSIER(SP-8) |
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | CHANGES | 0 | 1 | 0 | 2 | 10 | PATCH(C-4) |
 | 2 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | 0 | 0 | 6 | none |
+| 1 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | 0 | 0 | 10 | none |
 
 - Minor SP-8: stale E-rows wording removed from the Undecided behavior bullet.
 

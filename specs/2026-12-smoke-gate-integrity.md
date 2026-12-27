@@ -30,8 +30,8 @@ verification_commands:
 adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
-  rounds: 6
-frozen_sha256: 14a2bf78e0f4f8ed2acf1e84b2f8d24536a39ba457eb9210f94886b4ef617d4f
+  rounds: 7
+frozen_sha256: 13b85cbf0162a497dba85a7869a2a90f99cc070cdd3a686baa0d6e3d9811e768
 ---
 
 # Smoke gate integrity and regression prevention
