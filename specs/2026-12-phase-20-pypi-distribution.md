@@ -45,7 +45,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 3
-frozen_sha256: 5b6a69b0f8859dddf37fe6e44e9085904b46f8a91d43adf6c60dc03a0080cdca
+frozen_sha256: 720c00a0c0a59d7bf4ddef1b3f32a371e056f304c3f29196df6173c0f89f280b
 ---
 
 # SPEC-202612-phase-20-pypi-distribution — Phase 20 PyPI distribution via Trusted Publishers
@@ -250,7 +250,7 @@ Publish-day ownership, stated once: the owner (`xilax79`) confirms the PyPI acco
 ### AC-3 — Local build produces sdist and wheel with the declared backend
 - **Verifies**: R-2.1, R-A2.1
 - **Method**: test
-- **Test ref**: uv build --out-dir dist
+- **Test ref**: tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel
 - **Given**: a clean checkout after the version bump to the frontmatter `target_version`.
 - **When**: `uv build --out-dir dist` runs.
 - **Then**: exit code `0` and `dist/` contains exactly one `brain79-<version>.tar.gz` sdist and one `brain79-<version>-py3-none-any.whl` wheel whose filenames carry the `__version__` value.
@@ -391,6 +391,7 @@ bash smoke.sh
 |---|---|---|---|
 | 2026-12-26 | owner `xilax79` via coordinator | Owner approval: Q-1, Q-2, and Q-3 resolved by confirming the round-3-reviewed proposed defaults verbatim (no decidable behavior change beyond pinning the reviewed defaults); spec approved for squad79 implementation. | Q-1, Q-2, Q-3 |
 | 2026-12-26 | spec79 author (worker) | Amend the frozen 2026-12-16 draft after packaging measurements: add the sdist allowlist and wheel template dedup requirements/ACs (AC-13, AC-14), re-map the target version to the single frontmatter constant, correct stale CLI counts (24 WHITELIST entries), baseline version (0.24.0), Phase 22 archive path, and observed public visibility, add owner-side PyPI/Trusted Publisher/environment precondition requirements (AC-15), and record proposed defaults for Q-1/Q-2/Q-3; round 3 adversarial review. | R-2.2, R-2.4, R-3.3, R-3.4, R-3.6..R-3.10, R-7.1..R-7.7, AC-1, AC-4, AC-5, AC-7, AC-11, AC-13..AC-15 |
+| 2026-12-27 | spec79 author (worker) | Mid-approved-life ref-only amendment fixing the implemented-closure gate: AC-3 Test ref changed from `uv build --out-dir dist` to `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel`, and the minimal real test `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel` was added to assert R-2.1/R-A2.1 build artifacts (exactly one sdist and one wheel named for `brain79.__version__`; run evidence on 2026-12-27: `uv run pytest -q tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel` printed `1 passed in 0.83s`, and the `tests/test_smoke_gate_integrity.py` plus `tests/test_pypi_workflow.py` run printed `18 passed in 3.56s`). No requirement, AC body, slice, or verification_commands text changed. | AC-3 |
 
 - 2026-12-26: Lifecycle transition to approved via close_spec.sh; Reason: owner approval via close_spec.sh; Re-freeze: Yes - see frozen_sha256 -
 ## Adversarial review log

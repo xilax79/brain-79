@@ -31,7 +31,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 6
-frozen_sha256: 68d0a268017d83e6241d63e6e3ce79f156570c62d66a0cc74e07881f959db9e7
+frozen_sha256: 14a2bf78e0f4f8ed2acf1e84b2f8d24536a39ba457eb9210f94886b4ef617d4f
 ---
 
 # Smoke gate integrity and regression prevention
@@ -86,7 +86,7 @@ frozen_sha256: 68d0a268017d83e6241d63e6e3ce79f156570c62d66a0cc74e07881f959db9e7
 - **Verifies**: C-5, C-8
 - **Decides-all**: yes
 - **Method**: test
-- **Test ref**: bash smoke.sh; Hostile: hook-v2-fixture-commit
+- **Test ref**: smoke.sh::clean-tree-smoke-gate; Hostile: hook-v2-fixture-commit
 
 ### AC-2: moving-range diff scanner rejects red mainline checks
 - **Verifies**: C-1, C-12, C-14
@@ -120,7 +120,7 @@ frozen_sha256: 68d0a268017d83e6241d63e6e3ce79f156570c62d66a0cc74e07881f959db9e7
 ### AC-7: prevention gate module exists and passes
 - **Verifies**: C-11
 - **Method**: test
-- **Test ref**: uv run pytest -q tests/test_smoke_gate_integrity.py; Hostile: missing-gate-module
+- **Test ref**: tests/test_smoke_gate_integrity.py::test_smoke_gate_module_and_helpers_exist; Hostile: missing-gate-module
 
 ### AC-8: CI smoke job runs on full history
 - **Verifies**: C-16, C-17
