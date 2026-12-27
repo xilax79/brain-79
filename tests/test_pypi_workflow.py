@@ -24,6 +24,8 @@ from packaging.requirements import Requirement as _Requirement
 import pytest
 import yaml
 
+from brain79 import __version__
+
 WORKFLOW_PATH = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "pypi.yml"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
@@ -441,3 +443,10 @@ def test_wheel_template_resources_single_copy(tmp_path: Path) -> None:
         f"importlib.resources read from unpacked wheel failed: stdout={completed.stdout!r} stderr={completed.stderr!r}"
     )
     assert "templates-ok" in completed.stdout
+
+
+def test_local_build_produces_sdist_and_wheel(tmp_path: Path) -> None:
+    """AC-3: uv build produces exactly one sdist and one wheel named for __version__."""
+    sdist, wheel = _run_uv_build(REPO_ROOT, tmp_path / "dist")
+    assert sdist.name == f"brain79-{__version__}.tar.gz", sdist.name
+    assert wheel.name == f"brain79-{__version__}-py3-none-any.whl", wheel.name
