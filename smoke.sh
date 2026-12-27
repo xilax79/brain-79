@@ -2,6 +2,18 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Fixture-installed v2 hooks resolve brain79 via PATH (command -v brain79);
+# on a clean clone or hosted runner the repo venv is not on PATH, so
+# prepend its bin dir when present (.venv/bin POSIX, .venv/Scripts Windows).
+for _venv_bin in "$REPO_ROOT/.venv/bin" "$REPO_ROOT/.venv/Scripts"; do
+    if [ -d "$_venv_bin" ]; then
+        PATH="$_venv_bin:$PATH"
+        export PATH
+    fi
+done
+unset _venv_bin
+
 TMP_BASE="$(mktemp -d)"
 
 cleanup() {

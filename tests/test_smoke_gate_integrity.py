@@ -10,11 +10,13 @@ structural repairs, and the gitleaks checksum map.
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -290,8 +292,62 @@ def _commit_violations(text: str) -> list[str]:
     return violations
 
 
+def _is_system32_path(path: str) -> bool:
+    parts = [p for p in path.replace("\\", "/").lower().split("/") if p]
+    return "system32" in parts
+
+
+def _resolve_bash(
+    *,
+    platform_name: str | None = None,
+    which: Callable[[str], str | None] | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve a real bash executable for subprocess call sites.
+
+    POSIX returns "bash" unchanged. On win32, `shutil.which("bash")` may
+    resolve to the System32 WSL stub, which cannot run these scripts;
+    reject any System32 path, then try the well-known Git Bash
+    locations, then a non-System32 `sh`. Raises when no real shell is
+    found rather than silently falling back to the stub.
+    """
+    if (platform_name or sys.platform) != "win32":
+        return "bash"
+    which_fn = which or shutil.which
+    env: Mapping[str, str] = os.environ if environ is None else environ
+    found = which_fn("bash")
+    if found and not _is_system32_path(found):
+        return found
+    git_roots: list[Path] = []
+    for var in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = env.get(var)
+        if root:
+            git_roots.append(Path(root) / "Git")
+    local_app_data = env.get("LOCALAPPDATA")
+    if local_app_data:
+        git_roots.append(Path(local_app_data) / "Programs" / "Git")
+    seen: set[str] = set()
+    for git_root in git_roots:
+        for candidate in (git_root / "bin" / "bash.exe", git_root / "usr" / "bin" / "bash.exe"):
+            key = str(candidate)
+            if key in seen:
+                continue
+            seen.add(key)
+            if candidate.is_file():
+                return key
+    sh_found = which_fn("sh")
+    if sh_found and not _is_system32_path(sh_found):
+        return sh_found
+    raise RuntimeError(
+        "no real bash found on win32 (only the System32 WSL stub or nothing); "
+        "install Git Bash or put a real bash/sh on PATH"
+    )
+
+
 def _run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None,
          input_text: str | None = None) -> subprocess.CompletedProcess[str]:
+    if cmd and cmd[0] == "bash":
+        cmd = [_resolve_bash(), *cmd[1:]]
     full_env = dict(os.environ)
     if env:
         for key, value in env.items():
@@ -849,6 +905,53 @@ def test_gitleaks_checksum_map_has_four_assets() -> None:
     )
     block = "\n".join(raw_lines[ac6_start : block_end + 1])
     assert "scripts/smoke_gitleaks_verify.sh" in block, block
+
+
+# ---------------------------------------------------------------------------
+# Hosted-CI AC-1: windows bash resolution rejects the System32 WSL stub
+# ---------------------------------------------------------------------------
+
+
+def test_bash_resolver_rejects_wsl_stub_and_prefers_git_bash(tmp_path: Path) -> None:
+    wsl_bash = r"C:\Windows\System32\bash.exe"
+    wsl_sh = r"C:\Windows\System32\sh.exe"
+    git_root = tmp_path / "Git"
+    (git_root / "bin").mkdir(parents=True)
+    (git_root / "usr" / "bin").mkdir(parents=True)
+    git_bash = git_root / "bin" / "bash.exe"
+    git_bash.write_bytes(b"")
+    usr_bash = git_root / "usr" / "bin" / "bash.exe"
+    usr_bash.write_bytes(b"")
+    env = {"ProgramFiles": str(tmp_path)}
+
+    def which_with(*, bash: str | None, sh: str | None) -> Callable[[str], str | None]:
+        def _which(name: str) -> str | None:
+            return {"bash": bash, "sh": sh}.get(name)
+
+        return _which
+
+    # POSIX is unchanged.
+    assert _resolve_bash(platform_name="darwin", which=which_with(bash=wsl_bash, sh=None), environ=env) == "bash"
+    assert _resolve_bash(platform_name="linux", which=which_with(bash=None, sh=None), environ={}) == "bash"
+    # A real (non-System32) bash on PATH wins as-is.
+    real_bash = r"C:\tools\bash.exe"
+    assert _resolve_bash(platform_name="win32", which=which_with(bash=real_bash, sh=None), environ=env) == real_bash
+    # System32 WSL stub is rejected in favor of Git Bash under ProgramFiles.
+    assert _resolve_bash(platform_name="win32", which=which_with(bash=wsl_bash, sh=wsl_sh), environ=env) == str(git_bash)
+    # usr/bin/bash.exe is the next well-known Git Bash location.
+    git_bash.unlink()
+    assert _resolve_bash(platform_name="win32", which=which_with(bash=wsl_bash, sh=None), environ=env) == str(usr_bash)
+    # Without Git Bash, a non-System32 sh is the fallback.
+    usr_bash.unlink()
+    real_sh = r"C:\tools\sh.exe"
+    assert _resolve_bash(platform_name="win32", which=which_with(bash=wsl_bash, sh=real_sh), environ=env) == real_sh
+    # No real bash anywhere: fail loudly, never silently use the WSL stub.
+    try:
+        _resolve_bash(platform_name="win32", which=which_with(bash=wsl_bash, sh=wsl_sh), environ=env)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("_resolve_bash must raise when only the System32 stub is available")
 
 
 HELPER_SCRIPTS = (

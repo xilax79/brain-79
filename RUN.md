@@ -13,6 +13,8 @@ uv sync --frozen --all-extras
 uv run brain79 --help
 ```
 
+`bash smoke.sh` prepends the repo venv bin (`.venv/bin` or `.venv/Scripts`) to `PATH` when present, so fixture-installed pre-commit hooks resolve `brain79` on a clean clone without a tool install.
+
 ## Quick verification in an isolated temporary workspace
 
 ```bash
