@@ -44,8 +44,8 @@ target_wiki:
 adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
-  rounds: 3
-frozen_sha256: 720c00a0c0a59d7bf4ddef1b3f32a371e056f304c3f29196df6173c0f89f280b
+  rounds: 4
+frozen_sha256: ad43de52363f9c7743c026dbdf714aec8f5aadb4c2217ebd2d1e050c160eb9ac
 ---
 
 # SPEC-202612-phase-20-pypi-distribution — Phase 20 PyPI distribution via Trusted Publishers
@@ -401,6 +401,7 @@ bash smoke.sh
 | 1 | pi/opencode-go/deepseek-v4.1-flash@high | CHANGES | 1 | 6 | SP-1 coordinator-fixed in `9e3a602` (review evidence relocated from `specs/evidence/` — rejected by repo governance — to untracked `.squad/spec79/`, dispatch prompts scrubbed of home paths; governance + public-readiness green 11/11); SP-2 PATCH(AC-4): wheel-metadata test ref in `tests/test_pypi_workflow.py`; SP-3 PATCH(AC-11): add `test_version_governance.py` to Test ref and Then; SP-4 PATCH(R-1.1/R-6.1, AC-1): state pin grammar and assert it in AC-1 Then; SP-5 PATCH(verification_commands, Verification gate): add `tests/test_pypi_workflow.py`; SP-6 PATCH(AC-1): release-published trigger and sdist+wheel build clauses in Then; SP-7 minor PATCH(AC-6): pin gitleaks version/provisioning, Method `inspection`. Report: `.squad/spec79/2026-12-phase-20-pypi-distribution/review-round-1.md` (commit `cd5dd6f`). |
 | 2 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | SP-2..SP-7 verified patched in fix-s1-c1 (`d6139dc`): 19 dual-alias pairs identical, 38 IDs verified by 12 ACs, 0 blockers, 0 majors, 0 minors. Report: `.squad/spec79/2026-12-phase-20-pypi-distribution/review-round-2.md` (commit `b43b121`). Frozen by coordinator after this PASS; owner approval pending (status stays `draft`). |
 | 3 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 1 | 0 | Amendment re-review after packaging measurements: 32 numeric requirements plus 32 `R-A` aliases verified text-identical, 64 IDs verified by 15 ACs, slices S1-S5 contiguous, Q-1..Q-3 retained unchecked with owner `xilax79`, repository facts and measured packaging results confirmed. SP-1 minor PATCH(AC-8): Test ref corrected from `README.md (Quick start, step 1)` to `README.md (Install)` and When updated to the `Install` section; 0 blockers, 0 majors. Report: `specs/evidence/2026-12-phase-20-pypi-distribution/review-round-3.md`. Frozen by author after this PASS; owner approval pending (status stays `draft`). |
+| 4 | pi/opencode-go/deepseek-v4.1-flash@high | PASS | 0 | 0 | Mid-approved-life ref-only closure-gate amendment: AC-3 Test ref changed from `uv build --out-dir dist` to `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel`, with the minimal real test `tests/test_pypi_workflow.py::test_local_build_produces_sdist_and_wheel` added for R-2.1/R-A2.1 build artifacts; file part exists, ref unique, all Method=test refs resolve under the closure file-part simulation, 0 blockers/majors/minors. Report: `specs/evidence/2026-12-phase-20-pypi-distribution/review-round-4.md`. |
 
 ## Closure checklist
 
