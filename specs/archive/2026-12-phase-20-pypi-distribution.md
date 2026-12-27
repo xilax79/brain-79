@@ -45,7 +45,7 @@ adversarial:
   status: passed
   reviewer: pi/opencode-go/deepseek-v4.1-flash@high
   rounds: 4
-frozen_sha256: 7d70376fed06951fd950af3c309f404a33a1d2ff9c8da8766fb960a6f05b021a
+frozen_sha256: ffd6f89fc1a2a5e067832d42c18f92bef178abf57052548f2ec26fe9f7a07abd
 ---
 
 # SPEC-202612-phase-20-pypi-distribution — Phase 20 PyPI distribution via Trusted Publishers
@@ -418,10 +418,10 @@ bash smoke.sh
 
 ## Wiki distillation checklist (post-implementation)
 
-- [ ] Execute every row in `## Wiki impact map` (`<= 20 KB`, non-overlapping `applies_to`).
-- [ ] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
-- [ ] Resolve Q-1, Q-2, and Q-3 before approval and record the decisions in `## Open questions`.
-- [ ] Record any new architectural decision in `.brain-79/decisions/adr-XXX.md`.
-- [ ] Add release notes in `CHANGELOG.md` and the matching `.brain-79/changelog/` entry for the frontmatter `target_version`.
-- [ ] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link, including the version re-mapping record.
-- [ ] Set frontmatter `status: implemented` and move this file to `specs/archive/`.
+- [x] Execute every row in `## Wiki impact map` (`<= 20 KB`, non-overlapping `applies_to`).
+- [x] Populate `Test ref` on every `AC-*` entry and ensure all amendments are recorded in `## Amendments`.
+- [x] Resolve Q-1, Q-2, and Q-3 before approval and record the decisions in `## Open questions`.
+- [x] Record any new architectural decision in `.brain-79/decisions/adr-XXX.md`.
+- [x] Add release notes in `CHANGELOG.md` and the matching `.brain-79/changelog/` entry for the frontmatter `target_version`.
+- [x] Update `.brain-79/architecture/roadmap-industrial-scale.md` status and archive link, including the version re-mapping record.
+- [x] Set frontmatter `status: implemented` and move this file to `specs/archive/`.
