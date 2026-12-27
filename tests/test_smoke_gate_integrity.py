@@ -849,3 +849,22 @@ def test_gitleaks_checksum_map_has_four_assets() -> None:
     )
     block = "\n".join(raw_lines[ac6_start : block_end + 1])
     assert "scripts/smoke_gitleaks_verify.sh" in block, block
+
+
+HELPER_SCRIPTS = (
+    "scripts/smoke_pypi_ac7_gate.sh",
+    "scripts/smoke_spec79_validators.sh",
+    "scripts/smoke_doctor_filter.sh",
+    "scripts/smoke_gate_lib.sh",
+    "scripts/smoke_gitleaks_verify.sh",
+)
+
+
+def test_smoke_gate_module_and_helpers_exist() -> None:
+    """C-11: the gate test module and the five helper scripts exist."""
+    module = Path(__file__).resolve()
+    assert module == ROOT / "tests" / "test_smoke_gate_integrity.py"
+    assert module.is_file(), "smoke gate test module must exist"
+    for rel in HELPER_SCRIPTS:
+        path = ROOT / rel
+        assert path.is_file(), f"missing helper script: {rel}"
